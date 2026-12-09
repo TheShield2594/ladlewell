@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { zipSync, unzipSync } from 'fflate';
 import { DATA_DIR, IMAGE_DIR, db } from './db';
 import { ASSET_DIR } from './images';
+import { BRAND_DIR } from './brand';
 import { siteSettings } from './settings';
 import { RESTORE_FILE } from './restore';
 
@@ -21,7 +22,7 @@ export function createBackup(): string {
 	db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
 	const files: Record<string, Uint8Array> = { 'ladlewell.db': readFileSync(tmp) };
 	unlinkSync(tmp);
-	for (const [dir, prefix] of [[IMAGE_DIR, 'images/'], [ASSET_DIR, 'assets/']] as const) {
+	for (const [dir, prefix] of [[IMAGE_DIR, 'images/'], [ASSET_DIR, 'assets/'], [BRAND_DIR, 'brand/']] as const) {
 		if (!existsSync(dir)) continue;
 		for (const f of readdirSync(dir)) files[prefix + f] = readFileSync(join(dir, f));
 	}

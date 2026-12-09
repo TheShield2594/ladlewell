@@ -2,7 +2,7 @@ import { redirect, type Handle } from '@sveltejs/kit';
 import { SESSION_COOKIE, userCount, userFromSession, userFromToken } from '$lib/server/auth';
 import { startScheduler } from '$lib/server/scheduler';
 
-const PUBLIC = ['/login', '/setup', '/register', '/reset/', '/forgot', '/images/', '/share/', '/ical/', '/favicon', '/logo', '/manifest', '/service-worker', '/api/docs'];
+const PUBLIC = ['/login', '/setup', '/register', '/reset/', '/forgot', '/images/', '/share/', '/ical/', '/favicon', '/logo', '/brand/', '/icons/', '/manifest', '/service-worker', '/api/docs'];
 
 startScheduler();
 

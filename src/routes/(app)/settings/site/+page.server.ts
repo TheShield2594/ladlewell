@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { getSetting, setSetting, siteSettings } from '$lib/server/settings';
+import { brand, clearBrand, saveBrand, ICONS } from '$lib/server/brand';
 import { mailConfig, mailFromEnv, sendMail, type MailConfig } from '$lib/server/mail';
 
 export const load = () => {
@@ -8,7 +9,8 @@ export const load = () => {
 		site: siteSettings(),
 		actions: getSetting<{ label: string; url: string }[]>('recipe_actions', []),
 		smtp: { host: saved.host ?? '', port: saved.port ?? '', security: saved.security ?? 'starttls', user: saved.user ?? '', from: saved.from ?? '', hasPassword: !!saved.password },
-		smtpFromEnv: mailFromEnv()
+		smtpFromEnv: mailFromEnv(),
+		brand: brand()
 	};
 };
 
@@ -18,6 +20,22 @@ export const actions = {
 		setSetting('name', String(f.get('name') ?? '').trim().slice(0, 60) || 'Ladlewell');
 		setSetting('allowSignup', f.get('allowSignup') === 'on');
 		return { saved: true };
+	},
+	brand: async ({ request }) => {
+		const f = await request.formData();
+		const logo = f.get('logo');
+		if (!(logo instanceof File) || !logo.size) return fail(400, { brandError: 'Choose an image first.' });
+		const icons = Object.fromEntries(ICONS.map((n) => [n, f.get(n)]).filter(([, v]) => v instanceof File)) as Record<string, File>;
+		try {
+			await saveBrand(logo, icons, String(f.get('background') ?? ''));
+		} catch (e) {
+			return fail(400, { brandError: (e as Error).message });
+		}
+		return { brandSaved: true };
+	},
+	clearBrand: () => {
+		clearBrand();
+		return { brandSaved: true };
 	},
 	smtp: async ({ request }) => {
 		const f = await request.formData();

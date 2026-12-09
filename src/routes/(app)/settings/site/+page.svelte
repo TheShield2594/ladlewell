@@ -1,8 +1,89 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { deserialize, enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
 	let { data, form: raw } = $props();
-	const form = $derived(raw as { saved?: boolean; actionsSaved?: boolean; actionsError?: string; smtpSaved?: boolean; smtpTest?: string; smtpError?: string } | null);
+	const form = $derived(raw as { saved?: boolean; actionsSaved?: boolean; actionsError?: string; smtpSaved?: boolean; brandSaved?: boolean; brandError?: string; smtpTest?: string; smtpError?: string } | null);
+	import { invalidateAll } from '$app/navigation';
+
+	// The logo is turned into home-screen icons right here in the browser (iOS needs PNGs, not SVG),
+	// so the server never has to resize images.
+	let logoFile = $state<File | null>(null);
+	let preview = $state<string | null>(null);
+	let background = $state(data.brand.background);
+	let padding = $state(14);
+	let busy = $state(false);
+	let iconPreview = $state<string | null>(null);
+	let brandForm = $state<HTMLFormElement>();
+
+	async function loadImage(file: File) {
+		const url = URL.createObjectURL(file);
+		const img = new Image();
+		img.decoding = 'async';
+		img.src = url;
+		await img.decode();
+		// SVGs without a width/height have no natural size; give them one.
+		if (!img.naturalWidth) (img.width = 512), (img.height = 512);
+		return img;
+	}
+
+	async function render(img: HTMLImageElement, size: number, pad: number) {
+		const c = document.createElement('canvas');
+		c.width = c.height = size;
+		const g = c.getContext('2d')!;
+		g.fillStyle = background;
+		g.fillRect(0, 0, size, size);
+		const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+		const box = size * (1 - (2 * pad) / 100);
+		const k = Math.min(box / w, box / h);
+		g.imageSmoothingQuality = 'high';
+		g.drawImage(img, (size - w * k) / 2, (size - h * k) / 2, w * k, h * k);
+		return new Promise<Blob>((res) => c.toBlob((b) => res(b!), 'image/png'));
+	}
+
+	async function refreshPreview() {
+		if (!logoFile) return;
+		const img = await loadImage(logoFile);
+		const b = await render(img, 180, padding);
+		if (iconPreview) URL.revokeObjectURL(iconPreview);
+		iconPreview = URL.createObjectURL(b);
+	}
+
+	function pickLogo(e: Event) {
+		const f = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
+		logoFile = f;
+		if (preview) URL.revokeObjectURL(preview);
+		preview = f ? URL.createObjectURL(f) : null;
+		refreshPreview();
+	}
+
+	async function uploadBrand(e: SubmitEvent) {
+		e.preventDefault();
+		if (!logoFile) return;
+		busy = true;
+		try {
+			const img = await loadImage(logoFile);
+			const fd = new FormData();
+			fd.set('logo', logoFile);
+			fd.set('background', background);
+			fd.set('apple-touch-icon.png', await render(img, 180, padding), 'apple-touch-icon.png');
+			fd.set('icon-192.png', await render(img, 192, padding), 'icon-192.png');
+			fd.set('icon-512.png', await render(img, 512, padding), 'icon-512.png');
+			// Android masks to a circle: keep the logo inside the middle 80%.
+			fd.set('maskable-512.png', await render(img, 512, Math.max(padding, 10) + 10), 'maskable-512.png');
+			const res = await fetch('?/brand', { method: 'POST', body: fd, headers: { 'x-sveltekit-action': 'true' } });
+			const out = deserialize(await res.text());
+			brandMessage = out.type === 'success' ? 'Saved. On iPhone, remove and re-add the home-screen icon to see the new one.' : out.type === 'failure' ? String(out.data?.brandError ?? 'Couldn’t save the logo.') : 'Couldn’t save the logo.';
+			if (out.type === 'success') {
+				logoFile = null;
+				brandForm?.reset();
+				await invalidateAll();
+			}
+		} finally {
+			busy = false;
+		}
+	}
+	let brandMessage = $state('');
+
 	let rows = $state(data.actions.length ? data.actions.map((a) => ({ ...a })) : [{ label: '', url: '' }]);
 </script>
 
@@ -16,6 +97,39 @@
 		<p class="small muted">Leave this off and use invite links from Household instead, unless Ladlewell is only reachable on your home network.</p>
 		<div class="row"><button class="btn sm solid">Save</button>{#if form?.saved}<span class="small muted">Saved.</span>{/if}</div>
 	</form>
+</section>
+
+<section class="card pane stack">
+	<h2>Logo</h2>
+	<p class="muted">Shown in the sidebar, on sign-in, as the browser tab icon, and as the app icon when someone adds Ladlewell to their iPhone or Android home screen. A square SVG or PNG works best.</p>
+	<div class="brand-row">
+		<div class="stack" style="gap:6px;align-items:center">
+			<span class="small muted">Now</span>
+			<img class="appicon" src={data.icons.apple} alt="Current home-screen icon" width="90" height="90" />
+		</div>
+		{#if iconPreview}
+			<div class="stack" style="gap:6px;align-items:center">
+				<span class="small muted">New</span>
+				<img class="appicon" src={iconPreview} alt="New home-screen icon" width="90" height="90" />
+			</div>
+		{/if}
+		<form bind:this={brandForm} class="stack grow" onsubmit={uploadBrand}>
+			<input class="input" type="file" name="logo" accept="image/svg+xml,image/png,image/jpeg,image/webp" onchange={pickLogo} />
+			<div class="row">
+				<label class="row small">Icon background <input type="color" bind:value={background} oninput={refreshPreview} /></label>
+				<label class="row small">Padding <input type="range" min="0" max="30" bind:value={padding} oninput={refreshPreview} /></label>
+			</div>
+			<div class="row">
+				<button class="btn sm solid" disabled={!logoFile || busy}>{busy ? 'Saving…' : 'Use this logo'}</button>
+			</div>
+			{#if brandMessage}<p class="small muted">{brandMessage}</p>{/if}
+		</form>
+		{#if data.brand.logo}
+			<form method="POST" action="?/clearBrand" use:enhance={() => async ({ update }) => { brandMessage = 'Back to the ladle.'; iconPreview = null; await update(); }}>
+				<button class="btn sm ghost">Use the built-in ladle</button>
+			</form>
+		{/if}
+	</div>
 </section>
 
 <section class="card pane stack">
@@ -71,3 +185,8 @@
 		</div>
 	</form>
 </section>
+
+<style>
+	.brand-row { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+	.appicon { border-radius: 22%; box-shadow: var(--shadow); background: var(--blush); }
+</style>
