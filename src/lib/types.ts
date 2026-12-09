@@ -14,6 +14,8 @@ export interface Step {
 	section?: string | null;
 	text: string;
 	timerSeconds?: number | null;
+	/** Ingredients this step uses, as indexes into the recipe's ingredient list. Unset = guess from the text. */
+	ingredients?: number[] | null;
 }
 
 export interface Note {

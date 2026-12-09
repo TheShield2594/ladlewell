@@ -219,3 +219,22 @@ describe('Mealie recipe export zip', () => {
 		expect(r.image).toBeInstanceOf(Uint8Array);
 	});
 });
+
+describe('Mealie step ↔ ingredient links', () => {
+	it('maps ingredientReferences to ingredient indexes', () => {
+		const d = normalizeMealieRecipe({
+			name: 'Linked',
+			recipeIngredient: [
+				{ referenceId: 'aaaa-1', note: '2 eggs' },
+				{ referenceId: 'aaaa-2', note: '100 g flour' },
+				{ referenceId: 'aaaa-3', note: '1 cup milk' }
+			],
+			recipeInstructions: [
+				{ text: 'Whisk eggs and milk.', ingredientReferences: [{ referenceId: 'AAAA1' }, { referenceId: 'aaaa-3' }] },
+				{ text: 'Fold in flour.', ingredientReferences: [{ referenceId: 'aaaa-2' }, { referenceId: 'missing' }] },
+				{ text: 'Rest.', ingredientReferences: [] }
+			]
+		});
+		expect(d.steps.map((s) => s.ingredients)).toEqual([[0, 2], [1], undefined]);
+	});
+});

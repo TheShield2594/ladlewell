@@ -82,6 +82,8 @@
 	// Which ingredients does this step mention?
 	const words = (s: string) => s.toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter((w) => w.length > 2);
 	const stepIngredients = $derived.by(() => {
+		const linked = steps[step].ingredients;
+		if (linked) return linked.map((k) => r.ingredients[k]).filter(Boolean);
 		const text = ' ' + words(steps[step].text).join(' ') + ' ';
 		return r.ingredients.filter((i) => {
 			const f = (i.food ?? '').toLowerCase().replace(/[^a-z\s]/g, ' ').trim();

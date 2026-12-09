@@ -60,6 +60,33 @@ export function stepsToText(list: Step[]): string {
 	return out.join('\n\n');
 }
 
+/**
+ * Carry manual ingredient links across an edit: a link follows its ingredient line
+ * (or, failing that, its food) to wherever that line is now.
+ */
+export function relink(steps: Step[], previous: Step[], before: Ingredient[], after: Ingredient[]): Step[] {
+	const links = new Map(previous.filter((p) => p.ingredients).map((p) => [p.text.trim(), p.ingredients!]));
+	if (!links.size) return steps;
+	const byLine = new Map<string, number>();
+	const byFood = new Map<string, number>();
+	after.forEach((i, n) => {
+		if (!byLine.has(lineOf(i))) byLine.set(lineOf(i), n);
+		const f = i.food?.trim().toLowerCase();
+		if (f && !byFood.has(f)) byFood.set(f, n);
+	});
+	const move = (old: number) => {
+		const i = before[old];
+		if (!i) return undefined;
+		return byLine.get(lineOf(i)) ?? (i.food ? byFood.get(i.food.trim().toLowerCase()) : undefined);
+	};
+	return steps.map((s) => {
+		const was = links.get(s.text.trim());
+		if (!was) return s;
+		const now = [...new Set(was.map(move).filter((n): n is number => n !== undefined))].sort((a, b) => a - b);
+		return { ...s, ingredients: now };
+	});
+}
+
 export function textToSteps(text: string, previous: Step[] = []): Step[] {
 	const timers = new Map(previous.map((p) => [p.text.trim(), p.timerSeconds]));
 	let section: string | null = null;

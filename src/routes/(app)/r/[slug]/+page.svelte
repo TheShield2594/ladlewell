@@ -63,6 +63,7 @@
 		{#if panel === 'more'}
 			<div class="menu card">
 				{#if data.canEdit}<a href="/r/{r.slug}/edit"><Icon name="edit" size={18} /> Edit</a>{/if}
+				{#if data.canEdit && r.ingredients.length}<a href="/r/{r.slug}/ingredients"><Icon name="list" size={18} /> Parse &amp; link ingredients</a>{/if}
 				<form method="POST" action="?/duplicate" use:enhance><button><Icon name="plus" size={18} /> Duplicate</button></form>
 				<button onclick={() => print()}><Icon name="book" size={18} /> Print</button>
 				{#if data.canEdit}<button onclick={() => (panel = 'settings')}><Icon name="settings" size={18} /> Recipe settings</button>{/if}
@@ -189,6 +190,9 @@
 								<span class="num display">{n + 1}</span>
 								<div class="stack" style="gap:8px">
 									<p>{s.text}</p>
+									{#if s.ingredients?.length}
+										<ul class="uses">{#each s.ingredients as k}{@const ing = r.ingredients[k]}{#if ing}{@const c = ingredientColumns(ing, scale, units)}<li>{c.amount ? `${c.amount} ` : ''}{c.what}</li>{/if}{/each}</ul>
+									{/if}
 									{#if s.timerSeconds}<a class="chip soft timer" href="/r/{r.slug}/cook?step={n}"><Icon name="clock" size={15} /> {formatMinutes(Math.round(s.timerSeconds / 60)) || `${s.timerSeconds}s`} timer</a>{/if}
 								</div>
 							</li>
@@ -318,6 +322,8 @@
 	.step { display: grid; grid-template-columns: 44px 1fr; gap: 12px; }
 	.step p { font-family: var(--serif); font-size: 17px; line-height: 1.6; }
 	.num { font-size: 38px; line-height: 1; color: var(--ink-3); }
+	.uses { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+	.uses li { font-size: 13px; padding: 3px 10px; border-radius: 999px; background: var(--blush-2, var(--blush)); color: var(--ink-2); }
 	.timer { height: 30px; font-size: 13px; justify-self: start; }
 	.note { padding: 14px 16px; border-left: 2px solid var(--ember); background: color-mix(in srgb, var(--surface) 60%, transparent); border-radius: 0 10px 10px 0; }
 	.note p { white-space: pre-wrap; }

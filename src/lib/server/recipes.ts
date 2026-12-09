@@ -69,8 +69,12 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 				...fields, id, opts.userId ?? null, opts.importSource ?? null, opts.externalId ?? null, normalizeDate(d.createdAt)
 			);
 		}
+		// Stored positions are compact, so step links are re-pointed from draft indexes to stored ones.
+		const stored = new Map<number, number>();
 		(d.ingredients ?? []).forEach((i, n) => {
 			if (!i.food && !i.note && !i.originalText) return;
+			stored.set(n, stored.size);
+			n = stored.size - 1;
 			const ref = i.refSlug || i.refName ? resolveRef(i.refSlug ?? i.refName!, id) : null;
 			run(
 				'INSERT INTO recipe_ingredients (recipe_id, position, section, quantity, unit, food, note, original_text, ref_recipe_id) VALUES (?,?,?,?,?,?,?,?,?)',
@@ -79,8 +83,9 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 		});
 		(d.steps ?? []).forEach((s, n) => {
 			if (!s.text?.trim()) return;
-			run('INSERT INTO recipe_steps (recipe_id, position, section, text, timer_seconds) VALUES (?,?,?,?,?)',
-				id, n, str(s.section), s.text.trim(), num(s.timerSeconds));
+			const refs = Array.isArray(s.ingredients) ? [...new Set(s.ingredients.map((k) => stored.get(Number(k))).filter((k) => k !== undefined))] : null;
+			run('INSERT INTO recipe_steps (recipe_id, position, section, text, timer_seconds, ingredient_refs) VALUES (?,?,?,?,?,?)',
+				id, n, str(s.section), s.text.trim(), num(s.timerSeconds), refs ? JSON.stringify(refs) : null);
 		});
 		(d.notes ?? []).forEach((note, n) => {
 			if (!note.text?.trim() && !note.title?.trim()) return;
@@ -158,7 +163,7 @@ export function getRecipe(slugOrId: string, userId?: string | null): Recipe | nu
 			})
 		),
 		steps: all<Row>('SELECT * FROM recipe_steps WHERE recipe_id = ? ORDER BY position', r.id).map(
-			(s): Step => ({ section: s.section, text: s.text, timerSeconds: s.timer_seconds })
+			(s): Step => ({ section: s.section, text: s.text, timerSeconds: s.timer_seconds, ...(s.ingredient_refs ? { ingredients: JSON.parse(s.ingredient_refs) } : {}) })
 		),
 		notes: all<Note>('SELECT title, text FROM recipe_notes WHERE recipe_id = ? ORDER BY position', r.id),
 		...termsFor(r.id),

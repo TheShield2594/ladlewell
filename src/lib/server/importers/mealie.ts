@@ -81,7 +81,13 @@ export function normalizeMealieIngredients(list: O[], disableAmount = false): In
 	});
 }
 
-export function normalizeMealieSteps(list: O[]): Step[] {
+export function normalizeMealieSteps(list: O[], ingredients: O[] = []): Step[] {
+	// Mealie links steps to ingredients by each ingredient's referenceId.
+	const index = new Map<string, number>();
+	(ingredients ?? []).forEach((i, n) => {
+		const ref = pick(i, 'referenceId', 'reference_id');
+		if (ref) index.set(normId(ref), n);
+	});
 	let section: string | null = null;
 	const steps: Step[] = [];
 	for (const s of list ?? []) {
@@ -90,7 +96,10 @@ export function normalizeMealieSteps(list: O[]): Step[] {
 		const text = String(pick(s, 'text') ?? '').trim();
 		if (!text) continue;
 		const secs = Number(pick(s, 'durationSeconds', 'duration_seconds', 'timerSeconds') ?? 0);
-		steps.push({ section, text, timerSeconds: secs > 0 ? secs : findTimer(cleanText(text)) });
+		const refs = ((pick(s, 'ingredientReferences', 'ingredient_references') ?? []) as O[])
+			.map((r) => index.get(normId(pick(r, 'referenceId', 'reference_id'))))
+			.filter((n): n is number => n !== undefined);
+		steps.push({ section, text, timerSeconds: secs > 0 ? secs : findTimer(cleanText(text)), ...(refs.length ? { ingredients: [...new Set(refs)] } : {}) });
 	}
 	return steps;
 }
@@ -143,7 +152,7 @@ export function normalizeMealieRecipe(r: O): RecipeDraft {
 		yieldText: servingsQty > 0 || yieldText ? fmtYield : null,
 		nutrition: normalizeNutrition(pick(r, 'nutrition')),
 		ingredients: normalizeMealieIngredients(pick(r, 'recipeIngredient', 'recipe_ingredient') ?? [], disableAmount),
-		steps: normalizeMealieSteps(pick(r, 'recipeInstructions', 'recipe_instructions') ?? []),
+		steps: normalizeMealieSteps(pick(r, 'recipeInstructions', 'recipe_instructions') ?? [], pick(r, 'recipeIngredient', 'recipe_ingredient') ?? []),
 		notes: (pick(r, 'notes') ?? []).map((n: O) => ({ title: String(n.title ?? ''), text: String(n.text ?? '') })),
 		tags: (pick(r, 'tags') ?? []).map(nameOf).filter(Boolean),
 		categories: (pick(r, 'recipeCategory', 'recipe_category') ?? []).map(nameOf).filter(Boolean),
@@ -359,6 +368,7 @@ export function mealieBackup(files: Files, opts: { preferUserEmail?: string | nu
 	const ingredients = groupBy(T('recipes_ingredients'), 'recipe_id');
 	const instructions = groupBy(T('recipe_instructions'), 'recipe_id');
 	const notes = groupBy(T('notes'), 'recipe_id');
+	const refLinks = groupBy(T('recipe_ingredient_ref_link'), 'instruction_id');
 	const nutrition = new Map(T('recipe_nutrition').map((n) => [normId(n.recipe_id), n]));
 	const settings = new Map(T('recipe_settings').map((n) => [normId(n.recipe_id), n]));
 	const recipesById = byId(T('recipes'));
@@ -431,7 +441,7 @@ export function mealieBackup(files: Files, opts: { preferUserEmail?: string | nu
 				settings: settings.get(k),
 				nutrition: nutrition.get(k),
 				recipe_ingredient: sorted(ingredients.get(k)).map(hydrate),
-				recipe_instructions: sorted(instructions.get(k)),
+				recipe_instructions: sorted(instructions.get(k)).map((st) => ({ ...st, ingredient_references: refLinks.get(normId(st.id)) ?? [] })),
 				notes: (notes.get(k) ?? []).slice().sort((a, b) => (a.id ?? 0) - (b.id ?? 0)),
 				tags: tags.get(k) ?? [],
 				recipe_category: cats.get(k) ?? [],

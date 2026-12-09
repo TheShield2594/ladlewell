@@ -108,3 +108,28 @@ export async function recipeFromPrompt(prompt: string): Promise<RecipeDraft> {
 export async function recipeFromText(text: string): Promise<RecipeDraft> {
 	return toDraft(extractJson(await chat([{ role: 'user', content: `Turn this into a structured recipe.\n${SCHEMA}\n\n---\n${text.slice(0, 30000)}` }], { json: true })));
 }
+
+/** Split ingredient lines into amount, unit, food and note: Mealie's "parse with AI" (OpenAI parser). */
+export async function parseIngredientsAi(lines: string[]): Promise<{ quantity: number | null; unit: string | null; food: string | null; note: string | null }[]> {
+	const out = await chat(
+		[
+			{
+				role: 'system',
+				content:
+					'You split recipe ingredient lines into parts. Reply with JSON only: {"ingredients":[{"quantity":number|null,"unit":string|null,"food":string|null,"note":string|null}]}, one entry per input line, same order. ' +
+					'quantity is a decimal number (1/2 → 0.5, "1 1/2" → 1.5, ranges → the lower number). unit is the measuring unit as written (cup, tbsp, g, clove, can…) or null. ' +
+					'food is the ingredient itself, without size or preparation words. note holds everything else (chopped, to taste, at room temperature, brand, alternatives). Keep the original language.'
+			},
+			{ role: 'user', content: lines.map((l, i) => `${i + 1}. ${l}`).join('\n') }
+		],
+		{ json: true }
+	);
+	const j = extractJson(out);
+	const list: any[] = Array.isArray(j) ? j : (j.ingredients ?? []);
+	return lines.map((_, i) => {
+		const x = list[i] ?? {};
+		const q = Number(x.quantity);
+		const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+		return { quantity: Number.isFinite(q) && q > 0 ? q : null, unit: s(x.unit), food: s(x.food), note: s(x.note) };
+	});
+}

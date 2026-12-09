@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import type { RecipeDraft } from '$lib/types';
-	import { ingredientsToText, stepsToText, textToIngredients, textToSteps } from '$lib/editor';
+	import { ingredientsToText, relink, stepsToText, textToIngredients, textToSteps } from '$lib/editor';
 	import Plate from './Plate.svelte';
 	import Icon from './Icon.svelte';
 
@@ -25,7 +25,7 @@
 		JSON.stringify({
 			...d,
 			ingredients: parsed,
-			steps: textToSteps(stepText, recipe.steps),
+			steps: relink(textToSteps(stepText, recipe.steps), recipe.steps ?? [], recipe.ingredients ?? [], parsed),
 			notes: notesText.split(/\n\s*\n/).map((b) => {
 				const m = b.trim().match(/^##\s*(.+)\n([\s\S]*)$/);
 				return m ? { title: m[1].trim(), text: m[2].trim() } : { title: '', text: b.trim() };
