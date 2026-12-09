@@ -24,7 +24,15 @@ const AISLES: [RegExp, string][] = [
 	[/\b(flour|sugar|baking|yeast|vanilla|cocoa|chocolate|oat|rice|pasta|noodle|spaghetti|quinoa|lentil|bean|chickpea|stock|broth|can|tin|oil|vinegar|soy|sauce|honey|syrup|mustard|ketchup|mayo|salt|spice|cumin|paprika|cinnamon|nutmeg|oregano|pepper flakes|nuts?|almond|walnut|peanut|seed)/i, 'Pantry'],
 	[/\b(frozen|ice cream|peas)/i, 'Frozen']
 ];
-export const guessAisle = (food: string | null) => (food ? (AISLES.find(([re]) => re.test(food))?.[1] ?? null) : null);
+/** Your own aisle choices (set on a list item or in Organize) win over the built-in guesses. */
+export function guessAisle(food: string | null): string | null {
+	if (!food) return null;
+	const own = get<{ aisle: string }>('SELECT aisle FROM aisle_overrides WHERE food = ?', food.trim().toLowerCase());
+	if (own) return own.aisle;
+	return AISLES.find(([re]) => re.test(food))?.[1] ?? null;
+}
+
+export const DEFAULT_AISLES = ['Produce', 'Meat & fish', 'Dairy & eggs', 'Bakery', 'Pantry', 'Frozen', 'Drinks', 'Household'];
 
 /** Add a recipe's ingredients to a list, merging rows with the same food + unit. Skips what the pantry says you have. */
 export function addRecipeToList(listId: string, recipeId: string, scale = 1, opts: { skipPantry?: boolean } = {}) {

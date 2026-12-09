@@ -3,7 +3,8 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Plate from '$lib/components/Plate.svelte';
 	import Stars from '$lib/components/Stars.svelte';
-	import { formatMinutes, ingredientColumns, formatQuantity } from '$lib/format';
+	import { formatMinutes, ingredientColumns, formatQuantity, convertible, type UnitSystem } from '$lib/format';
+	import { onMount } from 'svelte';
 	import { MEALS } from '$lib/types';
 	import { page } from '$app/state';
 
@@ -12,14 +13,21 @@
 
 	let servings = $state(0);
 	$effect(() => { servings = r.servings || 0; });
-	const scale = $derived(r.servings && servings ? servings / r.servings : 1);
+	const scale = $derived(!r.settings.disableAmounts && r.servings && servings ? servings / r.servings : 1);
+	let units = $state<UnitSystem>('original');
+	onMount(() => { units = (localStorage.getItem('units') as UnitSystem) || 'original'; });
+	function setUnits(u: UnitSystem) { units = u; localStorage.setItem('units', u); }
+	const hasConvertible = $derived(r.ingredients.some((i) => convertible(i.unit)));
+	let madeOpen = $state(false);
 	let checked = $state<Record<number, boolean>>({});
-	let panel = $state<'' | 'plan' | 'list' | 'more'>('');
+	let panel = $state<'' | 'plan' | 'list' | 'more' | 'settings'>('');
 	let toast = $state('');
 	$effect(() => {
 		if (form?.listed != null) flash(`Added ${form.listed} item${form.listed === 1 ? '' : 's'} to your list`);
 		else if (form?.planned) flash(`Planned for ${new Date(form.planned + 'T12:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}`);
-		else if (form?.made) flash('Logged. Nice cooking!');
+		else if (form?.made) { madeOpen = false; flash('Logged. Nice cooking!'); }
+		else if (form?.settingsSaved) flash('Recipe settings saved');
+		else if (form?.assetAdded) flash('Attached');
 	});
 	function flash(m: string) { toast = m; panel = ''; setTimeout(() => (toast = ''), 2600); }
 
@@ -54,18 +62,31 @@
 		</div>
 		{#if panel === 'more'}
 			<div class="menu card">
-				<a href="/r/{r.slug}/edit"><Icon name="edit" size={18} /> Edit</a>
+				{#if data.canEdit}<a href="/r/{r.slug}/edit"><Icon name="edit" size={18} /> Edit</a>{/if}
+				<form method="POST" action="?/duplicate" use:enhance><button><Icon name="plus" size={18} /> Duplicate</button></form>
 				<button onclick={() => print()}><Icon name="book" size={18} /> Print</button>
+				{#if data.canEdit}<button onclick={() => (panel = 'settings')}><Icon name="settings" size={18} /> Recipe settings</button>{/if}
 				{#if data.share}
 					<button onclick={() => { navigator.clipboard?.writeText(shareUrl); flash('Share link copied'); }}><Icon name="link" size={18} /> Copy share link</button>
 					<form method="POST" action="?/unshare" use:enhance><button><Icon name="x" size={18} /> Stop sharing</button></form>
 				{:else}
 					<form method="POST" action="?/share" use:enhance><button><Icon name="share" size={18} /> Create share link</button></form>
 				{/if}
-				<form method="POST" action="?/delete" use:enhance={({ cancel }) => { if (!confirm(`Delete “${r.name}”? This can’t be undone.`)) cancel(); }}>
-					<button class="danger"><Icon name="trash" size={18} /> Delete</button>
-				</form>
+				{#each data.actions as a}<a href={a.url} target="_blank" rel="noopener noreferrer"><Icon name="link" size={18} /> {a.label}</a>{/each}
+				{#if data.canEdit}
+					<form method="POST" action="?/delete" use:enhance={({ cancel }) => { if (!confirm(`Delete “${r.name}”? This can’t be undone.`)) cancel(); }}>
+						<button class="danger"><Icon name="trash" size={18} /> Delete</button>
+					</form>
+				{/if}
 			</div>
+		{:else if panel === 'settings'}
+			<form class="menu card stack settings" method="POST" action="?/settings" use:enhance>
+				<b class="serif">Recipe settings</b>
+				<label class="row small"><input type="checkbox" name="locked" checked={r.settings.locked} /> Locked: only {data.user?.isAdmin ? 'the owner and admins' : 'you and admins'} can edit or delete</label>
+				<label class="row small"><input type="checkbox" name="disableAmounts" checked={r.settings.disableAmounts} /> Don’t scale amounts</label>
+				<label class="row small"><input type="checkbox" name="hideNutrition" checked={r.settings.hideNutrition} /> Hide nutrition</label>
+				<div class="row"><button class="btn sm solid">Save</button><button type="button" class="btn sm ghost" onclick={() => (panel = '')}>Close</button></div>
+			</form>
 		{/if}
 	</div>
 
@@ -109,7 +130,8 @@
 					<form method="POST" action="?/rate" use:enhance class="row"><Stars value={r.rating} name="rating" /></form>
 					{#if r.prepMinutes}<span>Prep {formatMinutes(r.prepMinutes)}</span>{/if}
 					{#if r.cookMinutes}<span>Cook {formatMinutes(r.cookMinutes)}</span>{/if}
-					{#if r.lastMade}<span>Last made {new Date(r.lastMade + 'Z').toLocaleDateString()}</span>{/if}
+					{#if r.settings.locked}<span class="row" style="gap:4px" title="Locked"><Icon name="settings" size={14} /> Locked</span>{/if}
+				{#if r.lastMade}<span>Last made {new Date(r.lastMade + 'Z').toLocaleDateString()}</span>{/if}
 				</div>
 				{#if r.description}<p class="desc">{r.description}</p>{/if}
 				{#if r.tags.length || r.categories.length}
@@ -124,23 +146,30 @@
 				<section class="stack" style="gap:6px">
 					<div class="spread">
 						<h2>Ingredients</h2>
-						{#if r.servings}
+						<div class="row" style="gap:8px">
+						{#if hasConvertible}
+							<select class="select units" value={units} onchange={(e) => setUnits(e.currentTarget.value as UnitSystem)} aria-label="Units">
+								<option value="original">As written</option><option value="metric">Metric</option><option value="us">US</option>
+							</select>
+						{/if}
+						{#if r.servings && !r.settings.disableAmounts}
 							<div class="stepper" aria-label="Servings">
 								<button onclick={() => (servings = Math.max(1, servings - 1))} aria-label="Fewer servings"><Icon name="minus" size={16} /></button>
 								<span><b>{formatQuantity(servings)}</b> {r.yieldText && !/^\d+(\.\d+)?$/.test(r.yieldText) ? r.yieldText.replace(/^[\d.\s]+/, '') || 'servings' : 'servings'}</span>
 								<button onclick={() => (servings = servings + 1)} aria-label="More servings"><Icon name="plus" size={16} /></button>
 							</div>
 						{/if}
+						</div>
 					</div>
 					{#each groups as g}
 						{#if g.section}<h3 class="section">{g.section}</h3>{/if}
 						<ul class="ings">
 							{#each g.items as { i, n }}
-								{@const c = ingredientColumns(i, scale)}
+								{@const c = ingredientColumns(i, scale, units)}
 								<li>
 									<label class="leader" class:done={checked[n]}>
 										<input type="checkbox" bind:checked={checked[n]} />
-										<span class="what">{c.what}</span>
+										<span class="what">{c.what}{#if i.refSlug} <a class="ref" href="/r/{i.refSlug}" title="Open {i.refName}">↗ recipe</a>{/if}</span>
 										{#if c.amount}<span class="dots"></span><span class="amt">{c.amount}</span>{/if}
 									</label>
 								</li>
@@ -175,7 +204,11 @@
 				</section>
 			{/if}
 
-			{#if r.nutrition}
+			{#if data.usedIn.length}
+				<p class="small muted">Used in {#each data.usedIn as u, k}{k ? ', ' : ''}<a href="/r/{u.slug}">{u.name}</a>{/each}</p>
+			{/if}
+
+			{#if r.nutrition && !r.settings.hideNutrition}
 				<section class="stack" style="gap:6px">
 					<h2>Nutrition <span class="muted small" style="font-family:var(--sans)">per serving</span></h2>
 					<ul class="ings">
@@ -188,13 +221,46 @@
 				<section class="stack" style="gap:8px"><h2>Tools</h2><div class="row">{#each r.tools as t}<span class="chip soft">{t}</span>{/each}</div></section>
 			{/if}
 
+			{#if data.assets.length || data.canEdit}
+				<section class="stack assets" style="gap:8px">
+					<h2>Attachments</h2>
+					{#if data.assets.length}
+						<ul class="ings">
+							{#each data.assets as a (a.id)}
+								<li class="leader">
+									<a href="/r/{r.slug}/assets/{a.id}?view" target="_blank" rel="noopener">{a.name}</a><span class="dots"></span>
+									<span class="amt small">{a.size > 1e6 ? `${(a.size / 1e6).toFixed(1)} MB` : `${Math.ceil(a.size / 1e3)} KB`}</span>
+									<a class="icon-btn" href="/r/{r.slug}/assets/{a.id}" aria-label="Download {a.name}"><Icon name="download" size={15} /></a>
+									{#if data.canEdit}<form method="POST" action="?/removeAsset" use:enhance={({ cancel }) => { if (!confirm(`Remove ${a.name}?`)) cancel(); }}><input type="hidden" name="id" value={a.id} /><button class="icon-btn" aria-label="Remove {a.name}"><Icon name="x" size={14} /></button></form>{/if}
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					{#if data.canEdit}
+						<form method="POST" action="?/asset" enctype="multipart/form-data" use:enhance class="row attach">
+							<input class="input" type="file" name="file" required aria-label="File to attach" />
+							<input class="input" name="name" placeholder="Name (optional)" aria-label="Attachment name" />
+							<button class="btn sm">Attach</button>
+						</form>
+						{#if form?.assetError}<p class="small" style="color:var(--danger)">{form.assetError}</p>{/if}
+					{/if}
+				</section>
+			{/if}
+
 			{#if r.sourceUrl}<p class="small muted">Source: <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer">{(() => { try { return new URL(r.sourceUrl).hostname.replace(/^www\./, ''); } catch { return r.sourceUrl; } })()}</a></p>{/if}
 
 			<section class="stack journal" style="gap:12px">
 				<div class="spread">
 					<h2>Kitchen journal</h2>
-					<form method="POST" action="?/made" use:enhance><button class="btn sm solid"><Icon name="check" size={16} /> I made this</button></form>
+					<button class="btn sm solid" onclick={() => (madeOpen = !madeOpen)} aria-expanded={madeOpen}><Icon name="check" size={16} /> I made this</button>
 				</div>
+				{#if madeOpen}
+					<form method="POST" action="?/made" enctype="multipart/form-data" use:enhance class="card made-form stack">
+						<textarea class="textarea" name="body" rows="2" placeholder="How did it go? (optional)"></textarea>
+						<label class="row small"><Icon name="image" size={16} /> Photo <input type="file" name="photo" accept="image/*" /></label>
+						<button class="btn sm solid" style="justify-self:start">Log it</button>
+					</form>
+				{/if}
 				<form method="POST" action="?/comment" use:enhance class="row" style="flex-wrap:nowrap">
 					<input class="input" name="body" placeholder="Add a note or tweak for next time…" aria-label="Journal note" />
 					<button class="btn sm">Add</button>
@@ -205,6 +271,7 @@
 						<div class="stack" style="gap:2px;flex:1">
 							<span class="small muted">{j.kind === 'made' ? 'Made it' : j.who || j.subject} · {new Date(j.at + 'Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
 							{#if j.body}<p>{j.body}</p>{:else if j.subject && j.kind !== 'made'}<p>{j.subject}</p>{/if}
+							{#if j.image}<a href="/images/{j.image}" target="_blank"><img class="jphoto" src="/images/{j.image}" alt="How it turned out" loading="lazy" /></a>{/if}
 						</div>
 						<form method="POST" action="?/unjournal" use:enhance><input type="hidden" name="id" value={j.id} /><button class="icon-btn" aria-label="Remove entry"><Icon name="x" size={14} /></button></form>
 					</div>
@@ -258,6 +325,13 @@
 	.entry { display: flex; gap: 12px; align-items: flex-start; }
 	.dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--ink-3); margin-top: 6px; flex: none; }
 	.dot.made { background: var(--ember); border-color: var(--ember); }
+	.units { width: auto; min-height: 36px; padding: 4px 10px; font-size: 14px; }
+	.ref { font-family: var(--sans); font-size: 12px; color: var(--ember); text-decoration: none; margin-left: 4px; }
+	.settings { min-width: 300px; padding: 16px; gap: 10px; }
+	.assets .leader a { text-decoration: none; }
+	.attach .input { flex: 1; min-width: 160px; }
+	.made-form { padding: 14px; }
+	.jphoto { width: 160px; height: 120px; object-fit: cover; border-radius: 10px; margin-top: 6px; }
 	.toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--text); color: var(--surface); padding: 12px 18px; border-radius: 12px; box-shadow: var(--shadow); z-index: 40; animation: up 0.3s var(--ease); }
 	@keyframes up { from { transform: translate(-50%, 10px); opacity: 0; } }
 	@media (max-width: 900px) {

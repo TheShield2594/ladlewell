@@ -6,7 +6,14 @@
 	import { formatMinutes } from '$lib/format';
 	import type { RecipeSummary } from '$lib/types';
 
-	let { data } = $props();
+	import { enhance } from '$app/forms';
+	let { data, form } = $props();
+	const bf = $derived(form as { bulkDone?: string; bulkError?: string } | null);
+	let selecting = $state(false);
+	let selected = $state<string[]>([]);
+	let bulkOp = $state('tag');
+	let bulkName = $state('');
+	const toggleSel = (id: string) => (selected = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
 	let q = $state(data.filters.q);
 	let more = $state<RecipeSummary[]>([]);
 	let loadingMore = $state(false);
@@ -93,6 +100,8 @@
 	<section class="stack" style="gap:16px">
 		<div class="spread">
 			<h2>{data.filtered ? 'Results' : 'Your recipes'} <span class="muted small sans">{data.results.total}</span></h2>
+			<div class="row" style="gap:8px">
+			<button class="btn sm ghost" onclick={() => { selecting = !selecting; selected = []; }} aria-pressed={selecting}>{selecting ? 'Done' : 'Select'}</button>
 			<select class="select sort" value={data.filters.sort} onchange={(e) => setParam('sort', e.currentTarget.value)} aria-label="Sort">
 				<option value="recent">Newest</option>
 				<option value="name">A–Z</option>
@@ -100,6 +109,7 @@
 				<option value="quick">Quickest</option>
 				<option value="random">Shuffle</option>
 			</select>
+			</div>
 		</div>
 		<div class="searchbar">
 			<Icon name="search" />
@@ -143,7 +153,14 @@
 		</div>
 	{:else}
 		<section class="grid">
-			{#each [...data.results.items, ...more] as r (r.id)}<RecipeCard {r} />{/each}
+			{#each [...data.results.items, ...more] as r (r.id)}
+				{#if selecting}
+					<div class="selwrap" class:on={selected.includes(r.id)}>
+						<RecipeCard {r} />
+						<button class="selhit" onclick={() => toggleSel(r.id)} aria-pressed={selected.includes(r.id)} aria-label="Select {r.name}"><span class="box"><Icon name="check" size={14} /></span></button>
+					</div>
+				{:else}<RecipeCard {r} />{/if}
+			{/each}
 		</section>
 		{#if data.results.items.length + more.length < data.results.total}
 			<div style="display:flex;justify-content:center"><button class="btn" onclick={loadMore} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Show more'}</button></div>
@@ -151,7 +168,39 @@
 	{/if}
 </div>
 
+{#if selecting}
+	<form class="bulkbar card" method="POST" action="?/bulk" use:enhance={({ formData, cancel }) => {
+		if (bulkOp === 'delete' && !confirm(`Delete ${selected.length} recipes? This can’t be undone.`)) return cancel();
+		if (bulkOp === 'export') { cancel(); location.href = `/api/export?ids=${selected.join(',')}`; return; }
+		formData.set('ids', selected.join(','));
+		return async ({ update }) => { await update(); selected = []; };
+	}}>
+		<span class="small"><b>{selected.length}</b> selected</span>
+		<button type="button" class="btn sm ghost" onclick={() => (selected = selected.length ? [] : [...data.results.items, ...more].map((r) => r.id))}>{selected.length ? 'None' : 'All shown'}</button>
+		<select class="select" name="op" bind:value={bulkOp} aria-label="Action">
+			<option value="tag">Add tag</option><option value="untag">Remove tag</option><option value="category">Add category</option><option value="tool">Add tool</option>
+			<option value="favorite">Favorite</option><option value="list">Add to shopping list</option><option value="export">Export (.zip)</option><option value="delete">Delete</option>
+		</select>
+		{#if ['tag', 'untag', 'category', 'tool'].includes(bulkOp)}
+			<input class="input" name="name" bind:value={bulkName} placeholder="Name" list="bulk-terms" aria-label="Name" />
+			<datalist id="bulk-terms">{#each bulkOp === 'category' ? data.categories : data.tags as t}<option value={t.name}></option>{/each}</datalist>
+		{/if}
+		<button class="btn sm solid" class:danger={bulkOp === 'delete'} disabled={!selected.length}>Apply</button>
+		{#if bf?.bulkDone}<span class="small muted">{bf.bulkDone}</span>{/if}
+		{#if bf?.bulkError}<span class="small" style="color:var(--danger)">{bf.bulkError}</span>{/if}
+	</form>
+{/if}
+
 <style>
+	.selwrap { position: relative; }
+	.selhit { position: absolute; inset: 0; border: 2px solid transparent; border-radius: var(--r-lg); background: transparent; cursor: pointer; display: flex; align-items: flex-start; justify-content: flex-end; padding: 12px; }
+	.selwrap.on .selhit { border-color: var(--text); background: color-mix(in srgb, var(--ember) 8%, transparent); }
+	.box { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--line-strong); background: var(--surface); display: grid; place-items: center; color: transparent; }
+	.selwrap.on .box { background: var(--text); border-color: var(--text); color: var(--surface); }
+	.bulkbar { position: fixed; z-index: 30; left: calc(50% + 124px); transform: translateX(-50%); bottom: 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; max-width: calc(100vw - 32px); }
+	.bulkbar .select, .bulkbar .input { width: auto; min-height: 36px; padding: 4px 10px; }
+	.bulkbar .input { width: 160px; }
+	@media (max-width: 900px) { .bulkbar { left: 50%; bottom: calc(env(safe-area-inset-bottom) + 86px); } }
 	.hello { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 24px; padding-top: 12px; }
 	.hello h1 em { font-style: italic; }
 	.hero-plate { width: clamp(120px, 20vw, 210px); display: block; animation: spin-in 1.2s var(--ease); }

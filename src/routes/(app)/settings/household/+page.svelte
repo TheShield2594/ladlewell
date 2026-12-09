@@ -1,0 +1,84 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
+	import Icon from '$lib/components/Icon.svelte';
+	let { data, form } = $props();
+	const link = (path: string) => `${page.url.origin}${path}`;
+	const copy = (s: string) => navigator.clipboard?.writeText(s);
+</script>
+
+<svelte:head><title>Household · Settings · Ladlewell</title></svelte:head>
+
+<section class="card pane stack">
+	<h2>Members</h2>
+	<ul class="rows">
+		{#each data.members as m (m.id)}
+			<li>
+				<span class="avatar">{m.name[0]}</span>
+				<span class="grow"><span class="serif">{m.name}</span>{#if m.is_admin}<span class="chip soft tiny">admin</span>{/if}<br /><span class="small muted">{m.email}</span></span>
+				<form method="POST" action="?/reset" use:enhance><input type="hidden" name="id" value={m.id} /><button class="btn sm ghost" title="Make a password reset link">Reset link</button></form>
+				<form method="POST" action="?/role" use:enhance>
+					<input type="hidden" name="id" value={m.id} /><input type="hidden" name="admin" value={m.is_admin ? '0' : '1'} />
+					<button class="btn sm ghost">{m.is_admin ? 'Make member' : 'Make admin'}</button>
+				</form>
+				{#if m.id !== data.user?.id}
+					<form method="POST" action="?/remove" use:enhance={({ cancel }) => { if (!confirm(`Remove ${m.name}? Their ratings and favorites go too; recipes stay.`)) cancel(); }}>
+						<input type="hidden" name="id" value={m.id} /><button class="icon-btn" aria-label="Remove {m.name}"><Icon name="trash" size={16} /></button>
+					</form>
+				{/if}
+			</li>
+		{/each}
+	</ul>
+	{#if form?.resetToken}
+		<div class="ok stack" style="gap:6px">
+			<span>Send this to {form.resetFor}. It works once, for 48 hours.</span>
+			<code class="mono">{link(`/reset/${form.resetToken}`)}</code>
+			<button class="btn sm" style="justify-self:start" onclick={() => copy(link(`/reset/${form.resetToken}`))}><Icon name="link" size={16} /> Copy</button>
+		</div>
+	{/if}
+	{#if form?.memberError}<p class="err small">{form.memberError}</p>{/if}
+</section>
+
+<section class="card pane stack">
+	<h2>Invite links</h2>
+	<p class="muted">Share a link; people pick their own name and password. Links last a week.</p>
+	<form method="POST" action="?/invite" use:enhance class="row">
+		<label class="row small">Can be used <input class="input" style="width:72px" type="number" name="uses" min="1" max="50" value="1" /> time(s)</label>
+		<label class="row small"><input type="checkbox" name="admin" /> Join as admin</label>
+		<button class="btn sm solid"><Icon name="link" size={16} /> Make invite link</button>
+	</form>
+	{#if form?.inviteToken}
+		<div class="ok stack" style="gap:6px">
+			<code class="mono">{link(`/register/${form.inviteToken}`)}</code>
+			<button class="btn sm" style="justify-self:start" onclick={() => copy(link(`/register/${form.inviteToken}`))}><Icon name="link" size={16} /> Copy</button>
+		</div>
+	{/if}
+	{#if data.invites.length}
+		<ul class="rows">
+			{#each data.invites as i (i.token)}
+				<li>
+					<span class="grow mono small">/register/{i.token.slice(0, 8)}…</span>
+					<span class="small muted">{i.uses_left} use{i.uses_left === 1 ? '' : 's'} left{i.is_admin ? ' · admin' : ''} · until {new Date(i.expires_at).toLocaleDateString()}</span>
+					<form method="POST" action="?/revokeInvite" use:enhance><input type="hidden" name="token" value={i.token} /><button class="icon-btn" aria-label="Cancel invite"><Icon name="x" size={16} /></button></form>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+</section>
+
+<section class="card pane stack">
+	<h2>Add someone directly</h2>
+	<form method="POST" action="?/add" use:enhance class="row">
+		<input class="input" style="flex:1;min-width:150px" name="name" placeholder="Name" />
+		<input class="input" style="flex:2;min-width:200px" name="email" type="email" placeholder="Email" required />
+		<label class="row small"><input type="checkbox" name="admin" /> Admin</label>
+		<button class="btn sm">Add</button>
+	</form>
+	{#if form?.added}<p class="ok">Account made for <b>{form.added.email}</b>. Temporary password: <code class="mono">{form.added.temp}</code>. Ask them to change it in Settings.</p>{/if}
+</section>
+
+<style>
+	.avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: var(--surface); font-family: var(--serif); flex: none; }
+	.tiny { height: 22px; font-size: 12px; padding: 0 8px; margin-left: 8px; }
+	@media (max-width: 640px) { .rows li { flex-wrap: wrap; } }
+</style>

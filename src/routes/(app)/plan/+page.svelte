@@ -26,6 +26,9 @@
 	const label = (m: string) => m[0].toUpperCase() + m.slice(1);
 	let moveForm: HTMLFormElement;
 	let moveId = $state(''), moveDate = $state('');
+	let showRules = $state(false);
+	const DOWS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+	const termName = (list: { slug: string; name: string }[], slug: string) => list.find((t) => t.slug === slug)?.name ?? slug;
 </script>
 
 <svelte:head><title>Meal plan · Ladlewell</title></svelte:head>
@@ -46,12 +49,46 @@
 				{#if data.lists.length > 1}<select class="select" name="list" style="width:auto;min-height:34px;padding:4px 10px" aria-label="Shopping list">{#each data.lists as l}<option value={l.id}>{l.name}</option>{/each}</select>{/if}
 				<button class="btn sm solid"><Icon name="cart" size={16} /> Shop for the week</button>
 			</form>
+			<form method="POST" action="?/fill" use:enhance><input type="hidden" name="start" value={data.start} /><button class="btn sm" title="A dinner for every empty day, following your rules"><Icon name="shuffle" size={16} /> Fill the week</button></form>
+			<button class="btn sm ghost" onclick={() => (showRules = !showRules)} aria-expanded={showRules}><Icon name="filter" size={16} /> Rules{data.rules.length ? ` (${data.rules.length})` : ''}</button>
 		</div>
 	</div>
 	{#if form?.shopped != null}
 		<p class="note-ok">Added {form.shopped} items from {form.recipes} recipes. <a href="/lists/{form.listId}">Open the list</a></p>
 	{/if}
 	{#if form?.error}<p class="err">{form.error}</p>{/if}
+	{#if form?.filled != null}<p class="note-ok">{form.filled ? `Planned ${form.filled} dinner${form.filled === 1 ? '' : 's'}.` : 'Every day already has a dinner.'}</p>{/if}
+
+	{#if showRules}
+		<section class="card rules stack">
+			<div class="stack" style="gap:4px">
+				<h2>Meal-plan rules</h2>
+				<p class="muted small">Shuffle and “Fill the week” pick from recipes that match. E.g. Friday dinner → #pizza; any breakfast → Breakfast. The most specific rule wins.</p>
+			</div>
+			<ul class="rows">
+				{#each data.rules as r (r.id)}
+					<li>
+						<span class="grow"><b>{r.day != null ? DOWS[r.day] : 'Any day'}</b>, {r.meal ?? 'any meal'} →
+							{[...r.categories.map((c) => termName(data.categories, c)), ...r.tags.map((t) => '#' + termName(data.tags, t))].join(' or ')}</span>
+						<form method="POST" action="?/removeRule" use:enhance><input type="hidden" name="id" value={r.id} /><button class="icon-btn" aria-label="Remove rule"><Icon name="x" size={14} /></button></form>
+					</li>
+				{:else}
+					<li class="muted small">No rules yet: shuffle picks from everything, avoiding what you’ve had lately.</li>
+				{/each}
+			</ul>
+			<form method="POST" action="?/addRule" use:enhance class="stack" style="gap:10px">
+				<div class="row">
+					<select class="select inline-sel" name="day" aria-label="Day"><option value="">Any day</option>{#each DOWS as d, i}<option value={i}>{d}</option>{/each}</select>
+					<select class="select inline-sel" name="meal" aria-label="Meal"><option value="">Any meal</option>{#each MEALS as m}<option value={m}>{label(m)}</option>{/each}</select>
+					<span class="muted">→</span>
+					<select class="select inline-sel" name="categories" multiple size="3" aria-label="Categories">{#each data.categories as c}<option value={c.slug}>{c.name}</option>{/each}</select>
+					<select class="select inline-sel" name="tags" multiple size="3" aria-label="Tags">{#each data.tags as t}<option value={t.slug}>#{t.name}</option>{/each}</select>
+					<button class="btn sm solid">Add rule</button>
+				</div>
+				{#if form?.ruleError}<p class="err small">{form.ruleError}</p>{/if}
+			</form>
+		</section>
+	{/if}
 
 	<form method="POST" action="?/move" use:enhance bind:this={moveForm} hidden><input name="id" value={moveId} /><input name="date" value={moveDate} /></form>
 
@@ -123,6 +160,8 @@
 	.add:hover { color: var(--text); border-style: solid; }
 	.note-ok { padding: 12px 16px; border-radius: 12px; background: var(--surface); }
 	.err { color: var(--danger); }
+	.rules { padding: 20px; }
+	.inline-sel { width: auto; min-width: 140px; }
 	:global(.pick-btn) { width: 100%; text-align: left; border: 0; background: none; padding: 10px; border-radius: 10px; cursor: pointer; font-family: var(--serif); font-size: 16px; }
 	:global(.pick-btn:hover) { background: var(--blush); }
 	@media (max-width: 700px) { .day { min-height: 0; } }

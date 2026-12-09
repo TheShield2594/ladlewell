@@ -3,6 +3,42 @@ import { all, get, run, uid } from '$lib/server/db';
 import { addRecipeToList, ensureList, lists } from '$lib/server/shopping';
 import { isoDate } from '$lib/format';
 import { MEALS } from '$lib/types';
+import { listTerms } from '$lib/server/recipes';
+import { emit } from '$lib/server/webhooks';
+
+interface Rule { id: string; day: number | null; meal: string | null; categories: string; tags: string }
+
+/** The most specific rule wins: day + meal, then meal, then day, then a catch-all. */
+function ruleFor(date: string, meal: string) {
+	const dow = (new Date(date + 'T12:00:00').getDay() + 6) % 7;
+	const rules = all<Rule>('SELECT * FROM meal_rules WHERE (day IS NULL OR day = ?) AND (meal IS NULL OR meal = ?)', dow, meal);
+	return rules.sort((a, b) => (b.day != null ? 2 : 0) + (b.meal ? 1 : 0) - ((a.day != null ? 2 : 0) + (a.meal ? 1 : 0)))[0] ?? null;
+}
+
+function pickRecipe(date: string, meal: string): string | null {
+	const rule = ruleFor(date, meal);
+	const where: string[] = [];
+	const params: unknown[] = [];
+	if (rule) {
+		for (const [kind, list] of [['category', JSON.parse(rule.categories)], ['tag', JSON.parse(rule.tags)]] as [string, string[]][]) {
+			if (!list.length) continue;
+			where.push(`EXISTS (SELECT 1 FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.kind = ? AND t.slug IN (${list.map(() => '?').join(',')}))`);
+			params.push(kind, ...list);
+		}
+	} else if (meal !== 'dinner') {
+		// No rule: a category named after the meal ("Breakfast", "Dessert") is a good hint when it exists
+		where.push(`EXISTS (SELECT 1 FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.kind = 'category' AND t.slug = ?)`);
+		params.push(meal);
+	}
+	const base = where.length ? where.join(' AND ') : '1';
+	const fresh = `r.id NOT IN (SELECT recipe_id FROM meal_plan WHERE recipe_id IS NOT NULL AND date > date(?, '-21 days') AND date < date(?, '+7 days'))
+		AND r.id NOT IN (SELECT recipe_id FROM journal WHERE kind = 'made' AND at > datetime('now', '-14 days'))`;
+	return (
+		get<{ id: string }>(`SELECT r.id FROM recipes r WHERE ${base} AND ${fresh} ORDER BY random() LIMIT 1`, ...params, date, date)?.id ??
+		get<{ id: string }>(`SELECT r.id FROM recipes r WHERE ${base} ORDER BY random() LIMIT 1`, ...params)?.id ??
+		(rule ? null : get<{ id: string }>('SELECT id FROM recipes ORDER BY random() LIMIT 1')?.id ?? null)
+	);
+}
 
 function weekStart(param: string | null) {
 	const d = param && /^\d{4}-\d{2}-\d{2}$/.test(param) ? new Date(param + 'T12:00:00') : new Date();
@@ -20,7 +56,11 @@ export const load = ({ url }) => {
 		 FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.date BETWEEN ? AND ? ORDER BY m.date, m.rowid`,
 		isoDate(start), isoDate(end)
 	);
-	return { start: isoDate(start), today: isoDate(new Date()), entries, lists: lists() };
+	return {
+		start: isoDate(start), today: isoDate(new Date()), entries, lists: lists(),
+		rules: all<Rule>('SELECT * FROM meal_rules ORDER BY day IS NULL, day, meal').map((r) => ({ ...r, categories: JSON.parse(r.categories) as string[], tags: JSON.parse(r.tags) as string[] })),
+		categories: listTerms('category'), tags: listTerms('tag')
+	};
 };
 
 const validDate = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -36,25 +76,47 @@ export const actions = {
 		const r = recipe ? get<{ id: string }>('SELECT id FROM recipes WHERE id = ? OR slug = ?', recipe, recipe) : null;
 		if (!r && !title) return fail(400, { error: 'Pick a recipe or write a note.' });
 		run('INSERT INTO meal_plan (id, date, meal, recipe_id, title, created_by) VALUES (?,?,?,?,?,?)', uid(), date, meal, r?.id ?? null, r ? '' : title, locals.user!.id);
+		emit('mealplan.created', { date, meal });
 	},
 	random: async ({ request, locals }) => {
 		const f = await request.formData();
 		const date = f.get('date');
 		const meal = String(f.get('meal') ?? 'dinner');
-		if (!validDate(date)) return fail(400);
-		const cat = meal === 'dinner' ? '' : meal;
-		// Prefer recipes not cooked or planned in the last 3 weeks; match the meal as a category when possible
-		const pick =
-			(cat && get<{ id: string }>(
-				`SELECT r.id FROM recipes r JOIN recipe_terms rt ON rt.recipe_id = r.id JOIN terms t ON t.id = rt.term_id
-				 WHERE t.kind = 'category' AND t.slug = ? AND r.id NOT IN (SELECT recipe_id FROM meal_plan WHERE recipe_id IS NOT NULL AND date > date(?, '-21 days'))
-				 ORDER BY random() LIMIT 1`, cat, date)) ||
-			get<{ id: string }>(
-				`SELECT id FROM recipes WHERE id NOT IN (SELECT recipe_id FROM meal_plan WHERE recipe_id IS NOT NULL AND date > date(?, '-21 days'))
-				 AND id NOT IN (SELECT recipe_id FROM journal WHERE kind = 'made' AND at > datetime('now', '-14 days')) ORDER BY random() LIMIT 1`, date) ||
-			get<{ id: string }>('SELECT id FROM recipes ORDER BY random() LIMIT 1');
-		if (!pick) return fail(400, { error: 'Add some recipes first.' });
-		run('INSERT INTO meal_plan (id, date, meal, recipe_id, created_by) VALUES (?,?,?,?,?)', uid(), date, meal, pick.id, locals.user!.id);
+		if (!validDate(date) || !(MEALS as readonly string[]).includes(meal)) return fail(400);
+		const id = pickRecipe(String(date), meal);
+		if (!id) return fail(400, { error: get('SELECT 1 FROM recipes') ? 'No recipe fits the rule for that day.' : 'Add some recipes first.' });
+		run('INSERT INTO meal_plan (id, date, meal, recipe_id, created_by) VALUES (?,?,?,?,?)', uid(), date, meal, id, locals.user!.id);
+		emit('mealplan.created', { date, meal });
+	},
+	fill: async ({ request, locals }) => {
+		// "Plan my week": a dinner for every day that doesn't have one yet
+		const start = String((await request.formData()).get('start'));
+		if (!validDate(start)) return fail(400);
+		let n = 0;
+		for (let i = 0; i < 7; i++) {
+			const d = new Date(start + 'T12:00:00');
+			d.setDate(d.getDate() + i);
+			const date = isoDate(d);
+			if (get("SELECT 1 FROM meal_plan WHERE date = ? AND meal = 'dinner'", date)) continue;
+			const id = pickRecipe(date, 'dinner');
+			if (!id) continue;
+			run("INSERT INTO meal_plan (id, date, meal, recipe_id, created_by) VALUES (?,?,'dinner',?,?)", uid(), date, id, locals.user!.id);
+			n++;
+		}
+		if (n) emit('mealplan.created', { week: start, filled: n });
+		return { filled: n };
+	},
+	addRule: async ({ request }) => {
+		const f = await request.formData();
+		const day = f.get('day') === '' || f.get('day') == null ? null : Number(f.get('day'));
+		const meal = String(f.get('meal') || '') || null;
+		const categories = f.getAll('categories').map(String).filter(Boolean);
+		const tags = f.getAll('tags').map(String).filter(Boolean);
+		if (!categories.length && !tags.length) return fail(400, { ruleError: 'Pick at least one category or tag.' });
+		run('INSERT INTO meal_rules (id, day, meal, categories, tags) VALUES (?,?,?,?,?)', uid(), day != null && day >= 0 && day <= 6 ? day : null, meal, JSON.stringify(categories), JSON.stringify(tags));
+	},
+	removeRule: async ({ request }) => {
+		run('DELETE FROM meal_rules WHERE id = ?', String((await request.formData()).get('id')));
 	},
 	move: async ({ request }) => {
 		const f = await request.formData();

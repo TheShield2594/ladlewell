@@ -9,13 +9,15 @@
 
 ## What it does
 
-- **Recipes.** Import from any recipe website, paste text from a note or email, write them by hand, or bring a whole library over (see below). Ingredients are parsed into amount / unit / food, so recipes **scale** and **shop** properly. Sections, notes, nutrition, tools, tags and categories are all supported.
+- **Recipes.** Import from any recipe website, paste text, HTML or JSON, write them by hand, read a cookbook page from a photo or ask AI for one (with an AI provider), or bring a whole library over (see below). Link sub-recipes with `[[Recipe name]]`, attach PDFs and scans, switch between metric and US units, duplicate, lock, and tag or delete many at once. Ingredients are parsed into amount / unit / food, so recipes **scale** and **shop** properly. Sections, notes, nutrition, tools, tags and categories are all supported.
 - **Cook mode.** One step at a time on a full screen. The plate sits inside a progress ring, with a big countdown under it. Timers are picked up from the step text ("simmer for 20 minutes"), several can run at once, and you get a chime, a vibration and a notification when one finishes. It also highlights the ingredients the step uses, keeps the screen awake, and lets you move with swipes or the arrow keys.
-- **Kitchen journal.** Log "I made this" with notes for next time. Ratings and favorites are per person.
-- **Meal plan.** A week view with breakfast through dessert. You can drag entries between days, add a note-only entry ("eating out"), or press "surprise me" to get a recipe you haven't cooked lately. **Shop for the week** builds the list in one tap.
-- **Shopping lists.** Items are grouped by aisle, and ingredients merge across recipes. Anything already in the pantry is skipped. The list keeps working offline (changes queue up and sync when you're back). **Put away** moves checked items into the pantry.
+- **Kitchen journal.** Log "I made this" with a photo and notes for next time. Ratings and favorites are per person.
+- **Cookbooks.** Saved shelves (by category, tag, tool, time or favorites) in the sidebar that fill themselves as you add recipes. **Organize** renames and merges tags, categories, tools, foods and units everywhere at once.
+- **Meal plan.** A week view with breakfast through dessert. You can drag entries between days, add a note-only entry ("eating out"), or press "surprise me" to get a recipe you haven't cooked lately. **Rules** (e.g. Friday dinner → #pizza) steer the picks, **Fill the week** plans every empty dinner, and a private **calendar feed** puts the plan in your phone's calendar. **Shop for the week** builds the list in one tap.
+- **Shopping lists.** Items are grouped by aisle (change one and it's remembered), and ingredients merge across recipes. Tap to edit, drag to reorder. Anything already in the pantry is skipped. The list keeps working offline (changes queue up and sync when you're back). **Put away** moves checked items into the pantry.
 - **Pantry.** Track locations, use-by dates and minimum stock, and send whatever is running low to your list with **Restock**. **What can I make?** ranks recipes by what you already have.
-- **Household.** Multiple accounts, light and dark themes, ⌘K / `/` search, share links for single recipes, printing, and a full export.
+- **Household.** Multiple accounts with invite links and reset links, light and dark themes, ⌘K / `/` search, share links for single recipes, printing, and a full export. Recipes you've opened work offline.
+- **Admin.** Scheduled full backups with restore, webhooks (daily meal plan and events), API tokens with a REST API (reference at `/api/docs`), an OpenAI-compatible AI provider (OpenAI, OpenRouter or a local Ollama), and a maintenance page.
 
 ## Coming from Mealie
 
@@ -31,7 +33,9 @@ Unparsed Mealie ingredients (amounts switched off) are re-parsed, so scaling wor
 
 Try it without your real server: `npm run demo:mealie` writes `mealie_demo_backup.zip`, which you can import from **Import → From a file**.
 
-**Other apps:** Paprika (`.paprikarecipes`), Tandoor, Nextcloud Cookbook, Plan to Eat / CSV, schema.org JSON, and Ladlewell's own export.
+**Other apps:** Paprika (`.paprikarecipes`), Tandoor, Nextcloud Cookbook, Chowdown, Copy Me That, Recipe Keeper, My Recipe Box, Cook'n, Plan to Eat / CSV, schema.org JSON, and Ladlewell's own export.
+
+What Ladlewell does and doesn't do compared with the Mealie fork is tracked in [PARITY.md](PARITY.md).
 
 ## Run it
 
@@ -58,6 +62,10 @@ npm run check      # type-check
 | `ORIGIN` | | Public URL, needed behind a proxy or on another host/port |
 | `PORT` | `3000` | |
 | `BODY_SIZE_LIMIT` | `Infinity` in Docker | Max upload size, which large Mealie backups need |
+| `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_VISION_MODEL` | | Optional AI provider; overrides Settings → AI |
+| `LADLEWELL_NO_SCHEDULER` | | Set to turn off scheduled backups and daily webhooks (e.g. on a second instance) |
+
+Backups go to `/data/backups`. **Restore** in Settings → Backups is applied when Ladlewell next starts; with Docker's `restart: unless-stopped` the **Restart now** button does that for you.
 
 ## Design
 

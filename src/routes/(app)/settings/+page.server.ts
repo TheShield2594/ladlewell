@@ -1,9 +1,13 @@
 import { fail } from '@sveltejs/kit';
 import { all, get, run } from '$lib/server/db';
-import { createUser, hashPassword, verifyPassword } from '$lib/server/auth';
+import { createApiToken, hashPassword, verifyPassword } from '$lib/server/auth';
+import { randomToken } from '$lib/server/settings';
 
 export const load = ({ locals }) => ({
-	members: locals.user!.isAdmin ? all<{ id: string; name: string; email: string; is_admin: number }>('SELECT id, name, email, is_admin FROM users ORDER BY created_at') : [],
+	tokens: all<{ id: string; name: string; created_at: string; last_used_at: string | null }>(
+		'SELECT id, name, created_at, last_used_at FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC', locals.user!.id
+	),
+	ical: get<{ key: string }>("SELECT key FROM settings WHERE key LIKE 'ical:%' AND value = ?", locals.user!.id)?.key.slice(5) ?? null,
 	stats: get<Record<string, number>>(
 		`SELECT (SELECT count(*) FROM recipes) AS recipes, (SELECT count(*) FROM recipes WHERE image IS NOT NULL) AS photos,
 		 (SELECT count(*) FROM journal WHERE kind = 'made') AS cooked, (SELECT count(*) FROM meal_plan) AS planned`
@@ -20,31 +24,28 @@ export const actions = {
 		run('UPDATE users SET name = ?, email = ? WHERE id = ?', name, email, locals.user!.id);
 		return { profileSaved: true };
 	},
-	password: async ({ request, locals }) => {
+	password: async ({ request, locals, cookies }) => {
 		const f = await request.formData();
 		const u = get<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', locals.user!.id)!;
 		if (!verifyPassword(String(f.get('current') ?? ''), u.password_hash)) return fail(400, { pwError: 'Current password is wrong.' });
 		const next = String(f.get('next') ?? '');
 		if (next.length < 8) return fail(400, { pwError: 'Use at least 8 characters.' });
 		run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(next), locals.user!.id);
-		run('DELETE FROM sessions WHERE user_id = ? AND id != ?', locals.user!.id, '');
+		run('DELETE FROM sessions WHERE user_id = ? AND id != ?', locals.user!.id, cookies.get('ladlewell_session') ?? '');
 		return { pwSaved: true };
 	},
-	invite: async ({ request, locals }) => {
-		if (!locals.user!.isAdmin) return fail(403);
-		const f = await request.formData();
-		const email = String(f.get('email') ?? '').trim();
-		const name = String(f.get('name') ?? '').trim() || email.split('@')[0];
-		if (!email.includes('@')) return fail(400, { memberError: 'Add an email.' });
-		if (get('SELECT 1 FROM users WHERE email = ?', email)) return fail(400, { memberError: 'That person already has an account.' });
-		const temp = Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
-		createUser(email, name, temp, f.get('admin') === 'on');
-		return { invited: { email, temp } };
+	token: async ({ request, locals }) => {
+		const name = String((await request.formData()).get('name') ?? '').trim();
+		return { newToken: createApiToken(locals.user!.id, name || 'API token') };
 	},
-	removeMember: async ({ request, locals }) => {
-		if (!locals.user!.isAdmin) return fail(403);
-		const id = String((await request.formData()).get('id'));
-		if (id === locals.user!.id) return fail(400);
-		run('DELETE FROM users WHERE id = ?', id);
+	revoke: async ({ request, locals }) => {
+		run('DELETE FROM api_tokens WHERE id = ? AND user_id = ?', String((await request.formData()).get('id')), locals.user!.id);
+	},
+	ical: async ({ locals }) => {
+		run("DELETE FROM settings WHERE key LIKE 'ical:%' AND value = ?", locals.user!.id);
+		run('INSERT INTO settings (key, value) VALUES (?, ?)', `ical:${randomToken(18)}`, locals.user!.id);
+	},
+	icalOff: async ({ locals }) => {
+		run("DELETE FROM settings WHERE key LIKE 'ical:%' AND value = ?", locals.user!.id);
 	}
 };

@@ -53,8 +53,17 @@
 			{/each}
 		</nav>
 		<a href="/r/new" class="btn solid new"><Icon name="plus" size={18} /> New recipe</a>
+		<div class="books">
+			<a class="eyebrow books-head" href="/cookbooks" class:on={page.url.pathname === '/cookbooks'}>Cookbooks</a>
+			{#each data.cookbooks as c (c.slug)}
+				<a href="/cookbooks/{c.slug}" class:on={page.url.pathname === `/cookbooks/${c.slug}`}>{c.name}</a>
+			{:else}
+				<a href="/cookbooks/new" class="muted">+ Make one</a>
+			{/each}
+		</div>
 		<div class="grow"></div>
 		<nav class="nav quiet">
+			<a href="/organize" class:on={page.url.pathname.startsWith('/organize')}><Icon name="filter" /> Organize</a>
 			<a href="/import" class:on={page.url.pathname.startsWith('/import')}><Icon name="upload" /> Import</a>
 			<a href="/settings" class:on={page.url.pathname.startsWith('/settings')}><Icon name="settings" /> Settings</a>
 		</nav>
@@ -69,6 +78,7 @@
 		<a href="/" aria-label="Ladlewell home"><Logo size={26} /></a>
 		<div class="row" style="gap:2px">
 			<button class="icon-btn" onclick={() => (searchOpen = true)} aria-label="Search"><Icon name="search" /></button>
+			<a class="icon-btn" href="/cookbooks" aria-label="Cookbooks"><Icon name="journal" /></a>
 			<a class="icon-btn" href="/import" aria-label="Import"><Icon name="upload" /></a>
 			<a class="icon-btn" href="/settings" aria-label="Settings"><Icon name="settings" /></a>
 		</div>
@@ -115,6 +125,11 @@
 	.nav.quiet a { font-size: 15px; font-family: var(--sans); color: var(--muted); }
 	.new { margin-top: 6px; }
 	.grow { flex: 1; }
+	.books { display: grid; gap: 1px; overflow-y: auto; min-height: 0; max-height: 34vh; padding: 0 4px; }
+	.books a { padding: 6px 8px; border-radius: 8px; text-decoration: none; font-size: 14px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.books a:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+	.books a.on { color: var(--text); background: var(--surface); }
+	.books .books-head { font-size: 11px; color: var(--muted); padding-top: 8px; }
 	.me { display: flex; align-items: center; gap: 10px; padding: 10px 6px 0; border-top: 1px solid var(--line); }
 	.avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: var(--surface); font-family: var(--serif); }
 	.who { flex: 1; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

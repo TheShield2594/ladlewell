@@ -1,0 +1,19 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	let { data, form } = $props();
+</script>
+
+<svelte:head><title>New password · Ladlewell</title></svelte:head>
+<form method="POST" use:enhance class="stack">
+	<h1 class="title">New password</h1>
+	<p class="muted center">Hi {data.name}. Choose a new password to sign in.</p>
+	<label class="field"><span>New password</span><input class="input" name="password" type="password" minlength="8" autocomplete="new-password" required /></label>
+	{#if form?.error}<p class="err" role="alert">{form.error}</p>{/if}
+	<button class="btn solid block caps">Save and sign in</button>
+</form>
+
+<style>
+	.title { text-align: center; font-size: 28px; }
+	.center { text-align: center; }
+	.err { color: var(--danger); font-size: 14px; }
+</style>

@@ -1,7 +1,7 @@
-import { writeFileSync, unlinkSync, existsSync } from 'node:fs';
+import { writeFileSync, unlinkSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { IMAGE_DIR } from './db';
+import { IMAGE_DIR, get } from './db';
 
 const TYPES: [string, (b: Uint8Array) => boolean][] = [
 	['jpg', (b) => b[0] === 0xff && b[1] === 0xd8],
@@ -35,6 +35,8 @@ export function storeImage(recipeId: string, bytes: Uint8Array): string | null {
 
 export function removeImage(name: string | null | undefined) {
 	if (!name || name.includes('/') || name.includes('..')) return;
+	// A duplicated recipe or a journal entry may still point at the same file
+	if (get('SELECT 1 FROM recipes WHERE image = ? UNION ALL SELECT 1 FROM journal WHERE image = ? LIMIT 1', name, name)) return;
 	const p = join(IMAGE_DIR, name);
 	if (existsSync(p)) unlinkSync(p);
 }
@@ -48,4 +50,22 @@ export async function fetchImage(url: string, headers: Record<string, string> = 
 	} catch {
 		return null;
 	}
+}
+
+export const ASSET_DIR = join(IMAGE_DIR, '..', 'assets');
+const MAX_ASSET = 50 * 1024 * 1024;
+
+/** Recipe attachments (PDFs, scans, videos…) are stored under an opaque id, never the user's file name. */
+export function storeAsset(bytes: Uint8Array): string | null {
+	if (bytes.length > MAX_ASSET) return null;
+	mkdirSync(ASSET_DIR, { recursive: true });
+	const file = crypto.randomUUID();
+	writeFileSync(join(ASSET_DIR, file), bytes);
+	return file;
+}
+
+export function removeAsset(file: string) {
+	if (!/^[0-9a-f-]{36}$/.test(file)) return;
+	const p = join(ASSET_DIR, file);
+	if (existsSync(p)) unlinkSync(p);
 }

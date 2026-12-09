@@ -1,4 +1,4 @@
-import { scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
+import { scryptSync, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import type { Cookies } from '@sveltejs/kit';
 import { get, run, uid } from './db';
 
@@ -54,4 +54,38 @@ export function userFromSession(id: string | undefined) {
 		return null;
 	}
 	return { id: row.id, name: row.name, email: row.email, isAdmin: !!row.is_admin };
+}
+
+const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+
+/** Personal API tokens: shown once, stored hashed. Sent as "Authorization: Bearer lw_…". */
+export function createApiToken(userId: string, name: string): string {
+	const token = 'lw_' + randomBytes(24).toString('base64url');
+	run('INSERT INTO api_tokens (id, user_id, name, token_hash) VALUES (?,?,?,?)', uid(), userId, name.trim() || 'API token', sha256(token));
+	return token;
+}
+
+export function userFromToken(token: string | undefined) {
+	if (!token?.startsWith('lw_')) return null;
+	const row = get<{ id: string; name: string; email: string; is_admin: number; tid: string }>(
+		'SELECT u.id, u.name, u.email, u.is_admin, t.id AS tid FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?',
+		sha256(token)
+	);
+	if (!row) return null;
+	run("UPDATE api_tokens SET last_used_at = datetime('now') WHERE id = ?", row.tid);
+	return { id: row.id, name: row.name, email: row.email, isAdmin: !!row.is_admin };
+}
+
+/** One-time links for invites and password resets. */
+export function createInvite(createdBy: string, isAdmin: boolean, uses = 1, days = 7): string {
+	const token = randomBytes(18).toString('base64url');
+	run('INSERT INTO invites (token, created_by, is_admin, uses_left, expires_at) VALUES (?,?,?,?,?)', token, createdBy, isAdmin, uses, Date.now() + days * 86400_000);
+	return token;
+}
+
+export function createReset(userId: string, hours = 48): string {
+	const token = randomBytes(18).toString('base64url');
+	run('DELETE FROM password_resets WHERE user_id = ?', userId);
+	run('INSERT INTO password_resets (token, user_id, expires_at) VALUES (?,?,?)', token, userId, Date.now() + hours * 3600_000);
+	return token;
 }

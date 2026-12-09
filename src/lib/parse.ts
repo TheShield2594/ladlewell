@@ -75,7 +75,7 @@ const UNITS: Record<string, string> = {
 	pinch: 'pinch', pinches: 'pinches', dash: 'dash', dashes: 'dashes', clove: 'clove', cloves: 'cloves',
 	can: 'can', cans: 'cans', package: 'package', packages: 'packages', pkg: 'package', stick: 'stick', sticks: 'sticks',
 	slice: 'slice', slices: 'slices', bunch: 'bunch', bunches: 'bunches', sprig: 'sprig', sprigs: 'sprigs',
-	handful: 'handful', handfuls: 'handfuls', piece: 'piece', pieces: 'pieces', head: 'head', heads: 'heads',
+	handful: 'handful', handfuls: 'handfuls', batch: 'batch', batches: 'batches', portion: 'portion', portions: 'portions', piece: 'piece', pieces: 'pieces', head: 'head', heads: 'heads',
 	jar: 'jar', jars: 'jars', bottle: 'bottle', bottles: 'bottles', knob: 'knob'
 };
 

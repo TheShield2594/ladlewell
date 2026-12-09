@@ -11,23 +11,23 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Create from URL (schema.org / JSON-LD scraper) | ✅ | Handles `@graph`, HowToSection, microdata fallback, and duplicate-URL warnings |
 | Bulk URL import | ✅ | Runs in the background with a progress page |
 | Create manually | ✅ | Text-first editor: one ingredient per line, `## Section` headers, live parse preview |
-| Create from pasted text / HTML | 🟡 | Pasted text is sorted into ingredients and steps. Pasting raw HTML or JSON isn't supported yet (use Import for JSON) |
-| Create from image (OCR / AI) | ⬜ | Needs an AI provider setting |
-| Create with AI | ⬜ | |
-| Scraper debug page | ⬜ | |
+| Create from pasted text / HTML | ✅ | Plain text, a page's HTML source, or schema.org JSON. "Tidy with AI" when a provider is set |
+| Create from image (OCR / AI) | ✅ | Up to six photos per recipe, read by your AI provider's vision model |
+| Create with AI | ✅ | "Ask AI" tab; results are tagged *ai* |
+| Scraper debug page | ✅ | `/r/new/debug`: JSON-LD blocks, microdata, and what Ladlewell read |
 | Recipe zip import | ✅ | Mealie export zip |
 | Edit recipe | ✅ | |
-| Duplicate recipe | ⬜ | |
+| Duplicate recipe | ✅ | Opens the copy in the editor |
 | Delete recipe | ✅ | |
 | Photo upload / replace | ✅ | Upload, or fetched from the source page |
-| Recipe assets (attachments) | ⬜ | |
+| Recipe assets (attachments) | ✅ | Up to 50 MB each; PDFs, images and video open in the browser, everything else downloads |
 | Ingredient sections | ✅ | |
 | Parsed ingredients (qty / unit / food / note) | ✅ | Rule-based parser. Mealie's parsed data is kept as-is |
-| Ingredient parser page (NLP / brute / AI) | 🟡 | Live preview in the editor. No NLP or AI parser |
-| Foods / units / labels management | ⬜ | Ladlewell stores food and unit as text. A data-management screen (rename, merge, aliases) is still to do |
-| Unit conversion / standard units | ⬜ | |
-| Referenced sub-recipes | 🟡 | Imported as an ingredient line with the recipe name, not as a link |
-| Ingredient ↔ step linking | 🟡 | Cook mode works out each step's ingredients automatically. There are no manual links yet |
+| Ingredient parser page (NLP / brute / AI) | 🟡 | Live preview in the editor, rule-based. AI can tidy a whole pasted recipe, but there's no per-ingredient NLP parser |
+| Foods / units / labels management | ✅ | Organize → Foods & aisles / Units: rename or merge everywhere at once, set each food's aisle. No alias lists |
+| Unit conversion / standard units | ✅ | As written / Metric / US switch on every recipe, remembered per device |
+| Referenced sub-recipes | ✅ | Write `[[Recipe name]]` in an ingredient line. Mealie, Chowdown and Cook'n references link up on import; recipes show "Used in" |
+| Ingredient ↔ step linking | 🟡 | Cook mode works out each step's ingredients automatically. There are no manual links |
 | Servings scaler | ✅ | Stepper on the recipe page; scale is carried to plan and shopping list |
 | Round ingredient checkboxes | ✅ | |
 | Step timers from text | ✅ | Compound durations ("1 hour 30 minutes") and ranges |
@@ -37,14 +37,14 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Ratings (per user) | ✅ | |
 | Favorites (per user) | ✅ | Favorites filter on home |
 | Timeline / "I made this" | ✅ | Kitchen journal. Last-made date shown |
-| Timeline photos | ⬜ | |
+| Timeline photos | ✅ | Add a photo when you log "I made this" |
 | Comments | ✅ | Merged into the journal |
 | Public share link | ✅ | Revocable |
 | Print | ✅ | Print stylesheet |
 | Export single recipe | ✅ | schema.org JSON-LD |
-| Recipe settings (public/locked/disable amounts) | ⬜ | |
-| Recipe actions (custom links) | ⬜ | |
-| Bulk actions (tag / categorise / delete / export many) | ⬜ | |
+| Recipe settings (public/locked/disable amounts) | ✅ | Locked (owner and admins only), don't scale amounts, hide nutrition. "Public" is the share link |
+| Recipe actions (custom links) | ✅ | Settings → Site, with `{name}`, `{slug}`, `{id}`, `{url}` placeholders |
+| Bulk actions (tag / categorise / delete / export many) | ✅ | Select on the library: add/remove tag, category, tool, favorite, add to list, export, delete |
 
 ## Cook mode (fork redesign)
 
@@ -64,8 +64,8 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | --- | --- | --- |
 | Categories, tags, tools on recipes | ✅ | |
 | Filter by category / tag | ✅ | Chips on home |
-| Organiser management pages (rename / merge / delete) | ⬜ | |
-| Cookbooks | ⬜ | The table exists. Saved-filter cookbooks in the sidebar are next |
+| Organiser management pages (rename / merge / delete) | ✅ | Organize page |
+| Cookbooks | ✅ | Saved filters (categories, tags, tools, any/all, favorites, max time, words) listed in the sidebar |
 | Recipe finder | ✅ | "What can I make?" uses the pantry plus extra ingredients you type |
 | Search (⌘K and `/`) | ✅ | Name, description, ingredients, tags |
 | Sorting (newest, A–Z, rating, quickest, random) | ✅ | |
@@ -78,11 +78,11 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Entry types (breakfast … dessert, drink) | ✅ | |
 | Note-only entries | ✅ | |
 | Random recipe | ✅ | Avoids recent meals; matches a category named after the meal when there is one |
-| Meal-plan rules | ⬜ | |
+| Meal-plan rules | ✅ | Day and/or meal → categories or tags; used by shuffle and "Fill the week" |
 | Drag to move | ✅ | |
 | Add the week to a shopping list | ✅ | Skips pantry items |
 | "Tonight" and "This week" on home | ✅ | |
-| iCal feed | ⬜ | |
+| iCal feed | ✅ | Private link in Settings |
 
 ## Shopping lists
 
@@ -91,11 +91,11 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Multiple lists | ✅ | |
 | Add a recipe's ingredients, merging duplicates | ✅ | |
 | Recipe reference on items | ✅ | |
-| Sections / labels | 🟡 | Aisle is guessed automatically. Labels can't be edited by hand yet |
+| Sections / labels | ✅ | Guessed automatically; change an item's aisle and optionally remember it for that food |
 | Check off, clear checked | ✅ | |
 | Offline queue | ✅ | localStorage queue, replayed in order, idempotent |
-| Edit item inline | ⬜ | The API supports it; there's no UI yet |
-| Reorder items | ⬜ | |
+| Edit item inline | ✅ | Tap an item; works offline through the queue |
+| Reorder items | ✅ | Drag on desktop, arrows while editing on phones |
 | Move checked items to the pantry | ✅ | "Put away" |
 
 ## Pantry (fork feature)
@@ -113,16 +113,16 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | --- | --- | --- |
 | Multiple users | ✅ | The admin creates accounts with a temporary password |
 | First-run setup | ✅ | |
-| Invite links / self-registration | ⬜ | |
-| Password reset by email | ⬜ | No email support yet |
-| API tokens | ⬜ | The table exists |
+| Invite links / self-registration | ✅ | Invite links (uses, admin or not, 7 days); open sign-up switch in Settings → Site |
+| Password reset by email | 🟡 | Admins make a one-time reset link (48 h) to send however they like. No email sending |
+| API tokens | ✅ | Settings → API tokens; `Authorization: Bearer` |
 | Groups and households (multi-tenant) | ⬜ | One kitchen per server for now |
 | OIDC / LDAP | ⬜ | |
-| Backups | 🟡 | Export / import the whole library as a zip. No scheduled backups yet |
-| Webhooks / notifiers | ⬜ | |
-| AI providers | ⬜ | |
-| Admin maintenance / debug pages | ⬜ | |
-| Site settings / custom logo | ⬜ | |
+| Backups | ✅ | Full backups (database + photos + attachments) on a schedule, keep N, download, restore on restart |
+| Webhooks / notifiers | ✅ | Daily meal-plan post plus events (recipe added/edited/deleted/made, meal planned, list changed, import finished). Generic JSON POST, no Apprise URLs |
+| AI providers | ✅ | Any OpenAI-compatible API (OpenAI, OpenRouter, Ollama…), in Settings or env vars |
+| Admin maintenance / debug pages | ✅ | Storage, clean unused files and tags, compact, sign out others, import log |
+| Site settings / custom logo | 🟡 | Site name and sign-up. No custom logo |
 
 ## App
 
@@ -130,9 +130,9 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | --- | --- | --- |
 | Light and dark themes | ✅ | Auto, light or dark, with no flash on load |
 | Sidebar on desktop, compact bar on phones | ✅ | Plus a bottom tab bar on phones |
-| Installable PWA | 🟡 | Manifest and icon. No service worker for offline browsing yet |
+| Installable PWA | ✅ | Service worker: recipes you've opened work offline; cleared on sign-out |
 | Translations (35+ languages) | ⬜ | English only |
-| Full REST API | 🟡 | JSON endpoints for search, list sync and import status |
+| Full REST API | ✅ | Recipes, meal plans, lists, pantry, export, imports. Reference at `/api/docs`. Not every admin screen has an endpoint |
 
 ## Importers
 
@@ -144,4 +144,4 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Nextcloud Cookbook | ✅ |
 | Plan to Eat / CSV | ✅ |
 | schema.org JSON | ✅ |
-| Chowdown, Copy Me That, Recipe Keeper, My Recipe Box, Cook'n | ⬜ |
+| Chowdown, Copy Me That, Recipe Keeper, My Recipe Box, Cook'n | ✅ |

@@ -10,6 +10,11 @@
 		['Paprika', '.paprikarecipes export, with photos, ratings and favorites.'],
 		['Tandoor', 'The recipe export .zip (a zip of zips), with photos.'],
 		['Nextcloud Cookbook', 'Zip the Recipes folder. Reads each recipe.json and full.jpg.'],
+		['Copy Me That', 'The export .zip (recipes.html and images), with photos, tags, ratings, starred and “I made this”.'],
+		['Recipe Keeper', 'The backup .zip (recipes.html and images), with photos, courses, categories, ratings, favorites and nutrition.'],
+		['Cook\'n', 'A cookbook exported as .zip (the temp_*.dsv files), or a .zip of several. Brings photos, ingredients, chapters and times.'],
+		['My Recipe Box', 'The CSV export. Photos are downloaded from their original links.'],
+		['Chowdown', 'Zip the site (the _recipes and images folders). Components are folded into the recipe.'],
 		['Plan to Eat / CSV', 'Any CSV with Title, Ingredients and Directions columns.'],
 		['schema.org JSON', 'Recipe JSON-LD, as published by most recipe sites.'],
 		['Ladlewell', 'A Ladlewell export, for moving between servers.']
@@ -67,7 +72,7 @@
 				<Icon name="upload" size={28} />
 				<span class="serif">{fileName || 'Choose a file or drop it here'}</span>
 				<span class="small muted">.zip · .json · .paprikarecipes · .csv</span>
-				<input type="file" name="file" accept=".zip,.json,.paprikarecipes,.paprikarecipe,.csv" required onchange={(e) => (fileName = e.currentTarget.files?.[0]?.name ?? '')} />
+				<input type="file" name="file" accept=".zip,.json,.paprikarecipes,.paprikarecipe,.csv,.html,.htm" required onchange={(e) => (fileName = e.currentTarget.files?.[0]?.name ?? '')} />
 			</label>
 			{@render opts('file', true)}
 			{#if form?.fileError}<p class="err" role="alert">{form.fileError}</p>{/if}

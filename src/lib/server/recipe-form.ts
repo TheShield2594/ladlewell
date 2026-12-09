@@ -3,6 +3,7 @@ import type { RecipeDraft } from '$lib/types';
 import { saveRecipe, setRecipeImage } from './recipes';
 import { fetchImage, removeImage, storeImage } from './images';
 import { get } from './db';
+import { emit } from './webhooks';
 
 export async function handleRecipeForm(request: Request, opts: { id?: string; userId: string }) {
 	const f = await request.formData();
@@ -23,9 +24,10 @@ export async function handleRecipeForm(request: Request, opts: { id?: string; us
 		const name = storeImage(id, bytes);
 		if (name) {
 			const old = get<{ image: string | null }>('SELECT image FROM recipes WHERE id = ?', id)?.image;
-			if (old && old !== name) removeImage(old);
 			setRecipeImage(id, name);
+			if (old && old !== name) removeImage(old);
 		}
 	}
+	emit(opts.id ? 'recipe.updated' : 'recipe.created', { slug, name: draft.name });
 	throw redirect(303, `/r/${slug}`);
 }

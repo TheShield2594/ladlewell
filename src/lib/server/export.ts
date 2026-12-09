@@ -5,8 +5,10 @@ import { all } from './db';
 import { getRecipe } from './recipes';
 import { IMAGE_DIR } from './db';
 
-export function exportAll(userId: string): Uint8Array {
-	const recipes = all<{ id: string }>('SELECT id FROM recipes ORDER BY created_at').map((r) => getRecipe(r.id, userId)!);
+export function exportAll(userId: string | null, ids?: string[]): Uint8Array {
+	const recipes = (ids ? ids.map((id) => ({ id })) : all<{ id: string }>('SELECT id FROM recipes ORDER BY created_at'))
+		.map((r) => getRecipe(r.id, userId))
+		.filter((r): r is NonNullable<typeof r> => !!r);
 	const files: Record<string, Uint8Array> = {};
 	for (const r of recipes) {
 		if (r.image && existsSync(join(IMAGE_DIR, r.image))) files[`images/${r.image}`] = readFileSync(join(IMAGE_DIR, r.image));
@@ -16,8 +18,8 @@ export function exportAll(userId: string): Uint8Array {
 		version: 1,
 		exportedAt: new Date().toISOString(),
 		recipes,
-		mealPlan: all('SELECT date, meal, recipe_id AS recipeId, title, note, scale FROM meal_plan ORDER BY date'),
-		pantry: all('SELECT food, quantity, unit, minimum_quantity AS minimumQuantity, location, expires_on AS expiresOn, note FROM pantry_items')
+		mealPlan: ids ? [] : all('SELECT date, meal, recipe_id AS recipeId, title, note, scale FROM meal_plan ORDER BY date'),
+		pantry: ids ? [] : all('SELECT food, quantity, unit, minimum_quantity AS minimumQuantity, location, expires_on AS expiresOn, note FROM pantry_items')
 	};
 	files['ladlewell.json'] = strToU8(JSON.stringify(data, null, 1));
 	return zipSync(files, { level: 0 });

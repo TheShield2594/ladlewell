@@ -69,7 +69,8 @@ export function normalizeMealieIngredients(list: O[], disableAmount = false): In
 				unit: unitName(unit, qty),
 				food: f,
 				note: note ? String(note) : null,
-				originalText: original ?? pick(i, 'display') ?? null
+				originalText: original ?? pick(i, 'display') ?? null,
+				...(referenced ? { refName: referenced, refSlug: (pick(i, 'referencedRecipe', 'referenced_recipe') as { slug?: string } | null)?.slug ?? null } : {})
 			};
 		}
 		// Unparsed Mealie ingredient: the whole line lives in `note` (quantity is often a bogus 1).

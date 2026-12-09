@@ -1,10 +1,12 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { get } from '$lib/server/db';
 import { startSession, userCount, verifyPassword } from '$lib/server/auth';
+import { siteSettings } from '$lib/server/settings';
 
 export const load = ({ locals }) => {
 	if (locals.user) throw redirect(303, '/');
 	if (userCount() === 0) throw redirect(303, '/setup');
+	return { allowSignup: siteSettings().allowSignup };
 };
 
 export const actions = {

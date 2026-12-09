@@ -5,6 +5,9 @@ export interface Ingredient {
 	food?: string | null;
 	note?: string | null;
 	originalText?: string | null;
+	/** Another recipe used as this ingredient (a sub-recipe). Resolved by slug or name when saving. */
+	refSlug?: string | null;
+	refName?: string | null;
 }
 
 export interface Step {
@@ -52,6 +55,22 @@ export interface RecipeDraft {
 	categories?: string[];
 	tools?: string[];
 	createdAt?: string | null;
+	settings?: RecipeSettings;
+}
+
+export interface RecipeSettings {
+	/** Only the creator or an admin can edit or delete */
+	locked?: boolean;
+	/** Show ingredients as written, without scaling */
+	disableAmounts?: boolean;
+	hideNutrition?: boolean;
+}
+
+export interface Asset {
+	id: string;
+	name: string;
+	mime: string;
+	size: number;
 }
 
 export interface Recipe extends RecipeDraft {
@@ -69,6 +88,8 @@ export interface Recipe extends RecipeDraft {
 	createdAt: string;
 	updatedAt: string;
 	importSource: string | null;
+	settings: RecipeSettings;
+	createdBy: string | null;
 }
 
 export interface RecipeSummary {

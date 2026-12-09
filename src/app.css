@@ -162,3 +162,19 @@ button.chip, a.chip { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
 	*, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* Shared admin / settings bits */
+.pane { padding: clamp(20px, 4vw, 30px); }
+.err { color: var(--danger); }
+.ok { padding: 12px 14px; border-radius: 10px; background: var(--blush); color: var(--ink); }
+.ok code, .copy code { word-break: break-all; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+@media (max-width: 640px) { .grid2 { grid-template-columns: 1fr; } }
+.subnav { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.subnav a { padding: 10px 14px; text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; font-size: 15px; }
+.subnav a.on { color: var(--text); border-color: var(--text); }
+.rows { list-style: none; margin: 0; padding: 0; display: grid; }
+.rows > li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.rows > li:last-child { border-bottom: 0; }
+.grow { flex: 1; min-width: 0; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }

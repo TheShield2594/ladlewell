@@ -1,0 +1,70 @@
+import { all, run } from './db';
+import { isoDate } from '$lib/format';
+
+export const EVENTS = {
+	'recipe.created': 'A recipe is added',
+	'recipe.updated': 'A recipe is edited',
+	'recipe.deleted': 'A recipe is deleted',
+	'recipe.made': 'Someone logs “I made this”',
+	'mealplan.created': 'A meal is planned',
+	'shopping.updated': 'A shopping list changes',
+	'import.finished': 'An import finishes'
+} as const;
+export type EventName = keyof typeof EVENTS;
+
+interface Hook { id: string; name: string; url: string; events: string; daily_at: string | null; last_daily: string | null }
+
+async function post(hook: Hook, body: unknown) {
+	try {
+		const res = await fetch(hook.url, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', 'user-agent': 'Ladlewell webhooks' },
+			body: JSON.stringify(body),
+			signal: AbortSignal.timeout(10000)
+		});
+		run('UPDATE webhooks SET last_status = ? WHERE id = ?', `${res.status} · ${new Date().toISOString()}`, hook.id);
+		return res.ok;
+	} catch (e) {
+		run('UPDATE webhooks SET last_status = ? WHERE id = ?', `failed: ${(e as Error).message} · ${new Date().toISOString()}`, hook.id);
+		return false;
+	}
+}
+
+/** Fire-and-forget: tell every enabled webhook that listens for this event. */
+export function emit(event: EventName, data: Record<string, unknown>) {
+	let hooks: Hook[] = [];
+	try {
+		hooks = all<Hook>('SELECT * FROM webhooks WHERE enabled = 1');
+	} catch {
+		return;
+	}
+	const at = new Date().toISOString();
+	for (const h of hooks) {
+		if ((JSON.parse(h.events) as string[]).includes(event)) void post(h, { event, at, data });
+	}
+}
+
+export function todaysMeals(date = isoDate(new Date())) {
+	return all(
+		`SELECT m.date, m.meal, coalesce(r.name, m.title) AS name, r.slug, m.note, m.scale FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id
+		 WHERE m.date = ? ORDER BY CASE m.meal WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END`,
+		date
+	);
+}
+
+/** Like Mealie's meal-plan webhooks: once a day at the hook's time, post today's meals. */
+export async function runDailyHooks(now = new Date()) {
+	const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+	const today = isoDate(now);
+	for (const h of all<Hook>("SELECT * FROM webhooks WHERE enabled = 1 AND daily_at IS NOT NULL AND daily_at != ''")) {
+		if (h.daily_at! > hhmm || h.last_daily === today) continue;
+		run('UPDATE webhooks SET last_daily = ? WHERE id = ?', today, h.id);
+		await post(h, { event: 'mealplan.today', at: now.toISOString(), data: { date: today, meals: todaysMeals(today) } });
+	}
+}
+
+export async function testHook(id: string) {
+	const h = all<Hook>('SELECT * FROM webhooks WHERE id = ?', id)[0];
+	if (!h) return false;
+	return post(h, { event: 'test', at: new Date().toISOString(), data: { date: isoDate(new Date()), meals: todaysMeals() } });
+}

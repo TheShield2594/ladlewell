@@ -1,5 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import { all, get, run, tx, uid } from '$lib/server/db';
+import { DEFAULT_AISLES } from '$lib/server/shopping';
+import { aisleNames } from '$lib/server/organize';
 
 export const load = ({ params }) => {
 	const list = get<{ id: string; name: string }>('SELECT id, name FROM shopping_lists WHERE id = ?', params.id);
@@ -8,7 +10,7 @@ export const load = ({ params }) => {
 		`SELECT i.*, r.name AS recipe_name, r.slug AS recipe_slug FROM shopping_items i LEFT JOIN recipes r ON r.id = i.recipe_id
 		 WHERE i.list_id = ? ORDER BY i.checked, coalesce(i.aisle, 'zzz'), i.position`, params.id
 	);
-	return { list, items };
+	return { list, items, aisles: [...new Set([...DEFAULT_AISLES, ...aisleNames()])] };
 };
 
 export const actions = {

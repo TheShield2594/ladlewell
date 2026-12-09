@@ -1,6 +1,7 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { applyPendingRestore } from './restore';
 
 export const DATA_DIR = process.env.LADLEWELL_DATA ?? join(process.cwd(), 'data');
 export const IMAGE_DIR = join(DATA_DIR, 'images');
@@ -168,11 +169,57 @@ const MIGRATIONS: string[] = [
 		position INTEGER NOT NULL DEFAULT 0,
 		filter TEXT NOT NULL DEFAULT '{}'
 	);
+	`,
+	/* 3: parity — recipe settings, sub-recipes, assets, journal photos, aisles, invites, resets, rules, webhooks */ `
+	ALTER TABLE recipes ADD COLUMN settings TEXT NOT NULL DEFAULT '{}';
+	ALTER TABLE recipe_ingredients ADD COLUMN ref_recipe_id TEXT REFERENCES recipes(id) ON DELETE SET NULL;
+	ALTER TABLE journal ADD COLUMN image TEXT;
+	CREATE TABLE recipe_assets (
+		id TEXT PRIMARY KEY,
+		recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+		name TEXT NOT NULL,
+		file TEXT NOT NULL,
+		mime TEXT NOT NULL DEFAULT 'application/octet-stream',
+		size INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL DEFAULT (datetime('now'))
+	);
+	CREATE TABLE aisle_overrides (food TEXT PRIMARY KEY COLLATE NOCASE, aisle TEXT NOT NULL);
+	CREATE TABLE invites (
+		token TEXT PRIMARY KEY,
+		created_by TEXT REFERENCES users(id) ON DELETE CASCADE,
+		is_admin INTEGER NOT NULL DEFAULT 0,
+		uses_left INTEGER NOT NULL DEFAULT 1,
+		expires_at INTEGER NOT NULL
+	);
+	CREATE TABLE password_resets (
+		token TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		expires_at INTEGER NOT NULL
+	);
+	CREATE TABLE meal_rules (
+		id TEXT PRIMARY KEY,
+		day INTEGER,
+		meal TEXT,
+		categories TEXT NOT NULL DEFAULT '[]',
+		tags TEXT NOT NULL DEFAULT '[]'
+	);
+	CREATE TABLE webhooks (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		url TEXT NOT NULL,
+		events TEXT NOT NULL DEFAULT '[]',
+		daily_at TEXT,
+		enabled INTEGER NOT NULL DEFAULT 1,
+		last_daily TEXT,
+		last_status TEXT
+	);
 	`
 ];
 
 function open() {
-	const db = new DatabaseSync(process.env.LADLEWELL_DB ?? join(DATA_DIR, 'ladlewell.db'));
+	const file = process.env.LADLEWELL_DB ?? join(DATA_DIR, 'ladlewell.db');
+	applyPendingRestore(DATA_DIR, file);
+	const db = new DatabaseSync(file);
 	db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
 	const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 	for (let v = version; v < MIGRATIONS.length; v++) {

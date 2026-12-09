@@ -1,5 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { scrapeUrl } from '$lib/server/importers/schemaorg';
+import { extractFromHtml, findRecipeNodes, normalizeSchemaRecipe, scrapeUrl } from '$lib/server/importers/schemaorg';
+import { aiEnabled, recipeFromImages, recipeFromPrompt, recipeFromText } from '$lib/server/ai';
+import { sniffImage, MIME } from '$lib/server/images';
 import { saveRecipe, setRecipeImage } from '$lib/server/recipes';
 import { fetchImage, storeImage } from '$lib/server/images';
 import { handleRecipeForm } from '$lib/server/recipe-form';
@@ -16,7 +18,30 @@ const validUrl = (s: string) => {
 	}
 };
 
-export const load = ({ url }) => ({ tab: url.searchParams.get('tab') ?? 'link', url: url.searchParams.get('url') ?? '' });
+export const load = ({ url }) => ({ tab: url.searchParams.get('tab') ?? 'link', url: url.searchParams.get('url') ?? '', ai: aiEnabled() });
+
+/** Pasted JSON-LD or a page's HTML source goes through the same reader as links; anything else is plain text. */
+function fromPaste(text: string) {
+	const t = text.trim();
+	if (t.startsWith('{') || t.startsWith('[')) {
+		try {
+			const node = findRecipeNodes(JSON.parse(t))[0];
+			if (node) return normalizeSchemaRecipe(node);
+		} catch {
+			/* not JSON after all */
+		}
+	}
+	if (/<(html|body|div|script|article|li|p)[\s>]/i.test(t)) {
+		try {
+			const { draft } = extractFromHtml(t, 'https://pasted.invalid/');
+			if (draft.ingredients.length || draft.steps.length) return { ...draft, sourceUrl: null };
+		} catch {
+			/* fall through to text */
+		}
+		return parseRecipeText(t.replace(/<(script|style)[\s\S]*?<\/\1>/gi, '').replace(/<(br|\/p|\/li|\/h\d|\/div)[^>]*>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&'));
+	}
+	return parseRecipeText(t);
+}
 
 export const actions = {
 	url: async ({ request, locals }) => {
@@ -67,7 +92,39 @@ export const actions = {
 		const f = await request.formData();
 		const text = String(f.get('text') ?? '');
 		if (!text.trim()) return fail(400, { tab: 'text', error: 'Paste a recipe first.' });
-		return { tab: 'manual', draft: parseRecipeText(text) };
+		if (f.get('ai') === '1') {
+			try {
+				return { tab: 'manual', draft: await recipeFromText(text) };
+			} catch (e) {
+				return fail(400, { tab: 'text', error: (e as Error).message });
+			}
+		}
+		return { tab: 'manual', draft: fromPaste(text) };
+	},
+	photo: async ({ request }) => {
+		const f = await request.formData();
+		const images: { bytes: Uint8Array; mime: string }[] = [];
+		for (const file of f.getAll('photos')) {
+			if (!(file instanceof File) || !file.size) continue;
+			const bytes = new Uint8Array(await file.arrayBuffer());
+			const ext = sniffImage(bytes);
+			if (ext) images.push({ bytes, mime: MIME[ext] });
+		}
+		if (!images.length) return fail(400, { tab: 'photo', error: 'Add a photo (JPEG, PNG or WebP).' });
+		try {
+			return { tab: 'manual', draft: await recipeFromImages(images.slice(0, 6)) };
+		} catch (e) {
+			return fail(400, { tab: 'photo', error: (e as Error).message });
+		}
+	},
+	ask: async ({ request }) => {
+		const prompt = String((await request.formData()).get('prompt') ?? '').trim();
+		if (!prompt) return fail(400, { tab: 'ask', error: 'Say what you’d like to cook.' });
+		try {
+			return { tab: 'manual', draft: { ...(await recipeFromPrompt(prompt)), tags: ['ai'] } };
+		} catch (e) {
+			return fail(400, { tab: 'ask', prompt, error: (e as Error).message });
+		}
 	},
 	save: async ({ request, locals }) => handleRecipeForm(request, { userId: locals.user!.id })
 };

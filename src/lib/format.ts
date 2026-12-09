@@ -57,13 +57,14 @@ export function ingredientText(i: Ingredient, scale = 1): string {
 }
 
 /** Split an ingredient into the "what" and the "how much" for the two-column list. */
-export function ingredientColumns(i: Ingredient, scale = 1): { what: string; amount: string } {
+export function ingredientColumns(i: Ingredient, scale = 1, system: UnitSystem = 'original'): { what: string; amount: string } {
 	if (!i.food) {
 		const text = i.note || i.originalText || '';
 		return { what: text, amount: '' };
 	}
-	const q = i.quantity ? i.quantity * scale : null;
-	const amount = [q ? formatQuantity(q) : '', unitFor(i.unit, q)].filter(Boolean).join(' ');
+	const c = convertAmount(i.quantity ? i.quantity * scale : null, i.unit, system);
+	const q = c.quantity;
+	const amount = [q ? formatQuantity(q) : '', unitFor(c.unit, q)].filter(Boolean).join(' ');
 	if (!amount && i.note && AMOUNT_LIKE.test(i.note.trim())) return { what: i.food, amount: i.note.trim() };
 	return { what: i.food + (i.note ? `, ${i.note}` : ''), amount: amount || '' };
 }
@@ -87,3 +88,53 @@ export function isoDate(d: Date): string {
 	const day = String(d.getDate()).padStart(2, '0');
 	return `${y}-${m}-${day}`;
 }
+
+/* ---------- unit conversion ---------- */
+
+const VOLUME: Record<string, number> = { tsp: 4.929, tbsp: 14.787, cup: 236.59, 'fl oz': 29.574, pint: 473.18, quart: 946.35, gallon: 3785.4, ml: 1, l: 1000, dl: 100, cl: 10 };
+const MASS: Record<string, number> = { oz: 28.3495, lb: 453.592, g: 1, kg: 1000, mg: 0.001 };
+const ALIASES: Record<string, string> = {
+	teaspoon: 'tsp', teaspoons: 'tsp', t: 'tsp', tsps: 'tsp', tablespoon: 'tbsp', tablespoons: 'tbsp', tbs: 'tbsp', tbsps: 'tbsp', tbl: 'tbsp',
+	cups: 'cup', c: 'cup', 'fluid ounce': 'fl oz', 'fluid ounces': 'fl oz', 'fl. oz': 'fl oz', 'fl oz.': 'fl oz', pints: 'pint', pt: 'pint', quarts: 'quart', qt: 'quart',
+	gallons: 'gallon', gal: 'gallon', milliliter: 'ml', milliliters: 'ml', millilitre: 'ml', millilitres: 'ml', liter: 'l', liters: 'l', litre: 'l', litres: 'l',
+	ounce: 'oz', ounces: 'oz', pound: 'lb', pounds: 'lb', lbs: 'lb', gram: 'g', grams: 'g', gr: 'g', kilogram: 'kg', kilograms: 'kg', kgs: 'kg', milligram: 'mg', milligrams: 'mg'
+};
+
+export type UnitSystem = 'original' | 'metric' | 'us';
+
+const canon = (u: string) => {
+	const k = u.trim().toLowerCase().replace(/\.$/, '');
+	return ALIASES[k] ?? k;
+};
+
+const round = (n: number, step: number) => Math.round(n / step) * step;
+
+/** Convert an amount between metric and US units. Spoons stay spoons in metric; unknown units are left alone. */
+export function convertAmount(qty: number | null | undefined, unit: string | null | undefined, to: UnitSystem): { quantity: number | null; unit: string | null } {
+	if (to === 'original' || qty == null || !unit) return { quantity: qty ?? null, unit: unit ?? null };
+	const u = canon(unit);
+	if (to === 'metric') {
+		if (u in MASS && (u === 'oz' || u === 'lb')) {
+			const g = qty * MASS[u];
+			return g >= 1000 ? { quantity: round(g / 1000, 0.05), unit: 'kg' } : { quantity: g >= 100 ? round(g, 5) : Math.round(g), unit: 'g' };
+		}
+		if (u in VOLUME && !['tsp', 'tbsp', 'ml', 'l', 'dl', 'cl'].includes(u)) {
+			const ml = qty * VOLUME[u];
+			return ml >= 1000 ? { quantity: round(ml / 1000, 0.05), unit: 'l' } : { quantity: ml >= 100 ? round(ml, 5) : Math.round(ml), unit: 'ml' };
+		}
+		return { quantity: qty, unit };
+	}
+	if (u === 'g' || u === 'kg' || u === 'mg') {
+		const oz = (qty * MASS[u]) / MASS.oz;
+		return oz >= 16 ? { quantity: round(oz / 16, 0.25), unit: 'lb' } : { quantity: oz >= 2 ? round(oz, 0.5) : round(oz, 0.25) || 0.25, unit: 'oz' };
+	}
+	if (u === 'ml' || u === 'l' || u === 'dl' || u === 'cl') {
+		const ml = qty * VOLUME[u];
+		if (ml < 14) return { quantity: round(ml / VOLUME.tsp, 0.25) || 0.25, unit: 'tsp' };
+		if (ml < 59) return { quantity: round(ml / VOLUME.tbsp, 0.5) || 0.5, unit: 'tbsp' };
+		return { quantity: round(ml / VOLUME.cup, 0.125), unit: 'cup' };
+	}
+	return { quantity: qty, unit };
+}
+
+export const convertible = (unit: string | null | undefined) => !!unit && (canon(unit) in VOLUME || canon(unit) in MASS);

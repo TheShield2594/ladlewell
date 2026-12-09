@@ -1,11 +1,13 @@
 import { all, get, run, tx, uid } from '../db';
 import { saveRecipe, setRecipeImage, setUserRecipe } from '../recipes';
 import { removeImage, storeImage } from '../images';
+import { emit } from '../webhooks';
 import type { ImportBundle, ImportOptions, ImportedRecipe } from './types';
 import { isZip, isGzip, json, text, unzip, type Files } from './zip';
 import { isMealieBackup, looksLikeMealieRecipe, mealieBackup, mealieExport, mealieJson } from './mealie';
 import { isNextcloud, nextcloud, schemaJson } from './schemaorg';
 import { csv, isPaprika, isTandoor, paprika, tandoor } from './others';
+import { chowdown, cookn, copyMeThat, isChowdown, isCookn, isCopyMeThat, isMyRecipeBox, isRecipeKeeper, myRecipeBox, recipeKeeper } from './more';
 
 export { mealieApi } from './mealie';
 
@@ -19,6 +21,11 @@ export const SOURCE_LABELS: Record<string, string> = {
 	nextcloud: 'Nextcloud Cookbook',
 	'schema-json': 'schema.org JSON',
 	csv: 'CSV / Plan to Eat',
+	chowdown: 'Chowdown',
+	copymethat: 'Copy Me That',
+	recipekeeper: 'Recipe Keeper',
+	myrecipebox: 'My Recipe Box',
+	cookn: "Cook'n",
 	ladlewell: 'Ladlewell export'
 };
 
@@ -31,12 +38,26 @@ export function openFile(bytes: Uint8Array, filename: string, opts: { userEmail?
 		if (isPaprika(files)) return paprika(files);
 		if (Object.keys(files).some((k) => /(^|\/)ladlewell\.json$/.test(k))) return ladlewellExport(files);
 		if (isNextcloud(files)) return nextcloud(files);
+		// Cook'n can also be a zip of zips, so it must be checked before Tandoor
+		if (isCookn(files)) return cookn(files);
 		if (isTandoor(files)) return tandoor(files);
+		if (isChowdown(files)) return chowdown(files);
+		if (isRecipeKeeper(files)) return recipeKeeper(files);
+		if (isCopyMeThat(files)) return copyMeThat(files);
+		const csvKey = Object.keys(files).find((k) => k.toLowerCase().endsWith('.csv') && isMyRecipeBox(text(files[k])));
+		if (csvKey) return myRecipeBox(text(files[csvKey]));
 		const exp = mealieExport(files);
 		return exp;
 	}
 	if (isGzip(bytes) && name.endsWith('.paprikarecipe')) return paprika({ [filename]: bytes });
 	const t = text(bytes).trim();
+	if (/\.html?$/.test(name) || /^<(!doctype|html)/i.test(t)) {
+		const files: Files = { [filename]: bytes };
+		if (isRecipeKeeper(files)) return recipeKeeper(files);
+		if (isCopyMeThat(files)) return copyMeThat(files);
+		throw new Error("That HTML file isn't a Recipe Keeper or Copy Me That export.");
+	}
+	if (isMyRecipeBox(t)) return myRecipeBox(t);
 	if (name.endsWith('.csv') || (!t.startsWith('{') && !t.startsWith('[') && t.includes(','))) return csv(t);
 	let data: unknown;
 	try {
@@ -102,6 +123,7 @@ export function startImport(open: () => Promise<ImportBundle> | ImportBundle, so
 			run('UPDATE imports SET source = ? WHERE id = ?', bundle.source, id);
 			await applyBundle(id, bundle, userId, options, p);
 			save(id, p, p.failed && !p.created && !p.updated ? 'failed' : 'done');
+			emit('import.finished', { source: bundle.source, ...p });
 		} catch (e) {
 			log(id, `✕ ${(e as Error).message}`);
 			save(id, p, 'failed');
@@ -118,6 +140,7 @@ async function resolveImage(img: ImportedRecipe['image']): Promise<Uint8Array | 
 
 export async function applyBundle(importId: string, bundle: ImportBundle, userId: string, options: ImportOptions, p: Progress) {
 	const idMap = new Map<string, string>(); // external id → our id
+	const pendingRefs: [string, number, string][] = []; // sub-recipes that may be imported later in the same run
 	for (const w of bundle.warnings ?? []) log(importId, `· ${w}`);
 
 	let n = 0;
@@ -146,14 +169,18 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 				slug: item.slug
 			});
 			idMap.set(item.externalId, id);
+			item.draft.ingredients.forEach((ing, pos) => {
+				const key = ing.refSlug || ing.refName;
+				if (key) pendingRefs.push([id, pos, key]);
+			});
 			existing && options.duplicates === 'update' ? p.updated++ : p.created++;
 
 			const bytes = await resolveImage(item.image);
 			if (bytes) {
 				const name = storeImage(id, bytes);
 				if (name) {
-					if (existing?.image && existing.image !== name) removeImage(existing.image);
 					setRecipeImage(id, name);
+					if (existing?.image && existing.image !== name) removeImage(existing.image);
 					p.images++;
 				}
 			}
@@ -172,6 +199,13 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 			log(importId, `✕ ${item.draft?.name ?? item.externalId}: ${(e as Error).message}`);
 		}
 		if (n % 10 === 0) save(importId, p);
+	}
+	for (const [rid, pos, key] of pendingRefs) {
+		run(
+			`UPDATE recipe_ingredients SET ref_recipe_id = (SELECT id FROM recipes WHERE (slug = ? OR name = ? COLLATE NOCASE) AND id != ? LIMIT 1)
+			 WHERE recipe_id = ? AND position = ? AND ref_recipe_id IS NULL`,
+			key, key, rid, rid, pos
+		);
 	}
 	save(importId, p);
 	log(importId, `✓ ${p.created} new, ${p.updated} updated, ${p.skipped} already here, ${p.images} photos`);

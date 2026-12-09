@@ -71,12 +71,12 @@
 
 	<div class="cols">
 		<section class="stack" style="gap:8px">
-			<div class="spread"><h2>Ingredients</h2><span class="muted small">One per line · “## Sauce” starts a section</span></div>
+			<div class="spread"><h2>Ingredients</h2><span class="muted small">One per line · “## Sauce” starts a section · [[Recipe]] links one</span></div>
 			<textarea class="textarea mono" bind:value={ingText} rows="14" placeholder={'1 beef filet mignon\nsalt, to taste\n2 cloves garlic, crushed\n\n## For the sauce\n200 ml cream'}></textarea>
 			{#if parsed.length}
 				<details class="check">
 					<summary class="small muted">How Ladlewell reads these ({parsed.filter((p) => p.food && p.quantity).length}/{parsed.length} with amounts)</summary>
-					<ul>{#each parsed as p}<li class="small"><b>{p.quantity ?? ''} {p.unit ?? ''}</b> {p.food ?? p.note}{#if p.food && p.note}<span class="muted">, {p.note}</span>{/if}</li>{/each}</ul>
+					<ul>{#each parsed as p}<li class="small"><b>{p.quantity ?? ''} {p.unit ?? ''}</b> {p.food ?? p.note}{#if p.food && p.note}<span class="muted">, {p.note}</span>{/if}{#if p.refName}<span class="muted"> → recipe “{p.refName}”</span>{/if}</li>{/each}</ul>
 				</details>
 			{/if}
 		</section>

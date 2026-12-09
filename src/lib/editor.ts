@@ -8,6 +8,13 @@ const header = (l: string) => {
 	return m ? m[1].trim() : null;
 };
 
+/** Sub-recipes are written as [[Recipe name]] inside the line. */
+function lineOf(i: Ingredient): string {
+	const t = ingredientText(i);
+	if (!i.refName) return t;
+	return t.includes(i.refName) ? t.replace(i.refName, `[[${i.refName}]]`) : `${t} [[${i.refName}]]`;
+}
+
 export function ingredientsToText(list: Ingredient[]): string {
 	let section: string | null = null;
 	const out: string[] = [];
@@ -16,14 +23,14 @@ export function ingredientsToText(list: Ingredient[]): string {
 			section = i.section ?? null;
 			if (section) out.push((out.length ? '\n' : '') + `## ${section}`);
 		}
-		const t = ingredientText(i);
+		const t = lineOf(i);
 		if (t) out.push(t);
 	}
 	return out.join('\n');
 }
 
 export function textToIngredients(text: string, previous: Ingredient[] = []): Ingredient[] {
-	const byText = new Map(previous.map((p) => [ingredientText(p), p]));
+	const byText = new Map(previous.map((p) => [lineOf(p), p]));
 	let section: string | null = null;
 	const out: Ingredient[] = [];
 	for (const raw of text.split('\n')) {
@@ -32,7 +39,10 @@ export function textToIngredients(text: string, previous: Ingredient[] = []): In
 		const h = header(l);
 		if (h) { section = h; continue; }
 		const kept = byText.get(l);
-		out.push({ ...(kept ?? parseIngredient(l)), section });
+		if (kept) { out.push({ ...kept, section }); continue; }
+		const ref = l.match(/\[\[([^\]]+)\]\]/)?.[1]?.trim();
+		const parsed = parseIngredient(l.replace(/\[\[([^\]]+)\]\]/, '$1').replace(/\s+/g, ' ').trim());
+		out.push({ ...parsed, section, ...(ref ? { refName: ref, refSlug: null } : {}) });
 	}
 	return out;
 }

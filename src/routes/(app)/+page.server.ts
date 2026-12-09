@@ -1,5 +1,8 @@
 import { all } from '$lib/server/db';
-import { listRecipes, listTerms } from '$lib/server/recipes';
+import { fail } from '@sveltejs/kit';
+import { bulkTerms, canEdit, deleteRecipe, getRecipe, listRecipes, listTerms, setUserRecipe } from '$lib/server/recipes';
+import { removeImage } from '$lib/server/images';
+import { addRecipeToList, ensureList } from '$lib/server/shopping';
 import { isoDate } from '$lib/format';
 
 export const load = ({ locals, url }) => {
@@ -31,4 +34,40 @@ export const load = ({ locals, url }) => {
 		filters,
 		filtered
 	};
+};
+
+export const actions = {
+	bulk: async ({ request, locals }) => {
+		const f = await request.formData();
+		const ids = String(f.get('ids') ?? '').split(',').filter(Boolean).slice(0, 1000);
+		const op = String(f.get('op'));
+		if (!ids.length) return fail(400, { bulkError: 'Select some recipes first.' });
+		const name = String(f.get('name') ?? '').trim();
+		if (op === 'tag' || op === 'category' || op === 'tool' || op === 'untag') {
+			if (!name) return fail(400, { bulkError: 'Type a name.' });
+			bulkTerms(ids, op === 'untag' ? 'tag' : op, name, op === 'untag');
+			return { bulkDone: `Updated ${ids.length} recipe${ids.length === 1 ? '' : 's'}.` };
+		}
+		if (op === 'favorite') {
+			for (const id of ids) setUserRecipe(locals.user!.id, id, { favorite: true });
+			return { bulkDone: `Added ${ids.length} to favorites.` };
+		}
+		if (op === 'list') {
+			const list = ensureList();
+			let n = 0;
+			for (const id of ids) n += addRecipeToList(list, id, 1, { skipPantry: true });
+			return { bulkDone: `Added ${n} items to your shopping list.` };
+		}
+		if (op === 'delete') {
+			let n = 0;
+			for (const id of ids) {
+				const r = getRecipe(id);
+				if (!r || !canEdit(r, locals.user!)) continue;
+				removeImage(deleteRecipe(id));
+				n++;
+			}
+			return { bulkDone: `Deleted ${n} recipe${n === 1 ? '' : 's'}${n < ids.length ? ` (${ids.length - n} locked)` : ''}.` };
+		}
+		return fail(400);
+	}
 };
