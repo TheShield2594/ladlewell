@@ -1,0 +1,35 @@
+/** A plain reference page for the REST API. Public, like Mealie's /docs; it holds no data. */
+const ENDPOINTS: [string, string, string][] = [
+	['GET', '/api/recipes', 'Search and list. ?q= &tag= &category= &favorites=1 &sort=recent|name|rating|quick|random &limit= &offset='],
+	['POST', '/api/recipes', 'Create. Send a recipe (name, ingredients[] as text lines or objects, steps[] …) or {"url": "https://…"} to import from a website'],
+	['GET', '/api/recipes/{slug}', 'One recipe with ingredients, steps, notes, nutrition, tags, your rating'],
+	['PUT', '/api/recipes/{slug}', 'Update. Fields you leave out keep their values'],
+	['DELETE', '/api/recipes/{slug}', 'Delete'],
+	['GET', '/api/mealplans', 'Planned meals. ?start=YYYY-MM-DD &end=YYYY-MM-DD (default: the next 7 days)'],
+	['POST', '/api/mealplans', 'Plan a meal: {"date", "meal": "dinner", "recipe": "slug"} or {"date", "meal", "title"}'],
+	['DELETE', '/api/mealplans/{id}', 'Remove a planned meal'],
+	['GET', '/api/lists', 'Shopping lists with open and total counts'],
+	['GET', '/api/lists/{id}', 'A list and its items'],
+	['POST', '/api/lists/{id}', 'Change items, as a JSON array of ops: {"op":"add","id":"<uuid>","text":"2 lemons"}, {"op":"check","id","checked":true}, {"op":"edit","id","text"}, {"op":"delete","id"}, {"op":"aisle","id","aisle"}, {"op":"order","ids":[…]}'],
+	['GET', '/api/pantry', 'Pantry items'],
+	['POST', '/api/pantry', 'Add to the pantry: {"food", "quantity", "unit", "location", "expiresOn"}'],
+	['GET', '/api/export', 'Zip of every recipe and photo (?ids=a,b for some)'],
+	['GET', '/api/imports/{id}', 'Progress of an import']
+];
+
+export const GET = ({ url }) => {
+	if (url.searchParams.has('json')) return Response.json(ENDPOINTS.map(([method, path, about]) => ({ method, path, about })));
+	const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+	const rows = ENDPOINTS.map(([m, p, a]) => `<tr><td><b>${m}</b></td><td><code>${esc(p)}</code></td><td>${esc(a)}</td></tr>`).join('');
+	return new Response(
+		`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Ladlewell API</title>
+<style>body{font:15px/1.5 system-ui;max-width:980px;margin:40px auto;padding:0 20px;color:#111;background:#fffaef}td{padding:8px 10px;border-bottom:1px solid #e8d9c9;vertical-align:top}code{font-size:13px}pre{background:#f5e2d4;padding:12px;border-radius:8px;overflow:auto}</style>
+<h1>Ladlewell API</h1>
+<p>Make a token in <a href="/settings">Settings → API tokens</a> and send it with every request:</p>
+<pre>curl -H "Authorization: Bearer lw_…" ${esc(url.origin)}/api/recipes?q=dal</pre>
+<p>Requests and responses are JSON. Errors come back as <code>{"message": "…"}</code> with a 4xx status.</p>
+<table>${rows}</table>
+<p>Webhooks (Settings → Webhooks) post <code>{"event", "at", "data"}</code> when things change.</p>`,
+		{ headers: { 'content-type': 'text/html; charset=utf-8' } }
+	);
+};

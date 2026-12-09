@@ -1,0 +1,173 @@
+<script lang="ts">
+	import { t, tn, locale } from '$lib/i18n';
+	import { enhance } from '$app/forms';
+	import Icon from '$lib/components/Icon.svelte';
+	import Plate from '$lib/components/Plate.svelte';
+	import RecipePicker from '$lib/components/RecipePicker.svelte';
+	import { MEALS, type Meal } from '$lib/types';
+
+	let { data, form } = $props();
+	let adding = $state<{ date: string; meal: Meal } | null>(null);
+	let dragging = $state<string | null>(null);
+
+	const days = $derived.by(() => {
+		const d = new Date(data.start + 'T12:00:00');
+		return Array.from({ length: 7 }, (_, i) => {
+			const x = new Date(d);
+			x.setDate(d.getDate() + i);
+			const iso = x.toISOString().slice(0, 10);
+			return { iso, dow: x.toLocaleDateString(locale(), { weekday: 'long' }), dm: x.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }), entries: data.entries.filter((e) => e.date === iso) };
+		});
+	});
+	const shift = (n: number) => {
+		const d = new Date(data.start + 'T12:00:00');
+		d.setDate(d.getDate() + n * 7);
+		return d.toISOString().slice(0, 10);
+	};
+	const label = (m: string) =>
+		(({ breakfast: t('Breakfast'), lunch: t('Lunch'), dinner: t('Dinner'), side: t('Side'), dessert: t('Dessert'), snack: t('Snack'), drink: t('Drink') }) as Record<string, string>)[m] ??
+		m[0].toUpperCase() + m.slice(1);
+	let moveForm: HTMLFormElement;
+	let moveId = $state(''), moveDate = $state('');
+	let showRules = $state(false);
+	// Monday first; 2024-01-01 was a Monday
+	const DOWS = $derived(Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i, 12).toLocaleDateString(locale(), { weekday: 'long' })));
+	const orList = (items: string[]) => new Intl.ListFormat(locale(), { type: 'disjunction' }).format(items);
+	const termName = (list: { slug: string; name: string }[], slug: string) => list.find((x) => x.slug === slug)?.name ?? slug;
+</script>
+
+<svelte:head><title>{t('Meal plan')} · Ladlewell</title></svelte:head>
+
+<div class="page stack" style="gap:22px">
+	<div class="spread" style="flex-wrap:wrap">
+		<div class="stack" style="gap:4px">
+			<h1>{t('This week')}</h1>
+			<p class="muted">{days[0].dm} – {days[6].dm}</p>
+		</div>
+		<div class="row">
+			<a class="icon-btn" href="?week={shift(-1)}" aria-label={t('Previous week')}><Icon name="back" /></a>
+			<a class="btn sm" href="?">{t('Today')}</a>
+			<a class="icon-btn" href="?week={shift(1)}" aria-label={t('Next week')}><Icon name="next" /></a>
+			<form method="POST" action="?/shop" use:enhance class="row">
+				<input type="hidden" name="start" value={data.start} />
+				<input type="hidden" name="skipPantry" value="1" />
+				{#if data.lists.length > 1}<select class="select" name="list" style="width:auto;min-height:34px;padding:4px 10px" aria-label={t('Shopping list')}>{#each data.lists as l}<option value={l.id}>{l.name}</option>{/each}</select>{/if}
+				<button class="btn sm solid"><Icon name="cart" size={16} /> {t('Shop for the week')}</button>
+			</form>
+			<form method="POST" action="?/fill" use:enhance><input type="hidden" name="start" value={data.start} /><button class="btn sm" title={t('A dinner for every empty day, following your rules')}><Icon name="shuffle" size={16} /> {t('Fill the week')}</button></form>
+			<button class="btn sm ghost" onclick={() => (showRules = !showRules)} aria-expanded={showRules}><Icon name="filter" size={16} /> {t('Rules')}{data.rules.length ? ` (${data.rules.length})` : ''}</button>
+		</div>
+	</div>
+	{#if form?.shopped != null}
+		<p class="note-ok">{t('Added {items} items from {recipes} recipes.', { items: form.shopped, recipes: form.recipes })} <a href="/lists/{form.listId}">{t('Open the list')}</a></p>
+	{/if}
+	{#if form?.error}<p class="err">{form.error}</p>{/if}
+	{#if form?.filled != null}<p class="note-ok">{form.filled ? tn('Planned {n} dinner.', 'Planned {n} dinners.', form.filled) : t('Every day already has a dinner.')}</p>{/if}
+
+	{#if showRules}
+		<section class="card rules stack">
+			<div class="stack" style="gap:4px">
+				<h2>{t('Meal-plan rules')}</h2>
+				<p class="muted small">{t('Shuffle and “Fill the week” pick from recipes that match. E.g. Friday dinner → #pizza; any breakfast → Breakfast. The most specific rule wins.')}</p>
+			</div>
+			<ul class="rows">
+				{#each data.rules as r (r.id)}
+					<li>
+						<span class="grow"><b>{r.day != null ? DOWS[r.day] : t('Any day')}</b>, {r.meal ? label(r.meal) : t('any meal')} →
+							{orList([...r.categories.map((c) => termName(data.categories, c)), ...r.tags.map((tg) => '#' + termName(data.tags, tg))])}</span>
+						<form method="POST" action="?/removeRule" use:enhance><input type="hidden" name="id" value={r.id} /><button class="icon-btn" aria-label={t('Remove rule')}><Icon name="x" size={14} /></button></form>
+					</li>
+				{:else}
+					<li class="muted small">{t('No rules yet: shuffle picks from everything, avoiding what you’ve had lately.')}</li>
+				{/each}
+			</ul>
+			<form method="POST" action="?/addRule" use:enhance class="stack" style="gap:10px">
+				<div class="row">
+					<select class="select inline-sel" name="day" aria-label={t('Day')}><option value="">{t('Any day')}</option>{#each DOWS as d, i}<option value={i}>{d}</option>{/each}</select>
+					<select class="select inline-sel" name="meal" aria-label={t('Meal')}><option value="">{t('Any meal')}</option>{#each MEALS as m}<option value={m}>{label(m)}</option>{/each}</select>
+					<span class="muted">→</span>
+					<select class="select inline-sel" name="categories" multiple size="3" aria-label={t('Categories')}>{#each data.categories as c}<option value={c.slug}>{c.name}</option>{/each}</select>
+					<select class="select inline-sel" name="tags" multiple size="3" aria-label={t('Tags')}>{#each data.tags as tg}<option value={tg.slug}>#{tg.name}</option>{/each}</select>
+					<button class="btn sm solid">{t('Add rule')}</button>
+				</div>
+				{#if form?.ruleError}<p class="err small">{form.ruleError}</p>{/if}
+			</form>
+		</section>
+	{/if}
+
+	<form method="POST" action="?/move" use:enhance bind:this={moveForm} hidden><input name="id" value={moveId} /><input name="date" value={moveDate} /></form>
+
+	<div class="week">
+		{#each days as d}
+			<section class="day" class:today={d.iso === data.today} class:drop={dragging} ondragover={(e) => e.preventDefault()}
+				ondrop={() => { if (dragging) { moveId = dragging; moveDate = d.iso; dragging = null; requestAnimationFrame(() => moveForm.requestSubmit()); } }} aria-label={d.dow}>
+				<header class="spread">
+					<div><h3>{d.dow}</h3><span class="muted small">{d.dm}</span></div>
+					<form method="POST" action="?/random" use:enhance>
+						<input type="hidden" name="date" value={d.iso} /><input type="hidden" name="meal" value="dinner" />
+						<button class="icon-btn" title={t('Pick something for dinner')} aria-label={t('Random dinner for {day}', { day: d.dow })}><Icon name="shuffle" size={18} /></button>
+					</form>
+				</header>
+				<ul>
+					{#each d.entries as e (e.id)}
+						<li class="entry" draggable="true" ondragstart={() => (dragging = e.id)} ondragend={() => (dragging = null)}>
+							{#if e.slug}
+								<a href="/r/{e.slug}" class="thumb"><Plate src={e.image} /></a>
+								<div class="stack" style="gap:0;flex:1;min-width:0"><span class="eyebrow">{label(e.meal)}</span><a href="/r/{e.slug}" class="nm serif">{e.name}</a></div>
+								<a class="icon-btn sm" href="/r/{e.slug}/cook" aria-label={t('Cook {name}', { name: e.name })}><Icon name="play" size={14} /></a>
+							{:else}
+								<div class="stack" style="gap:0;flex:1"><span class="eyebrow">{label(e.meal)}</span><span class="nm serif">{e.title}</span>{#if e.note}<span class="small muted">{e.note}</span>{/if}</div>
+							{/if}
+							<form method="POST" action="?/remove" use:enhance><input type="hidden" name="id" value={e.id} /><button class="icon-btn sm" aria-label={t('Remove')}><Icon name="x" size={14} /></button></form>
+						</li>
+					{/each}
+				</ul>
+				<button class="add" onclick={() => (adding = { date: d.iso, meal: 'dinner' })}><Icon name="plus" size={16} /> {t('Add')}</button>
+			</section>
+		{/each}
+	</div>
+</div>
+
+{#if adding}
+	<RecipePicker title={t('Add to {day}', { day: new Date(adding.date + 'T12:00').toLocaleDateString(locale(), { weekday: 'long' }) })} onclose={() => (adding = null)}>
+		{#snippet extra()}
+			<div class="row" style="gap:6px">
+				{#each MEALS as m}<button type="button" class="chip" aria-pressed={adding?.meal === m} onclick={() => adding && (adding.meal = m)}>{label(m)}</button>{/each}
+			</div>
+		{/snippet}
+		{#snippet pick(recipe)}
+			<form method="POST" action="?/add" use:enhance={() => async ({ update }) => { adding = null; await update(); }}>
+				<input type="hidden" name="date" value={adding?.date} /><input type="hidden" name="meal" value={adding?.meal} />
+				<input type="hidden" name="recipe" value={recipe?.id ?? ''} />
+				{#if recipe}<button class="pick-btn">{recipe.name}</button>
+				{:else}
+					<div class="row" style="flex-wrap:nowrap"><input class="input" name="title" placeholder={t('Or just a note: leftovers, eating out…')} /><button class="btn">{t('Add')}</button></div>
+				{/if}
+			</form>
+		{/snippet}
+	</RecipePicker>
+{/if}
+
+<style>
+	.week { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+	@media (min-width: 1700px) { .week { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+	.day { display: grid; grid-template-rows: auto 1fr auto; gap: 8px; padding: 14px 12px; border-radius: var(--r); border: 1px solid var(--line); min-height: 220px; background: color-mix(in srgb, var(--surface) 45%, transparent); }
+	.day.today { background: var(--surface); border-color: var(--text); }
+	.day.drop { outline: 1px dashed var(--line-strong); }
+	.day h3 { font-size: 17px; }
+	ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; align-content: start; }
+	.entry { min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 12px; background: var(--cream); border: 1px solid var(--line); cursor: grab; }
+	.thumb { width: 40px; flex: none; }
+	.nm { font-size: 14px; line-height: 1.25; text-decoration: none; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	.icon-btn.sm { width: 28px; height: 28px; flex: none; }
+	.eyebrow { font-size: 10px; }
+	.add { display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border-radius: 10px; border: 1px dashed var(--line-strong); background: none; color: var(--muted); cursor: pointer; }
+	.add:hover { color: var(--text); border-style: solid; }
+	.note-ok { padding: 12px 16px; border-radius: 12px; background: var(--surface); }
+	.err { color: var(--danger); }
+	.rules { padding: 20px; }
+	.inline-sel { width: auto; min-width: 140px; }
+	:global(.pick-btn) { width: 100%; text-align: left; border: 0; background: none; padding: 10px; border-radius: 10px; cursor: pointer; font-family: var(--serif); font-size: 16px; }
+	:global(.pick-btn:hover) { background: var(--blush); }
+	@media (max-width: 700px) { .day { min-height: 0; } }
+</style>

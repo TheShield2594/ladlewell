@@ -1,0 +1,104 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
+	import Icon from '$lib/components/Icon.svelte';
+	import Logo from '$lib/components/Logo.svelte';
+	import { LOCALES, t, locale } from '$lib/i18n';
+	let { data, form } = $props();
+	const icalUrl = $derived(data.ical ? `${page.url.origin}/ical/${data.ical}.ics` : '');
+	const when = (s: string) => new Date(s.replace(' ', 'T') + 'Z').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
+</script>
+
+<svelte:head><title>{t('Settings')} · Ladlewell</title></svelte:head>
+
+<section class="card pane stack">
+	<h2>{t('You')}</h2>
+	<form method="POST" action="?/profile" use:enhance class="grid2">
+		<label class="field"><span>{t('Name')}</span><input class="input" name="name" value={data.user?.name} required /></label>
+		<label class="field"><span>{t('Email')}</span><input class="input" name="email" type="email" value={data.user?.email} required /></label>
+		<div class="row">
+			<button class="btn sm">{t('Save')}</button>
+			{#if form?.profileSaved}<span class="muted small">{t('Saved.')}</span>{/if}
+			{#if form?.profileError}<span class="err small">{form.profileError}</span>{/if}
+		</div>
+	</form>
+	<hr class="rule" />
+	<form method="POST" action="?/language" use:enhance={() => ({ update }) => update({ reset: false, invalidateAll: true })} class="row">
+		<label class="field" style="flex:1;min-width:200px"><span>{t('Language')}</span>
+			<select class="select" name="locale" onchange={(e) => e.currentTarget.form?.requestSubmit()}>
+				<option value="" selected={!data.user?.locale}>{t('Same as this browser')}</option>
+				{#each LOCALES as l}<option value={l.code} selected={data.user?.locale === l.code}>{l.name}</option>{/each}
+			</select>
+		</label>
+	</form>
+	<hr class="rule" />
+	<form method="POST" action="?/password" use:enhance class="grid2">
+		<label class="field"><span>{t('Current password')}</span><input class="input" name="current" type="password" autocomplete="current-password" required /></label>
+		<label class="field"><span>{t('New password')}</span><input class="input" name="next" type="password" minlength="8" autocomplete="new-password" required /></label>
+		<div class="row">
+			<button class="btn sm">{t('Change password')}</button>
+			{#if form?.pwSaved}<span class="muted small">{t('Changed. Other devices were signed out.')}</span>{/if}
+			{#if form?.pwError}<span class="err small">{form.pwError}</span>{/if}
+		</div>
+	</form>
+</section>
+
+<section class="card pane stack">
+	<h2>{t('Calendar feed')}</h2>
+	<p class="muted">{t('Subscribe to your meal plan in Apple Calendar, Google Calendar or Outlook. Anyone with the link can see your plan, so keep it private.')}</p>
+	{#if data.ical}
+		<div class="ok copy"><code>{icalUrl}</code></div>
+		<div class="row">
+			<button class="btn sm" onclick={() => navigator.clipboard?.writeText(icalUrl)}><Icon name="link" size={16} /> {t('Copy link')}</button>
+			<form method="POST" action="?/ical" use:enhance><button class="btn sm ghost">{t('New link')}</button></form>
+			<form method="POST" action="?/icalOff" use:enhance><button class="btn sm ghost danger">{t('Turn off')}</button></form>
+		</div>
+	{:else}
+		<form method="POST" action="?/ical" use:enhance><button class="btn sm"><Icon name="calendar" size={16} /> {t('Create calendar link')}</button></form>
+	{/if}
+</section>
+
+<section class="card pane stack">
+	<h2>{t('API tokens')}</h2>
+	<p class="muted">{t('For scripts, Home Assistant and other apps. Send it as')} <code class="mono">Authorization: Bearer …</code>. {t('See the')} <a href="/api/docs">{t('API reference')}</a>.</p>
+	{#if form?.newToken}
+		<div class="ok stack" style="gap:6px"><span>{t('Copy this now. You won’t see it again.')}</span><code class="mono">{form.newToken}</code></div>
+	{/if}
+	{#if data.tokens.length}
+		<ul class="rows">
+			{#each data.tokens as tok (tok.id)}
+				<li>
+					<span class="grow"><span class="serif">{tok.name}</span><br /><span class="small muted">{t('Made {date}', { date: when(tok.created_at) })} · {tok.last_used_at ? t('last used {date}', { date: when(tok.last_used_at) }) : t('never used')}</span></span>
+					<form method="POST" action="?/revoke" use:enhance={({ cancel }) => { if (!confirm(t('Revoke “{name}”? Apps using it will stop working.', { name: tok.name }))) cancel(); }}>
+						<input type="hidden" name="id" value={tok.id} /><button class="btn sm ghost danger">{t('Revoke')}</button>
+					</form>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	<form method="POST" action="?/token" use:enhance class="row">
+		<input class="input" style="flex:1;min-width:180px" name="name" placeholder={t('What’s it for? e.g. Home Assistant')} />
+		<button class="btn sm solid">{t('Create token')}</button>
+	</form>
+</section>
+
+<section class="card pane stack">
+	<h2>{t('Your data')}</h2>
+	<p class="muted">{t('{recipes} recipes, {photos} photos, cooked {cooked} times, {planned} planned meals.', { recipes: data.stats?.recipes, photos: data.stats?.photos, cooked: data.stats?.cooked, planned: data.stats?.planned })}</p>
+	<div class="row">
+		<a class="btn sm" href="/api/export" download><Icon name="download" size={16} /> {t('Export recipes (.zip)')}</a>
+		<a class="btn sm" href="/import"><Icon name="upload" size={16} /> {t('Import')}</a>
+		<a class="btn sm ghost" href="/organize">{t('Organize tags, foods and units')}</a>
+	</div>
+</section>
+
+<section class="about">
+	<Logo size={26} />
+	<p class="small muted">{t('Self-hosted. Your recipes stay on your server.')}</p>
+	<form method="POST" action="/logout" onsubmit={() => navigator.serviceWorker?.controller?.postMessage('clear')}><button class="btn sm ghost"><Icon name="logout" size={16} /> {t('Sign out')}</button></form>
+</section>
+
+<style>
+	code { font-size: 14px; padding: 2px 6px; border-radius: 6px; background: var(--surface); }
+	.about { display: grid; justify-items: center; gap: 8px; padding: 20px 0; }
+</style>

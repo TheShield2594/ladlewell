@@ -1,0 +1,302 @@
+import { all, get, run, tx, uid } from './db';
+import { slugify } from '$lib/format';
+import type { Ingredient, Note, Recipe, RecipeDraft, RecipeSettings, RecipeSummary, Step } from '$lib/types';
+
+type Row = Record<string, any>;
+
+function uniqueSlug(name: string, exceptId?: string): string {
+	const base = slugify(name);
+	let slug = base;
+	for (let i = 2; ; i++) {
+		const hit = get<{ id: string }>('SELECT id FROM recipes WHERE slug = ?', slug);
+		if (!hit || hit.id === exceptId) return slug;
+		slug = `${base}-${i}`;
+	}
+}
+
+export function termId(kind: 'tag' | 'category' | 'tool', name: string): string {
+	const clean = name.trim().replace(/\s+/g, ' ');
+	const slug = slugify(clean);
+	const hit = get<{ id: string }>('SELECT id FROM terms WHERE kind = ? AND slug = ?', kind, slug);
+	if (hit) return hit.id;
+	const id = uid();
+	run('INSERT INTO terms (id, kind, name, slug) VALUES (?, ?, ?, ?)', id, kind, clean, slug);
+	return id;
+}
+
+const num = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+const str = (v: unknown) => (v == null ? null : String(v).trim() || null);
+
+export interface SaveOptions {
+	id?: string;
+	userId?: string | null;
+	importSource?: string | null;
+	externalId?: string | null;
+	slug?: string | null;
+}
+
+/** Create (no opts.id) or fully replace a recipe and its children. Returns { id, slug }. */
+export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string; slug: string } {
+	return tx(() => {
+		const name = d.name?.trim() || 'Untitled recipe';
+		const existing = opts.id ? get<Row>('SELECT id, slug FROM recipes WHERE id = ?', opts.id) : undefined;
+		const id = existing?.id ?? opts.id ?? uid();
+		const preferred = opts.slug ? slugify(opts.slug) : null;
+		const slug =
+			preferred && !get('SELECT 1 FROM recipes WHERE slug = ? AND id != ?', preferred, id)
+				? preferred
+				: existing && slugify(name) === existing.slug.replace(/-\d+$/, '')
+					? existing.slug
+					: uniqueSlug(name, id);
+		const fields = [
+			slug, name, d.description?.trim() ?? '', str(d.sourceUrl), num(d.prepMinutes), num(d.cookMinutes),
+			num(d.totalMinutes), num(d.servings), str(d.yieldText), str(d.cookTemp),
+			d.nutrition && Object.values(d.nutrition).some(Boolean) ? JSON.stringify(d.nutrition) : null,
+			JSON.stringify(d.settings ?? (existing ? JSON.parse(String(get<Row>('SELECT settings FROM recipes WHERE id = ?', id)?.settings ?? '{}')) : {}))
+		];
+		if (existing) {
+			run(
+				`UPDATE recipes SET slug=?, name=?, description=?, source_url=?, prep_minutes=?, cook_minutes=?, total_minutes=?,
+				 servings=?, yield_text=?, cook_temp=?, nutrition=?, settings=?, updated_at=datetime('now') WHERE id=?`,
+				...fields, id
+			);
+			for (const t of ['recipe_ingredients', 'recipe_steps', 'recipe_notes', 'recipe_terms']) run(`DELETE FROM ${t} WHERE recipe_id = ?`, id);
+		} else {
+			run(
+				`INSERT INTO recipes (slug, name, description, source_url, prep_minutes, cook_minutes, total_minutes, servings,
+				 yield_text, cook_temp, nutrition, settings, id, created_by, import_source, external_id, created_at)
+				 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, coalesce(?, datetime('now')))`,
+				...fields, id, opts.userId ?? null, opts.importSource ?? null, opts.externalId ?? null, normalizeDate(d.createdAt)
+			);
+		}
+		// Stored positions are compact, so step links are re-pointed from draft indexes to stored ones.
+		const stored = new Map<number, number>();
+		(d.ingredients ?? []).forEach((i, n) => {
+			if (!i.food && !i.note && !i.originalText) return;
+			stored.set(n, stored.size);
+			n = stored.size - 1;
+			const ref = i.refSlug || i.refName ? resolveRef(i.refSlug ?? i.refName!, id) : null;
+			run(
+				'INSERT INTO recipe_ingredients (recipe_id, position, section, quantity, unit, food, note, original_text, ref_recipe_id) VALUES (?,?,?,?,?,?,?,?,?)',
+				id, n, str(i.section), num(i.quantity) || null, str(i.unit), str(i.food), str(i.note), str(i.originalText), ref
+			);
+		});
+		(d.steps ?? []).forEach((s, n) => {
+			if (!s.text?.trim()) return;
+			const refs = Array.isArray(s.ingredients) ? [...new Set(s.ingredients.map((k) => stored.get(Number(k))).filter((k) => k !== undefined))] : null;
+			run('INSERT INTO recipe_steps (recipe_id, position, section, text, timer_seconds, ingredient_refs) VALUES (?,?,?,?,?,?)',
+				id, n, str(s.section), s.text.trim(), num(s.timerSeconds), refs ? JSON.stringify(refs) : null);
+		});
+		(d.notes ?? []).forEach((note, n) => {
+			if (!note.text?.trim() && !note.title?.trim()) return;
+			run('INSERT INTO recipe_notes (recipe_id, position, title, text) VALUES (?,?,?,?)', id, n, note.title ?? '', note.text ?? '');
+		});
+		const terms = [
+			...(d.tags ?? []).map((t) => ['tag', t] as const),
+			...(d.categories ?? []).map((t) => ['category', t] as const),
+			...(d.tools ?? []).map((t) => ['tool', t] as const)
+		];
+		for (const [kind, name] of terms) {
+			if (!name?.trim()) continue;
+			run('INSERT OR IGNORE INTO recipe_terms (recipe_id, term_id) VALUES (?, ?)', id, termId(kind, name));
+		}
+		return { id, slug };
+	});
+}
+
+function resolveRef(key: string, selfId: string): string | null {
+	const k = key.trim();
+	const hit = get<{ id: string }>('SELECT id FROM recipes WHERE (slug = ? OR slug = ? OR name = ? COLLATE NOCASE) AND id != ?', k, slugify(k), k, selfId);
+	return hit?.id ?? null;
+}
+
+function normalizeDate(v: unknown): string | null {
+	if (!v) return null;
+	const d = new Date(String(v));
+	if (isNaN(d.getTime())) return null;
+	return d.toISOString().replace('T', ' ').slice(0, 19);
+}
+
+export function setRecipeImage(id: string, image: string | null) {
+	run('UPDATE recipes SET image = ? WHERE id = ?', image, id);
+}
+
+function termsFor(recipeId: string) {
+	const rows = all<{ kind: string; name: string }>(
+		'SELECT t.kind, t.name FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = ? ORDER BY t.name',
+		recipeId
+	);
+	return {
+		tags: rows.filter((r) => r.kind === 'tag').map((r) => r.name),
+		categories: rows.filter((r) => r.kind === 'category').map((r) => r.name),
+		tools: rows.filter((r) => r.kind === 'tool').map((r) => r.name)
+	};
+}
+
+export function getRecipe(slugOrId: string, userId?: string | null): Recipe | null {
+	const r = get<Row>('SELECT * FROM recipes WHERE slug = ? OR id = ?', slugOrId, slugOrId);
+	if (!r) return null;
+	const mine = userId ? get<Row>('SELECT rating, favorite FROM user_recipes WHERE user_id = ? AND recipe_id = ?', userId, r.id) : undefined;
+	const avg = get<{ r: number | null }>('SELECT avg(rating) AS r FROM user_recipes WHERE recipe_id = ? AND rating > 0', r.id);
+	const lastMade = get<{ at: string | null }>("SELECT max(at) AS at FROM journal WHERE recipe_id = ? AND kind = 'made'", r.id);
+	return {
+		id: r.id,
+		slug: r.slug,
+		name: r.name,
+		description: r.description,
+		image: r.image,
+		sourceUrl: r.source_url,
+		prepMinutes: r.prep_minutes,
+		cookMinutes: r.cook_minutes,
+		totalMinutes: r.total_minutes,
+		servings: r.servings,
+		yieldText: r.yield_text,
+		cookTemp: r.cook_temp,
+		nutrition: r.nutrition ? JSON.parse(r.nutrition) : null,
+		ingredients: all<Row>(
+			'SELECT i.*, x.slug AS ref_slug, x.name AS ref_name FROM recipe_ingredients i LEFT JOIN recipes x ON x.id = i.ref_recipe_id WHERE i.recipe_id = ? ORDER BY i.position',
+			r.id
+		).map(
+			(i): Ingredient => ({
+				section: i.section, quantity: i.quantity, unit: i.unit, food: i.food, note: i.note, originalText: i.original_text,
+				...(i.ref_slug ? { refSlug: i.ref_slug, refName: i.ref_name } : {})
+			})
+		),
+		steps: all<Row>('SELECT * FROM recipe_steps WHERE recipe_id = ? ORDER BY position', r.id).map(
+			(s): Step => ({ section: s.section, text: s.text, timerSeconds: s.timer_seconds, ...(s.ingredient_refs ? { ingredients: JSON.parse(s.ingredient_refs) } : {}) })
+		),
+		notes: all<Note>('SELECT title, text FROM recipe_notes WHERE recipe_id = ? ORDER BY position', r.id),
+		...termsFor(r.id),
+		rating: mine?.rating ?? (avg?.r ? Math.round(avg.r * 2) / 2 : null),
+		favorite: !!mine?.favorite,
+		lastMade: lastMade?.at ?? null,
+		createdAt: r.created_at,
+		updatedAt: r.updated_at,
+		importSource: r.import_source,
+		settings: JSON.parse(r.settings || '{}'),
+		createdBy: r.created_by
+	};
+}
+
+export interface ListQuery {
+	q?: string;
+	tag?: string;
+	category?: string;
+	favorites?: boolean;
+	/** Cookbook filters: a recipe matches if it has any of the listed terms (all of them with requireAll) */
+	tags?: string[];
+	categories?: string[];
+	tools?: string[];
+	requireAll?: boolean;
+	maxMinutes?: number | null;
+	ids?: string[];
+	sort?: 'recent' | 'name' | 'rating' | 'quick' | 'random';
+	limit?: number;
+	offset?: number;
+}
+
+export function listRecipes(userId: string | null, query: ListQuery = {}): { items: RecipeSummary[]; total: number } {
+	const where: string[] = [];
+	const params: unknown[] = [];
+	if (query.q?.trim()) {
+		const like = `%${query.q.trim().replace(/[%_]/g, '')}%`;
+		where.push(`(r.name LIKE ? OR r.description LIKE ? OR EXISTS (SELECT 1 FROM recipe_ingredients i WHERE i.recipe_id = r.id AND (i.food LIKE ? OR i.note LIKE ?))
+			OR EXISTS (SELECT 1 FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.name LIKE ?))`);
+		params.push(like, like, like, like, like);
+	}
+	for (const [kind, value] of [['tag', query.tag], ['category', query.category]] as const) {
+		if (!value) continue;
+		where.push('EXISTS (SELECT 1 FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.kind = ? AND t.slug = ?)');
+		params.push(kind, value);
+	}
+	for (const [kind, values] of [['tag', query.tags], ['category', query.categories], ['tool', query.tools]] as const) {
+		if (!values?.length) continue;
+		const has = 'EXISTS (SELECT 1 FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.kind = ? AND t.slug = ?)';
+		where.push('(' + values.map(() => has).join(query.requireAll ? ' AND ' : ' OR ') + ')');
+		for (const v of values) params.push(kind, v);
+	}
+	if (query.maxMinutes) {
+		where.push('coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes, r.cook_minutes, r.prep_minutes) <= ?');
+		params.push(query.maxMinutes);
+	}
+	if (query.ids) {
+		where.push(`r.id IN (${query.ids.map(() => '?').join(',') || "''"})`);
+		params.push(...query.ids);
+	}
+	if (query.favorites && userId) {
+		where.push('EXISTS (SELECT 1 FROM user_recipes ur WHERE ur.recipe_id = r.id AND ur.user_id = ? AND ur.favorite = 1)');
+		params.push(userId);
+	}
+	const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
+	const order =
+		{
+			recent: 'r.created_at DESC',
+			name: 'r.name COLLATE NOCASE',
+			rating: 'rating IS NULL, rating DESC, r.name',
+			quick: 'coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes) IS NULL, coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes)',
+			random: 'random()'
+		}[query.sort ?? 'recent'] ?? 'r.created_at DESC';
+	const total = get<{ n: number }>(`SELECT count(*) AS n FROM recipes r ${w}`, ...params)?.n ?? 0;
+	const rows = all<Row>(
+		`SELECT r.id, r.slug, r.name, r.description, r.image,
+		   coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes, r.cook_minutes, r.prep_minutes) AS minutes,
+		   coalesce((SELECT rating FROM user_recipes WHERE recipe_id = r.id AND user_id = ?), (SELECT avg(rating) FROM user_recipes WHERE recipe_id = r.id AND rating > 0)) AS rating,
+		   (SELECT favorite FROM user_recipes WHERE recipe_id = r.id AND user_id = ?) AS favorite,
+		   (SELECT group_concat(t.name, '|') FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.kind = 'tag') AS tags
+		 FROM recipes r ${w} ORDER BY ${order} LIMIT ? OFFSET ?`,
+		userId, userId, ...params, query.limit ?? 60, query.offset ?? 0
+	);
+	return {
+		total,
+		items: rows.map((r) => ({
+			id: r.id, slug: r.slug, name: r.name, description: r.description, image: r.image,
+			totalMinutes: r.minutes, rating: r.rating ? Math.round(r.rating * 2) / 2 : null,
+			favorite: !!r.favorite, tags: r.tags ? String(r.tags).split('|') : []
+		}))
+	};
+}
+
+export function setUserRecipe(userId: string, recipeId: string, patch: { rating?: number | null; favorite?: boolean }) {
+	run('INSERT OR IGNORE INTO user_recipes (user_id, recipe_id) VALUES (?, ?)', userId, recipeId);
+	if (patch.rating !== undefined) run('UPDATE user_recipes SET rating = ? WHERE user_id = ? AND recipe_id = ?', patch.rating, userId, recipeId);
+	if (patch.favorite !== undefined) run('UPDATE user_recipes SET favorite = ? WHERE user_id = ? AND recipe_id = ?', patch.favorite, userId, recipeId);
+}
+
+export function deleteRecipe(id: string): string | null {
+	const r = get<{ image: string | null }>('SELECT image FROM recipes WHERE id = ?', id);
+	run('DELETE FROM recipes WHERE id = ?', id);
+	return r?.image ?? null;
+}
+
+export function listTerms(kind: 'tag' | 'category' | 'tool') {
+	return all<{ name: string; slug: string; count: number }>(
+		`SELECT t.name, t.slug, count(rt.recipe_id) AS count FROM terms t LEFT JOIN recipe_terms rt ON rt.term_id = t.id
+		 WHERE t.kind = ? GROUP BY t.id HAVING count > 0 ORDER BY t.name COLLATE NOCASE`,
+		kind
+	);
+}
+
+/** Copy a recipe with its photo reference, terms and settings. Returns the new slug. */
+export function duplicateRecipe(id: string, userId: string): { id: string; slug: string } | null {
+	const r = getRecipe(id, userId);
+	if (!r) return null;
+	const { id: _i, slug: _s, image, ...draft } = r;
+	const created = saveRecipe({ ...draft, name: `${r.name} (copy)`, settings: { ...r.settings, locked: false } }, { userId });
+	if (image) setRecipeImage(created.id, image);
+	return created;
+}
+
+export function canEdit(r: { settings: RecipeSettings; createdBy: string | null }, user: { id: string; isAdmin: boolean }) {
+	return !r.settings.locked || user.isAdmin || r.createdBy === user.id;
+}
+
+/** Bulk edits from the library's select mode. */
+export function bulkTerms(ids: string[], kind: 'tag' | 'category' | 'tool', name: string, remove = false) {
+	tx(() => {
+		const t = termId(kind, name);
+		for (const id of ids) {
+			if (remove) run('DELETE FROM recipe_terms WHERE recipe_id = ? AND term_id = ?', id, t);
+			else run('INSERT OR IGNORE INTO recipe_terms (recipe_id, term_id) SELECT id, ? FROM recipes WHERE id = ?', t, id);
+		}
+	});
+}

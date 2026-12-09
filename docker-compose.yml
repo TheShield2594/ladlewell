@@ -1,0 +1,15 @@
+services:
+  ladlewell:
+    build: .
+    container_name: ladlewell
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      # The address you open Ladlewell at. Needed so form posts pass the origin check.
+      ORIGIN: http://localhost:3000
+    volumes:
+      - ladlewell-data:/data
+
+volumes:
+  ladlewell-data:

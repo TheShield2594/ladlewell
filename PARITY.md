@@ -1,0 +1,147 @@
+# Feature parity with the Mealie redesign fork
+
+The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mealie), which is upstream Mealie v3.31 plus the redesign, pantry and offline-queue work. This file tracks every fork feature and where Ladlewell stands, so nothing gets lost in the move.
+
+✅ done · 🟡 partly there (the note says what's missing) · ⬜ not started
+
+## Recipes
+
+| Fork feature | Status | Notes |
+| --- | --- | --- |
+| Create from URL (schema.org / JSON-LD scraper) | ✅ | Handles `@graph`, HowToSection, microdata fallback, and duplicate-URL warnings |
+| Bulk URL import | ✅ | Runs in the background with a progress page |
+| Create manually | ✅ | Text-first editor: one ingredient per line, `## Section` headers, live parse preview |
+| Create from pasted text / HTML | ✅ | Plain text, a page's HTML source, or schema.org JSON. "Tidy with AI" when a provider is set |
+| Create from image (OCR / AI) | ✅ | Up to six photos per recipe, read by your AI provider's vision model |
+| Create with AI | ✅ | "Ask AI" tab; results are tagged *ai* |
+| Scraper debug page | ✅ | `/r/new/debug`: JSON-LD blocks, microdata, and what Ladlewell read |
+| Recipe zip import | ✅ | Mealie export zip |
+| Edit recipe | ✅ | |
+| Duplicate recipe | ✅ | Opens the copy in the editor |
+| Delete recipe | ✅ | |
+| Photo upload / replace | ✅ | Upload, or fetched from the source page |
+| Recipe assets (attachments) | ✅ | Up to 50 MB each; PDFs, images and video open in the browser, everything else downloads |
+| Ingredient sections | ✅ | |
+| Parsed ingredients (qty / unit / food / note) | ✅ | Rule-based parser. Mealie's parsed data is kept as-is |
+| Ingredient parser page (NLP / brute / AI) | ✅ | ⋯ → Parse & link ingredients: edit amount / unit / food / note per line, re-parse a line or all by rules, or parse with AI. Lines without a food are highlighted |
+| Foods / units / labels management | ✅ | Organize → Foods & aisles / Units: rename or merge everywhere at once, set each food's aisle. No alias lists |
+| Unit conversion / standard units | ✅ | As written / Metric / US switch on every recipe, remembered per device |
+| Referenced sub-recipes | ✅ | Write `[[Recipe name]]` in an ingredient line. Mealie, Chowdown and Cook'n references link up on import; recipes show "Used in" |
+| Ingredient ↔ step linking | ✅ | Pick each step's ingredients on the parser page (or guess from the text). They show under the step and in cook mode, survive edits, and come over from Mealie's `ingredientReferences` |
+| Servings scaler | ✅ | Stepper on the recipe page; scale is carried to plan and shopping list |
+| Round ingredient checkboxes | ✅ | |
+| Step timers from text | ✅ | Compound durations ("1 hour 30 minutes") and ranges |
+| Notes | ✅ | |
+| Nutrition | ✅ | |
+| Tools | ✅ | |
+| Ratings (per user) | ✅ | |
+| Favorites (per user) | ✅ | Favorites filter on home |
+| Timeline / "I made this" | ✅ | Kitchen journal. Last-made date shown |
+| Timeline photos | ✅ | Add a photo when you log "I made this" |
+| Comments | ✅ | Merged into the journal |
+| Public share link | ✅ | Revocable |
+| Print | ✅ | Print stylesheet |
+| Export single recipe | ✅ | schema.org JSON-LD |
+| Recipe settings (public/locked/disable amounts) | ✅ | Locked (owner and admins only), don't scale amounts, hide nutrition. "Public" is the share link |
+| Recipe actions (custom links) | ✅ | Settings → Site, with `{name}`, `{slug}`, `{id}`, `{url}` placeholders |
+| Bulk actions (tag / categorise / delete / export many) | ✅ | Select on the library: add/remove tag, category, tool, favorite, add to list, export, delete |
+
+## Cook mode (fork redesign)
+
+| Fork feature | Status | Notes |
+| --- | --- | --- |
+| Full-window, one step at a time | ✅ | |
+| Highlights the step's ingredients | ✅ | |
+| Working countdown timers | ✅ | Several at once, +1 min, chime, vibration, notification |
+| Step list and ingredients panel | ✅ | Drawer |
+| Arrow keys / swipe | ✅ | Space toggles the timer |
+| Screen stays awake | ✅ | Wake Lock API |
+| Custom timer | ✅ | Wheel picker sheet |
+
+## Organisers
+
+| Fork feature | Status | Notes |
+| --- | --- | --- |
+| Categories, tags, tools on recipes | ✅ | |
+| Filter by category / tag | ✅ | Chips on home |
+| Organiser management pages (rename / merge / delete) | ✅ | Organize page |
+| Cookbooks | ✅ | Saved filters (categories, tags, tools, any/all, favorites, max time, words) listed in the sidebar |
+| Recipe finder | ✅ | "What can I make?" uses the pantry plus extra ingredients you type |
+| Search (⌘K and `/`) | ✅ | Name, description, ingredients, tags |
+| Sorting (newest, A–Z, rating, quickest, random) | ✅ | |
+
+## Meal planner
+
+| Fork feature | Status | Notes |
+| --- | --- | --- |
+| Week view | ✅ | Monday first |
+| Entry types (breakfast … dessert, drink) | ✅ | |
+| Note-only entries | ✅ | |
+| Random recipe | ✅ | Avoids recent meals; matches a category named after the meal when there is one |
+| Meal-plan rules | ✅ | Day and/or meal → categories or tags; used by shuffle and "Fill the week" |
+| Drag to move | ✅ | |
+| Add the week to a shopping list | ✅ | Skips pantry items |
+| "Tonight" and "This week" on home | ✅ | |
+| iCal feed | ✅ | Private link in Settings |
+
+## Shopping lists
+
+| Fork feature | Status | Notes |
+| --- | --- | --- |
+| Multiple lists | ✅ | |
+| Add a recipe's ingredients, merging duplicates | ✅ | |
+| Recipe reference on items | ✅ | |
+| Sections / labels | ✅ | Guessed automatically; change an item's aisle and optionally remember it for that food |
+| Check off, clear checked | ✅ | |
+| Offline queue | ✅ | localStorage queue, replayed in order, idempotent |
+| Edit item inline | ✅ | Tap an item; works offline through the queue |
+| Reorder items | ✅ | Drag on desktop, arrows while editing on phones |
+| Move checked items to the pantry | ✅ | "Put away" |
+
+## Pantry (fork feature)
+
+| Fork feature | Status | Notes |
+| --- | --- | --- |
+| Items with quantity, unit, location, use-by date, note | ✅ | |
+| Minimum quantity and restock | ✅ | "Add to shopping list" |
+| Add from shopping list | ✅ | |
+| Expiry highlighting | ✅ | |
+
+## Users, households, admin
+
+| Fork feature | Status | Notes |
+| --- | --- | --- |
+| Multiple users | ✅ | The admin creates accounts with a temporary password |
+| First-run setup | ✅ | |
+| Invite links / self-registration | ✅ | Invite links (uses, admin or not, 7 days); open sign-up switch in Settings → Site |
+| Password reset by email | ✅ | Built-in SMTP (STARTTLS / TLS / plain, AUTH PLAIN or LOGIN) set in Settings → Site or `SMTP_*`. “Forgot password?” emails a 2-hour link; admins can email reset links and invites |
+| API tokens | ✅ | Settings → API tokens; `Authorization: Bearer` |
+| Groups and households (multi-tenant) | ✅ | Households share recipes, cookbooks and foods; each has its own meal plan, lists, pantry, rules, webhooks and invites. Admins add, rename and delete households and move people between them. (Mealie's separate “groups” level is folded into the server: one recipe library per server) |
+| OIDC / LDAP | ✅ | Mealie's env var names. OIDC: PKCE + nonce, ID tokens checked against the provider's keys, user and admin groups, auto-redirect, sign-up on first login. LDAP: query bind, user filter, admin filter, StartTLS / LDAPS. Existing accounts are matched by email |
+| Backups | ✅ | Full backups (database + photos + attachments) on a schedule, keep N, download, restore on restart |
+| Webhooks / notifiers | ✅ | Daily meal-plan post plus events (recipe added/edited/deleted/made, meal planned, list changed, import finished). Generic JSON POST, no Apprise URLs |
+| AI providers | ✅ | Any OpenAI-compatible API (OpenAI, OpenRouter, Ollama…), in Settings or env vars |
+| Admin maintenance / debug pages | ✅ | Storage, clean unused files and tags, compact, sign out others, import log |
+| Site settings / custom logo | ✅ | Site name, sign-up, email, and a custom logo that also becomes the browser icon and the iPhone / Android home-screen icon |
+
+## App
+
+| Fork feature | Status | Notes |
+| --- | --- | --- |
+| Light and dark themes | ✅ | Auto, light or dark, with no flash on load |
+| Sidebar on desktop, compact bar on phones | ✅ | Plus a bottom tab bar on phones |
+| Installable PWA | ✅ | Service worker: recipes you've opened work offline; cleared on sign-out. PNG home-screen icons and full-screen mode on iPhone (apple-touch-icon, web-app meta, safe areas) |
+| Translations (35+ languages) | 🟡 | English, Deutsch, Español, Français, Italiano, Nederlands, Português; per-person choice or the browser's language. Fewer languages than Mealie's 35+; more can be added as one JSON file each |
+| Full REST API | ✅ | Recipes, meal plans, lists, pantry, export, imports. Reference at `/api/docs`. Not every admin screen has an endpoint |
+
+## Importers
+
+| Source | Status |
+| --- | --- |
+| Mealie (live API, backup, recipe export, JSON) | ✅ |
+| Paprika | ✅ |
+| Tandoor | ✅ |
+| Nextcloud Cookbook | ✅ |
+| Plan to Eat / CSV | ✅ |
+| schema.org JSON | ✅ |
+| Chowdown, Copy Me That, Recipe Keeper, My Recipe Box, Cook'n | ✅ |
