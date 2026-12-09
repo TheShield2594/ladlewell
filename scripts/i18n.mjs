@@ -38,6 +38,10 @@ for (const f of files) {
 const langs = readdirSync(dir).filter((f) => /^[a-z]{2}\.json$/.test(f)).map((f) => f.slice(0, 2));
 const args = process.argv.slice(2);
 if (args[0] === '--missing') {
+	if (!langs.includes(args[1])) {
+		console.error(`Usage: node scripts/i18n.mjs --missing <${langs.join('|')}>`);
+		process.exit(2);
+	}
 	const cat = JSON.parse(readFileSync(join(dir, `${args[1]}.json`), 'utf8'));
 	console.log(JSON.stringify([...keys.keys()].filter((k) => !cat[k]), null, 1));
 } else if (args[0] === '--keys') {
