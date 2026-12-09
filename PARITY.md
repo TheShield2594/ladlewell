@@ -24,7 +24,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Ingredient sections | ✅ | |
 | Parsed ingredients (qty / unit / food / note) | ✅ | Rule-based parser. Mealie's parsed data is kept as-is |
 | Ingredient parser page (NLP / brute / AI) | ✅ | ⋯ → Parse & link ingredients: edit amount / unit / food / note per line, re-parse a line or all by rules, or parse with AI. Lines without a food are highlighted |
-| Foods / units / labels management | 🟡 | Organize → Foods & aisles / Units: rename or merge everywhere at once, set each food's aisle. Foods and units are free text: no aliases, plural names, abbreviations, label colours or seeded defaults |
+| Foods / units / labels management | ✅ | Organize → Foods & aisles / Units / Aisles: rename or merge everywhere at once. Foods have a plural, other names, an aisle, “always on hand” and substitutes; units have a plural, an abbreviation (shown or not), other names and fraction or decimal display; aisles have colours. Plurals, other names and abbreviations are read as the record when parsing and when merging list items. **Add defaults** seeds common foods, units and aisles in each supported language |
 | Unit conversion / standard units | ✅ | As written / Metric / US switch on every recipe, remembered per device |
 | Referenced sub-recipes | ✅ | Write `[[Recipe name]]` in an ingredient line. Mealie, Chowdown and Cook'n references link up on import; recipes show "Used in" |
 | Ingredient ↔ step linking | ✅ | Pick each step's ingredients on the parser page (or guess from the text). They show under the step and in cook mode, survive edits, and come over from Mealie's `ingredientReferences` |
@@ -89,9 +89,10 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Fork feature | Status | Notes |
 | --- | --- | --- |
 | Multiple lists | ✅ | |
-| Add a recipe's ingredients, merging duplicates | ✅ | |
+| Add a recipe's ingredients, merging duplicates | ✅ | Plurals and other names of a food merge too |
+| Recipes on a list, remove one | ✅ | The list shows the recipes added to it (with scale); taking one off subtracts only what it added |
 | Recipe reference on items | ✅ | |
-| Sections / labels | 🟡 | Guessed automatically; change an item's aisle and optionally remember it for that food. Aisles sort alphabetically: no per-list store order, no colours |
+| Sections / labels | ✅ | Guessed automatically; change an item's aisle and optionally remember it for that food. Each list has its own **store order** (drag the aisles, or use the arrows), and aisles show their colour |
 | Check off, clear checked | ✅ | |
 | Offline queue | ✅ | localStorage queue, replayed in order, idempotent |
 | Edit item inline | ✅ | Tap an item; works offline through the queue |
@@ -104,6 +105,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | --- | --- | --- |
 | Items with quantity, unit, location, use-by date, note | ✅ | |
 | Minimum quantity and restock | ✅ | "Add to shopping list" |
+| Use a recipe's ingredients when you cook it | ✅ | The recipe marks what the pantry has; “I made this” offers to take the amounts used (scaled to your servings, converted between weights or volumes, editable) off the pantry. API: `GET /api/pantry/usage/{slug}`, `POST /api/pantry/use` |
 | Add from shopping list | ✅ | |
 | Expiry highlighting | ✅ | |
 
@@ -152,9 +154,9 @@ An audit of the fork's own pages and API routers (not this file) found these, ro
 
 | Fork feature | Status | Notes |
 | --- | --- | --- |
-| Use a recipe's ingredients from the pantry when you cook it | ⬜ | Fork: “I made this” offers to deduct pantry stock. Here pantry use is one item at a time |
-| Remove a recipe from a shopping list | ⬜ | Fork keeps each list's recipes (with scale) and can take one back off. Here merged items lose which recipe they came from |
-| Ingredient substitutions (per line and per food) | ⬜ | |
+| Use a recipe's ingredients from the pantry when you cook it | ✅ | “I made this” lists the pantry items the recipe uses with editable amounts, and deducts the ticked ones |
+| Remove a recipe from a shopping list | ✅ | Lists keep their recipes and scale, and how much of each item each recipe added |
+| Ingredient substitutions (per line and per food) | ✅ | Per line on the ingredient parser page, per food in Organize → Foods. Shown on the recipe page and in cook mode; imported from Mealie (API and backups) |
 | Advanced search (several tags/categories/tools/foods, AND/OR) | 🟡 | One tag or category at a time, favorites, five sorts. The server already supports lists |
 | Public explore pages (browse without signing in) | ⬜ | Only per-recipe share links |
 | Recipe and cookbook PDF downloads | 🟡 | Browser print of a recipe only |

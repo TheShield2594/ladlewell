@@ -1,4 +1,4 @@
-import type { Ingredient } from './types';
+import type { Ingredient, IngredientMeta } from './types';
 import { translate, type Params } from '$lib/i18n/core';
 
 const FRACTIONS: [number, string][] = [
@@ -6,9 +6,10 @@ const FRACTIONS: [number, string][] = [
 	[5 / 8, '⅝'], [2 / 3, '⅔'], [3 / 4, '¾'], [7 / 8, '⅞']
 ];
 
-/** 1.5 → "1½", 0.333 → "⅓", 2.37 → "2.37" */
-export function formatQuantity(q: number | null | undefined): string {
+/** 1.5 → "1½", 0.333 → "⅓", 2.37 → "2.37". With fraction = false: 1.5 → "1.5". */
+export function formatQuantity(q: number | null | undefined, fraction = true): string {
 	if (q == null || !Number.isFinite(q) || q === 0) return '';
+	if (!fraction) return String(Math.round(q * 100) / 100);
 	const whole = Math.floor(q + 1e-9);
 	const frac = q - whole;
 	if (frac < 0.02) return String(whole);
@@ -40,14 +41,36 @@ export function formatClock(totalSeconds: number): string {
 
 const PLURAL_UNITS = new Set(['cup', 'teaspoon', 'tablespoon', 'clove', 'can', 'package', 'stick', 'slice', 'bunch', 'sprig', 'handful', 'piece', 'head', 'jar', 'bottle', 'pinch', 'dash', 'pint', 'quart', 'gallon', 'pound', 'ounce', 'gram', 'kilogram', 'liter', 'litre', 'milliliter', 'millilitre', 'packet', 'bag', 'fillet', 'leaf', 'rasher']);
 
-/** "2 tablespoon" → "2 tablespoons"; abbreviations (tbsp, g) are left alone. */
-export function unitFor(unit: string | null | undefined, qty: number | null | undefined): string {
+/**
+ * "2 tablespoon" → "2 tablespoons"; abbreviations (tbsp, g) are left alone.
+ * With a unit record's details: its abbreviation if it prefers one, its own plural otherwise.
+ */
+export function unitFor(unit: string | null | undefined, qty: number | null | undefined, meta?: IngredientMeta | null): string {
 	if (!unit) return '';
+	if (meta?.useAbbreviation && meta.unitAbbreviation) return meta.unitAbbreviation;
+	if (meta?.unitPlural) return qty != null && qty > 1 ? meta.unitPlural : unit;
 	if (qty != null && qty > 1 && PLURAL_UNITS.has(unit.toLowerCase())) {
 		if (unit.toLowerCase() === 'leaf') return 'leaves';
 		return /(ch|sh|s)$/i.test(unit) ? unit + 'es' : unit + 's';
 	}
 	return unit;
+}
+
+/** A food's plural name from its record when there is more than one. */
+export function foodFor(food: string | null | undefined, qty: number | null | undefined, meta?: IngredientMeta | null): string {
+	if (!food) return '';
+	return qty != null && qty > 1 && meta?.foodPlural ? meta.foodPlural : food;
+}
+
+/** What can stand in for an ingredient: the line's own substitutes, then the food's. */
+export function substitutesOf(i: Ingredient): string[] {
+	const seen = new Set<string>();
+	return [...(i.substitutes ?? []), ...(i.meta?.foodSubstitutes ?? [])].filter((s) => {
+		const k = s.trim().toLowerCase();
+		if (!k || seen.has(k)) return false;
+		seen.add(k);
+		return true;
+	});
 }
 
 const AMOUNT_LIKE = /^(to taste|as needed|for serving|to serve|optional|for garnish|a pinch|pinch|some)$/i;
@@ -56,7 +79,7 @@ export function ingredientText(i: Ingredient, scale = 1): string {
 	const hasParsed = i.food || i.unit || i.quantity;
 	if (!hasParsed) return i.note || i.originalText || '';
 	const q = i.quantity ? i.quantity * scale : null;
-	return [q ? formatQuantity(q) : '', unitFor(i.unit, q), i.food].filter(Boolean).join(' ') + (i.note ? `, ${i.note}` : '');
+	return [q ? formatQuantity(q, i.meta?.fraction ?? true) : '', unitFor(i.unit, q, i.meta), foodFor(i.food, q, i.meta)].filter(Boolean).join(' ') + (i.note ? `, ${i.note}` : '');
 }
 
 /** Split an ingredient into the "what" and the "how much" for the two-column list. */
@@ -67,9 +90,12 @@ export function ingredientColumns(i: Ingredient, scale = 1, system: UnitSystem =
 	}
 	const c = convertAmount(i.quantity ? i.quantity * scale : null, i.unit, system);
 	const q = c.quantity;
-	const amount = [q ? formatQuantity(q) : '', unitFor(c.unit, q)].filter(Boolean).join(' ');
-	if (!amount && i.note && AMOUNT_LIKE.test(i.note.trim())) return { what: i.food, amount: i.note.trim() };
-	return { what: i.food + (i.note ? `, ${i.note}` : ''), amount: amount || '' };
+	// The unit record only describes the unit as written, not one it was converted to.
+	const meta = c.unit === i.unit ? i.meta : undefined;
+	const amount = [q ? formatQuantity(q, meta?.fraction ?? true) : '', unitFor(c.unit, q, meta)].filter(Boolean).join(' ');
+	const food = foodFor(i.food, i.quantity ? i.quantity * scale : null, i.meta);
+	if (!amount && i.note && AMOUNT_LIKE.test(i.note.trim())) return { what: food, amount: i.note.trim() };
+	return { what: food + (i.note ? `, ${i.note}` : ''), amount: amount || '' };
 }
 
 export function slugify(s: string): string {
@@ -141,3 +167,16 @@ export function convertAmount(qty: number | null | undefined, unit: string | nul
 }
 
 export const convertible = (unit: string | null | undefined) => !!unit && (canon(unit) in VOLUME || canon(unit) in MASS);
+
+/**
+ * The same amount in another unit, if both are weights or both volumes ("1 kg" → 1000 "g").
+ * Same unit (or both without one) passes through; anything else is null.
+ */
+export function convertTo(qty: number, from: string | null | undefined, to: string | null | undefined): number | null {
+	const a = from ? canon(from) : '';
+	const b = to ? canon(to) : '';
+	if (a === b) return qty;
+	if (a in MASS && b in MASS) return (qty * MASS[a]) / MASS[b];
+	if (a in VOLUME && b in VOLUME) return (qty * VOLUME[a]) / VOLUME[b];
+	return null;
+}

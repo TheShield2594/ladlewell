@@ -1,0 +1,248 @@
+/**
+ * Food, unit and label (aisle) records.
+ *
+ * Ingredients, list items and pantry items keep their food and unit as text. A record adds what
+ * text alone can't say: a plural, other names it goes by (aliases), an abbreviation, whether amounts
+ * show as fractions, a food's aisle, that it's always on hand, and what can stand in for it.
+ * Text that matches a record's plural, abbreviation or alias is read as that record.
+ */
+import { all, get, run, tx } from './db';
+import type { Ingredient, IngredientMeta } from '$lib/types';
+
+export interface FoodRecord {
+	name: string;
+	plural: string | null;
+	aliases: string[];
+	label: string | null;
+	onHand: boolean;
+	substitutes: string[];
+}
+
+export interface UnitRecord {
+	name: string;
+	plural: string | null;
+	abbreviation: string | null;
+	useAbbreviation: boolean;
+	fraction: boolean;
+	aliases: string[];
+}
+
+export interface LabelRecord {
+	name: string;
+	color: string | null;
+}
+
+const list = (v: unknown): string[] => {
+	try {
+		const a = JSON.parse(String(v ?? '[]'));
+		return Array.isArray(a) ? a.map(String).filter((s) => s.trim()) : [];
+	} catch {
+		return [];
+	}
+};
+const clean = (s: unknown) => String(s ?? '').trim().replace(/\s+/g, ' ');
+const key = (s: string) => s.trim().toLowerCase();
+
+type Row = Record<string, any>;
+const toFood = (r: Row): FoodRecord => ({
+	name: r.name, plural: r.plural || null, aliases: list(r.aliases), label: r.label || null, onHand: !!r.on_hand, substitutes: list(r.substitutes)
+});
+const toUnit = (r: Row): UnitRecord => ({
+	name: r.name, plural: r.plural || null, abbreviation: r.abbreviation || null, useAbbreviation: !!r.use_abbreviation, fraction: !!r.fraction, aliases: list(r.aliases)
+});
+
+/* ---------- lookup cache: every name a record goes by → the record ---------- */
+
+let cache: { foods: Map<string, FoodRecord>; units: Map<string, UnitRecord>; unitsExact: Map<string, UnitRecord> } | null = null;
+export const invalidate = () => (cache = null);
+
+function lookup() {
+	if (cache) return cache;
+	const foods = new Map<string, FoodRecord>();
+	const units = new Map<string, UnitRecord>();
+	const unitsExact = new Map<string, UnitRecord>();
+	const foodRows = all<Row>('SELECT * FROM foods').map(toFood);
+	// Names win over plurals, plurals over aliases, so one record's alias can't steal another's name.
+	for (const pass of [0, 1, 2])
+		for (const f of foodRows) {
+			const names = pass === 0 ? [f.name] : pass === 1 ? [f.plural] : f.aliases;
+			for (const n of names) if (n && !foods.has(key(n))) foods.set(key(n), f);
+		}
+	const unitRows = all<Row>('SELECT * FROM units').map(toUnit);
+	for (const pass of [0, 1, 2, 3])
+		for (const u of unitRows) {
+			const names = pass === 0 ? [u.name] : pass === 1 ? [u.plural] : pass === 2 ? [u.abbreviation] : u.aliases;
+			for (const n of names) {
+				if (!n) continue;
+				// Abbreviations are case-sensitive ("T" is not "t"); everything else isn't.
+				if (pass === 2) { if (!unitsExact.has(n.trim())) unitsExact.set(n.trim(), u); }
+				else if (!units.has(key(n))) units.set(key(n), u);
+			}
+		}
+	return (cache = { foods, units, unitsExact });
+}
+
+export const foodRecord = (name: string | null | undefined) => (name ? (lookup().foods.get(key(name)) ?? null) : null);
+export function unitRecord(name: string | null | undefined) {
+	if (!name) return null;
+	const c = lookup();
+	return c.units.get(key(name)) ?? c.unitsExact.get(name.trim()) ?? c.unitsExact.get(name.trim().replace(/\.$/, '')) ?? null;
+}
+
+/** The record's name for a food or unit, or the text as it was. */
+export const canonFood = (s: string | null | undefined) => (s ? (foodRecord(s)?.name ?? s.trim()) : (s ?? null));
+export const canonUnit = (s: string | null | undefined) => (s ? (unitRecord(s)?.name ?? s.trim()) : (s ?? null));
+/** A comparison key: two foods are the same if their keys are equal. */
+export const foodKey = (s: string | null | undefined) => (s ? key(canonFood(s)!) : '');
+export const unitKey = (s: string | null | undefined) => (s ? key(canonUnit(s)!) : '');
+
+/**
+ * Tidy a parsed ingredient with the records: a unit the rule-based parser didn't know
+ * ("2 TL Salz" with a unit record TL) is split off the food, and both become their record's name.
+ */
+export function normalizeIngredient<T extends Pick<Ingredient, 'quantity' | 'unit' | 'food'>>(i: T): T {
+	let { unit, food } = i;
+	if (!unit && food && i.quantity != null) {
+		const m = food.match(/^(\S+)\s+(?:of\s+)?(.+)$/);
+		const u = m ? unitRecord(m[1]) : null;
+		if (u && m) {
+			unit = u.name;
+			food = m[2];
+		}
+	}
+	return { ...i, unit: unit ? canonUnit(unit) : (unit ?? null), food: food ? canonFood(food) : (food ?? null) };
+}
+
+/** Display details for an ingredient, from its food and unit records. */
+export function metaFor(food: string | null | undefined, unit: string | null | undefined): IngredientMeta | undefined {
+	const f = foodRecord(food);
+	const u = unitRecord(unit);
+	if (!f && !u) return undefined;
+	const meta: IngredientMeta = {};
+	if (f?.plural) meta.foodPlural = f.plural;
+	if (f?.substitutes.length) meta.foodSubstitutes = f.substitutes;
+	if (u) {
+		if (u.plural) meta.unitPlural = u.plural;
+		if (u.abbreviation) meta.unitAbbreviation = u.abbreviation;
+		if (u.useAbbreviation) meta.useAbbreviation = true;
+		if (!u.fraction) meta.fraction = false;
+	}
+	return meta;
+}
+
+/* ---------- reading and writing records ---------- */
+
+export const foodRecords = () => all<Row>('SELECT * FROM foods ORDER BY name COLLATE NOCASE').map(toFood);
+export const unitRecords = () => all<Row>('SELECT * FROM units ORDER BY name COLLATE NOCASE').map(toUnit);
+export const labels = () => all<LabelRecord>('SELECT name, color FROM labels ORDER BY name COLLATE NOCASE');
+export const labelColors = () => Object.fromEntries(labels().filter((l) => l.color).map((l) => [l.name, l.color!])) as Record<string, string>;
+
+const splitList = (v: unknown) =>
+	[...new Set(String(v ?? '').split(/[;\n]/).map(clean).filter(Boolean))].slice(0, 50);
+
+export function saveFood(name: string, patch: Partial<Omit<FoodRecord, 'name'>> | Record<string, unknown>) {
+	const n = clean(name);
+	if (!n) return;
+	const cur = get<Row>('SELECT * FROM foods WHERE name = ?', n);
+	const p = patch as Record<string, unknown>;
+	const val = <T>(k: string, from: (v: unknown) => T, fallback: T): T => (k in p ? from(p[k]) : fallback);
+	const f = cur ? toFood(cur) : { name: n, plural: null, aliases: [], label: null, onHand: false, substitutes: [] };
+	const arr = (v: unknown) => (Array.isArray(v) ? v.map(clean).filter(Boolean) : splitList(v));
+	const next = {
+		plural: val('plural', (v) => clean(v) || null, f.plural),
+		aliases: val('aliases', arr, f.aliases),
+		label: val('label', (v) => clean(v) || null, f.label),
+		onHand: val('onHand', (v) => v === true || v === 'on' || v === '1', f.onHand),
+		substitutes: val('substitutes', arr, f.substitutes)
+	};
+	tx(() => {
+		run(
+			'INSERT INTO foods (name, plural, aliases, label, on_hand, substitutes) VALUES (?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET plural = excluded.plural, aliases = excluded.aliases, label = excluded.label, on_hand = excluded.on_hand, substitutes = excluded.substitutes',
+			cur?.name ?? n, next.plural, JSON.stringify(next.aliases), next.label, next.onHand, JSON.stringify(next.substitutes)
+		);
+		if (next.label) run('INSERT OR IGNORE INTO labels (name) VALUES (?)', next.label);
+		if ('label' in p) run('UPDATE shopping_items SET aisle = ? WHERE lower(food) = lower(?) AND checked = 0', next.label, cur?.name ?? n);
+	});
+	invalidate();
+}
+
+export function saveUnit(name: string, patch: Record<string, unknown>) {
+	const n = clean(name);
+	if (!n) return;
+	const cur = get<Row>('SELECT * FROM units WHERE name = ?', n);
+	const u = cur ? toUnit(cur) : { name: n, plural: null, abbreviation: null, useAbbreviation: false, fraction: true, aliases: [] };
+	const has = (k: string) => k in patch;
+	const bool = (v: unknown) => v === true || v === 'on' || v === '1';
+	run(
+		'INSERT INTO units (name, plural, abbreviation, use_abbreviation, fraction, aliases) VALUES (?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET plural = excluded.plural, abbreviation = excluded.abbreviation, use_abbreviation = excluded.use_abbreviation, fraction = excluded.fraction, aliases = excluded.aliases',
+		cur?.name ?? n,
+		has('plural') ? clean(patch.plural) || null : u.plural,
+		has('abbreviation') ? clean(patch.abbreviation) || null : u.abbreviation,
+		has('useAbbreviation') ? bool(patch.useAbbreviation) : u.useAbbreviation,
+		has('fraction') ? bool(patch.fraction) : u.fraction,
+		JSON.stringify(has('aliases') ? (Array.isArray(patch.aliases) ? patch.aliases.map(clean).filter(Boolean) : splitList(patch.aliases)) : u.aliases)
+	);
+	invalidate();
+}
+
+/** Move a food or unit record along with a rename (merging into an existing record keeps that one). */
+export function renameRecord(table: 'foods' | 'units', from: string, to: string | null) {
+	const old = get<Row>(`SELECT * FROM ${table} WHERE name = ?`, from);
+	if (!old) return;
+	run(`DELETE FROM ${table} WHERE name = ?`, from);
+	if (to && !get(`SELECT 1 FROM ${table} WHERE name = ?`, to)) {
+		const cols = Object.keys(old);
+		run(`INSERT INTO ${table} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`, ...cols.map((c) => (c === 'name' ? to : old[c])));
+	}
+	invalidate();
+}
+
+export const deleteFoodRecord = (name: string) => { run('DELETE FROM foods WHERE name = ?', name); invalidate(); };
+export const deleteUnitRecord = (name: string) => { run('DELETE FROM units WHERE name = ?', name); invalidate(); };
+
+/** Add or recolour a label. */
+export function saveLabel(name: string, color: string | null) {
+	const n = clean(name);
+	if (!n) return;
+	const c = color && /^#[0-9a-f]{6}$/i.test(color) ? color : null;
+	run('INSERT INTO labels (name, color) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET color = excluded.color', n, c);
+}
+
+/** Rename a label everywhere: foods, list items and each list's store order. Renaming onto another merges them. */
+export function renameLabel(from: string, to: string) {
+	const n = clean(to);
+	if (!n || n === from) return;
+	tx(() => {
+		const old = get<LabelRecord>('SELECT name, color FROM labels WHERE name = ?', from);
+		run('DELETE FROM labels WHERE name = ?', from);
+		run('INSERT INTO labels (name, color) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET color = coalesce(labels.color, excluded.color)', n, old?.color ?? null);
+		run('UPDATE foods SET label = ? WHERE label = ? COLLATE NOCASE', n, from);
+		run('UPDATE shopping_items SET aisle = ? WHERE aisle = ? COLLATE NOCASE', n, from);
+		reorderLabels((o) => o.map((x) => (key(x) === key(from) ? n : x)));
+	});
+	invalidate();
+}
+
+export function deleteLabel(name: string) {
+	tx(() => {
+		run('DELETE FROM labels WHERE name = ?', name);
+		run('UPDATE foods SET label = NULL WHERE label = ? COLLATE NOCASE', name);
+		run('UPDATE shopping_items SET aisle = NULL WHERE aisle = ? COLLATE NOCASE', name);
+		reorderLabels((o) => o.filter((x) => key(x) !== key(name)));
+	});
+	invalidate();
+}
+
+function reorderLabels(fn: (order: string[]) => string[]) {
+	for (const l of all<{ id: string; label_order: string }>("SELECT id, label_order FROM shopping_lists WHERE label_order != '[]'")) {
+		const next = [...new Set(fn(list(l.label_order)))];
+		run('UPDATE shopping_lists SET label_order = ? WHERE id = ?', JSON.stringify(next), l.id);
+	}
+}
+
+/** Keep a food's substitutes from an import when the food has none yet. */
+export function importFoodSubstitutes(food: string, subs: string[]) {
+	const f = foodRecord(food);
+	if (f?.substitutes.length || !subs.length) return;
+	saveFood(f?.name ?? food, { substitutes: subs });
+}

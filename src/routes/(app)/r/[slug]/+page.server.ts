@@ -5,6 +5,7 @@ import { removeAsset, removeImage, storeAsset, storeImage } from '$lib/server/im
 import { getSetting } from '$lib/server/settings';
 import { emit } from '$lib/server/webhooks';
 import { addRecipeToList, ensureList, lists } from '$lib/server/shopping';
+import { pantryUsage, usePantry } from '$lib/server/pantry';
 import { isoDate } from '$lib/format';
 import { MEALS } from '$lib/types';
 import { translate } from '$lib/i18n/core';
@@ -31,7 +32,8 @@ export const load = ({ params, locals }) => {
 	}));
 	return {
 		recipe, journal, assets, usedIn, actions, lists: lists(locals.user!.householdId), today: isoDate(new Date()), share: share?.value ?? null,
-		canEdit: canEdit(recipe, locals.user!)
+		canEdit: canEdit(recipe, locals.user!),
+		pantry: pantryUsage(recipe.id, locals.user!.householdId)
 	};
 };
 
@@ -65,8 +67,11 @@ export const actions = {
 		const photo = f.get('photo');
 		const image = photo instanceof File && photo.size ? storeImage(rid, new Uint8Array(await photo.arrayBuffer())) : null;
 		run("INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, image) VALUES (?,?,?,?,?,?,?)", uid(), rid, locals.user!.id, 'made', 'Made this', body, image);
+		// Ticked pantry rows: take what was used off the pantry.
+		const uses = f.getAll('pantry').map((n) => ({ id: String(f.get(`pid-${n}`) ?? ''), quantity: Number(String(f.get(`qty-${n}`) ?? '').replace(',', '.')) }));
+		const used = uses.length ? usePantry(locals.user!.householdId, uses) : 0;
 		emit('recipe.made', { recipe: params.slug, by: locals.user!.name });
-		return { made: true };
+		return { made: true, used };
 	},
 	duplicate: async ({ params, locals }) => {
 		const copy = duplicateRecipe(await recipeId(params.slug), locals.user!.id);

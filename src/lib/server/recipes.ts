@@ -1,5 +1,6 @@
 import { all, get, run, tx, uid } from './db';
 import { slugify } from '$lib/format';
+import { importFoodSubstitutes, metaFor, normalizeIngredient } from './foods';
 import type { Ingredient, Note, Recipe, RecipeDraft, RecipeSettings, RecipeSummary, Step } from '$lib/types';
 
 type Row = Record<string, any>;
@@ -71,15 +72,19 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 		}
 		// Stored positions are compact, so step links are re-pointed from draft indexes to stored ones.
 		const stored = new Map<number, number>();
-		(d.ingredients ?? []).forEach((i, n) => {
-			if (!i.food && !i.note && !i.originalText) return;
+		(d.ingredients ?? []).forEach((raw, n) => {
+			if (!raw.food && !raw.note && !raw.originalText) return;
 			stored.set(n, stored.size);
 			n = stored.size - 1;
+			// Plurals, aliases and abbreviations become their food or unit record's name.
+			const i = normalizeIngredient({ ...raw, quantity: num(raw.quantity) || null, unit: str(raw.unit), food: str(raw.food) });
 			const ref = i.refSlug || i.refName ? resolveRef(i.refSlug ?? i.refName!, id) : null;
+			const subs = cleanList(i.substitutes);
 			run(
-				'INSERT INTO recipe_ingredients (recipe_id, position, section, quantity, unit, food, note, original_text, ref_recipe_id) VALUES (?,?,?,?,?,?,?,?,?)',
-				id, n, str(i.section), num(i.quantity) || null, str(i.unit), str(i.food), str(i.note), str(i.originalText), ref
+				'INSERT INTO recipe_ingredients (recipe_id, position, section, quantity, unit, food, note, original_text, ref_recipe_id, substitutes) VALUES (?,?,?,?,?,?,?,?,?,?)',
+				id, n, str(i.section), i.quantity, i.unit, i.food, str(i.note), str(i.originalText), ref, subs.length ? JSON.stringify(subs) : null
 			);
+			if (i.food && i.foodSubstitutes?.length) importFoodSubstitutes(i.food, cleanList(i.foodSubstitutes));
 		});
 		(d.steps ?? []).forEach((s, n) => {
 			if (!s.text?.trim()) return;
@@ -103,6 +108,9 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 		return { id, slug };
 	});
 }
+
+const cleanList = (v: unknown): string[] =>
+	Array.isArray(v) ? [...new Set(v.map((x) => String(x ?? '').trim().replace(/\s+/g, ' ')).filter(Boolean))].slice(0, 20) : [];
 
 function resolveRef(key: string, selfId: string): string | null {
 	const k = key.trim();
@@ -159,7 +167,9 @@ export function getRecipe(slugOrId: string, userId?: string | null): Recipe | nu
 		).map(
 			(i): Ingredient => ({
 				section: i.section, quantity: i.quantity, unit: i.unit, food: i.food, note: i.note, originalText: i.original_text,
-				...(i.ref_slug ? { refSlug: i.ref_slug, refName: i.ref_name } : {})
+				...(i.ref_slug ? { refSlug: i.ref_slug, refName: i.ref_name } : {}),
+				...(i.substitutes ? { substitutes: JSON.parse(i.substitutes) } : {}),
+				...withMeta(i.food, i.unit)
 			})
 		),
 		steps: all<Row>('SELECT * FROM recipe_steps WHERE recipe_id = ? ORDER BY position', r.id).map(
@@ -176,6 +186,11 @@ export function getRecipe(slugOrId: string, userId?: string | null): Recipe | nu
 		settings: JSON.parse(r.settings || '{}'),
 		createdBy: r.created_by
 	};
+}
+
+function withMeta(food: string | null, unit: string | null) {
+	const meta = metaFor(food, unit);
+	return meta ? { meta } : {};
 }
 
 export interface ListQuery {

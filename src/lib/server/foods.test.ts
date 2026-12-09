@@ -1,0 +1,167 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ingredientColumns, ingredientText, substitutesOf, convertTo } from '$lib/format';
+
+// A fresh database for these tests, made before the db module opens one.
+const dir = mkdtempSync(join(tmpdir(), 'ladlewell-test-'));
+process.env.LADLEWELL_DATA = dir;
+process.env.LADLEWELL_DB = join(dir, 'test.db');
+const { all, get, run, uid } = await import('./db');
+const foods = await import('./foods');
+const { seedDefaults } = await import('./seed');
+const { saveRecipe, getRecipe } = await import('./recipes');
+const shopping = await import('./shopping');
+const { pantryUsage, usePantry } = await import('./pantry');
+
+const list = () => shopping.ensureList('home');
+const items = (listId: string) =>
+	all<{ id: string; food: string; quantity: number | null; unit: string | null; aisle: string | null }>('SELECT id, food, quantity, unit, aisle FROM shopping_items WHERE list_id = ? ORDER BY position', listId);
+
+beforeAll(() => {
+	seedDefaults('en');
+	foods.saveFood('tomato', { aliases: 'roma tomato; plum tomatoes' });
+	foods.saveUnit('Teelöffel', { plural: 'Teelöffel', abbreviation: 'TL', useAbbreviation: true });
+});
+
+describe('food and unit records', () => {
+	it('reads plurals, aliases and abbreviations as the record', () => {
+		expect(foods.canonFood('Tomatoes')).toBe('tomato');
+		expect(foods.canonFood('plum tomatoes')).toBe('tomato');
+		expect(foods.canonUnit('tsp')).toBe('teaspoon');
+		expect(foods.canonUnit('TL')).toBe('Teelöffel');
+		expect(foods.canonUnit('tl')).toBe('tl'); // abbreviations are case-sensitive
+		expect(foods.canonFood('dragon fruit')).toBe('dragon fruit');
+	});
+
+	it('splits off units the parser does not know', () => {
+		expect(foods.normalizeIngredient({ quantity: 2, unit: null, food: 'TL Salz' })).toEqual({ quantity: 2, unit: 'Teelöffel', food: 'Salz' });
+		expect(foods.normalizeIngredient({ quantity: null, unit: null, food: 'TL Salz' }).unit).toBe(null);
+	});
+
+	it('stores recipes under the record names and shows plurals and abbreviations', () => {
+		const { id } = saveRecipe({
+			name: 'Tomato toast',
+			ingredients: [
+				{ quantity: 3, unit: null, food: 'tomatoes', substitutes: ['cherry tomatoes'] },
+				{ quantity: 2, unit: 'tablespoons', food: 'olive oil' },
+				{ quantity: 250, unit: 'grams', food: 'bread' }
+			],
+			steps: [{ text: 'Toast.' }]
+		});
+		const r = getRecipe(id)!;
+		expect(r.ingredients[0].food).toBe('tomato');
+		expect(r.ingredients[1].unit).toBe('tablespoon');
+		expect(ingredientColumns(r.ingredients[0]).what).toBe('tomatoes');
+		expect(ingredientColumns(r.ingredients[0], 1 / 3).what).toBe('tomato');
+		expect(ingredientColumns(r.ingredients[1]).amount).toBe('2 tbsp');
+		expect(ingredientText(r.ingredients[2], 0.501)).toBe('125.25 g bread');
+		expect(substitutesOf(r.ingredients[0])).toEqual(['cherry tomatoes']);
+	});
+
+	it('adds food substitutes to what a line shows, without repeats', () => {
+		foods.saveFood('olive oil', { substitutes: 'sunflower oil; Cherry tomatoes' });
+		const r = getRecipe('tomato-toast')!;
+		expect(substitutesOf({ ...r.ingredients[1] })).toEqual(['sunflower oil', 'Cherry tomatoes']);
+		expect(substitutesOf({ ...r.ingredients[0], meta: { foodSubstitutes: ['Cherry tomatoes', 'salsa'] } })).toEqual(['cherry tomatoes', 'salsa']);
+	});
+
+	it('keeps a food record and its aisle through a rename', async () => {
+		const { renameText, setAisle } = await import('./organize');
+		setAisle('dragon fruit', 'Exotic');
+		expect(shopping.guessAisle('Dragon Fruit')).toBe('Exotic');
+		renameText('food', 'dragon fruit', 'pitaya');
+		expect(shopping.guessAisle('pitaya')).toBe('Exotic');
+		expect(get('SELECT 1 FROM labels WHERE name = ?', 'Exotic')).toBeTruthy();
+	});
+
+	it('renames and deletes labels everywhere', () => {
+		const l = list();
+		shopping.setLabelOrder(l, ['Bakery', 'Exotic', 'Produce']);
+		foods.renameLabel('Exotic', 'Tropical');
+		expect(foods.foodRecord('pitaya')?.label).toBe('Tropical');
+		expect(shopping.labelOrder(l)).toEqual(['Bakery', 'Tropical', 'Produce']);
+		foods.deleteLabel('Tropical');
+		expect(foods.foodRecord('pitaya')?.label).toBe(null);
+		expect(shopping.labelOrder(l)).toEqual(['Bakery', 'Produce']);
+	});
+
+	it('seeds each language once', () => {
+		const before = (get<{ n: number }>('SELECT count(*) AS n FROM units')?.n ?? 0);
+		expect(seedDefaults('en')).toBe(0);
+		expect(seedDefaults('de')).toBeGreaterThan(20);
+		expect((get<{ n: number }>('SELECT count(*) AS n FROM units')?.n ?? 0)).toBeGreaterThan(before);
+		expect(foods.canonFood('Eier')).toBe('Ei');
+	});
+});
+
+describe('shopping list recipes', () => {
+	it('merges plurals and takes back only what a recipe added', () => {
+		const l = list();
+		run('DELETE FROM shopping_items WHERE list_id = ?', l);
+		const a = saveRecipe({ name: 'Salsa', ingredients: [{ quantity: 4, food: 'tomatoes' }, { quantity: 1, food: 'onion' }], steps: [] });
+		const b = saveRecipe({ name: 'Salad', ingredients: [{ quantity: 2, food: 'tomato' }, { food: 'salt', note: 'to taste' }], steps: [] });
+		run('INSERT INTO shopping_items (id, list_id, position, quantity, food) VALUES (?,?,?,?,?)', uid(), l, 0, 1, 'tomato');
+		shopping.addRecipeToList(l, a.id, 1);
+		shopping.addRecipeToList(l, b.id, 0.5);
+		expect(items(l).find((i) => i.food === 'tomato')?.quantity).toBe(1 + 4 + 1);
+		expect(shopping.listRecipeRefs(l).map((r) => [r.name, r.scale])).toEqual([['Salsa', 1], ['Salad', 0.5]]);
+
+		shopping.removeRecipeFromList(l, a.id);
+		expect(items(l).map((i) => [i.food, i.quantity])).toEqual([['tomato', 2], ['salt', null]]);
+		shopping.removeRecipeFromList(l, b.id);
+		expect(items(l).map((i) => [i.food, i.quantity])).toEqual([['tomato', 1]]);
+		expect(shopping.listRecipeRefs(l)).toEqual([]);
+	});
+
+	it('adds a recipe twice and removes both servings at once', () => {
+		const l = list();
+		run('DELETE FROM shopping_items WHERE list_id = ?', l);
+		const r = getRecipe('salsa')!;
+		shopping.addRecipeToList(l, r.id, 1);
+		shopping.addRecipeToList(l, r.id, 1);
+		expect(items(l).find((i) => i.food === 'tomato')?.quantity).toBe(8);
+		expect(shopping.listRecipeRefs(l)[0].scale).toBe(2);
+		shopping.removeRecipeFromList(l, r.id);
+		expect(items(l)).toEqual([]);
+	});
+
+	it('skips foods marked as always on hand', () => {
+		const l = list();
+		foods.saveFood('onion', { onHand: true });
+		const n = shopping.addRecipeToList(l, getRecipe('salsa')!.id, 1, { skipPantry: true });
+		expect(n).toBe(1);
+		foods.saveFood('onion', { onHand: false });
+	});
+});
+
+describe('using the pantry when cooking', () => {
+	it('matches by name, converts units and deducts', () => {
+		run('DELETE FROM pantry_items');
+		const rice = uid();
+		const eggs = uid();
+		const flour = uid();
+		run('INSERT INTO pantry_items (id, food, quantity, unit, household_id) VALUES (?,?,?,?,?)', rice, 'Rice', 1, 'kg', 'home');
+		run('INSERT INTO pantry_items (id, food, quantity, unit, household_id) VALUES (?,?,?,?,?)', eggs, 'eggs', 6, null, 'home');
+		run('INSERT INTO pantry_items (id, food, quantity, unit, household_id) VALUES (?,?,?,?,?)', flour, 'all-purpose flour', null, null, 'home');
+		const r = saveRecipe({
+			name: 'Fried rice',
+			ingredients: [{ quantity: 300, unit: 'g', food: 'rice' }, { quantity: 2, food: 'egg' }, { quantity: 1, unit: 'cup', food: 'all-purpose flour' }, { quantity: 1, food: 'leek' }],
+			steps: []
+		});
+		const use = pantryUsage(r.id, 'home', 2);
+		expect(use.map((u) => [u.index, u.pantryId, u.use])).toEqual([[0, rice, 0.6], [1, eggs, 4], [2, flour, null]]);
+		expect(usePantry('home', [{ id: rice, quantity: 0.6 }, { id: eggs, quantity: 10 }, { id: flour, quantity: 1 }])).toBe(2);
+		expect(get<{ q: number }>('SELECT quantity AS q FROM pantry_items WHERE id = ?', rice)?.q).toBeCloseTo(0.4);
+		expect(get<{ q: number }>('SELECT quantity AS q FROM pantry_items WHERE id = ?', eggs)?.q).toBe(0);
+		expect(usePantry('other-household', [{ id: rice, quantity: 0.1 }])).toBe(0);
+	});
+
+	it('converts only within weights or volumes', () => {
+		expect(convertTo(1, 'kg', 'g')).toBe(1000);
+		expect(convertTo(2, 'tbsp', 'tbsp')).toBe(2);
+		expect(convertTo(1, 'cup', 'g')).toBe(null);
+		expect(convertTo(3, null, null)).toBe(3);
+	});
+});

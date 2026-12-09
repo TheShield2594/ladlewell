@@ -1,6 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import { all, get, run, tx, uid } from '$lib/server/db';
-import { DEFAULT_AISLES, ownList } from '$lib/server/shopping';
+import { DEFAULT_AISLES, labelOrder, listRecipeRefs, ownList, removeRecipeFromList, setLabelOrder } from '$lib/server/shopping';
+import { labelColors, metaFor } from '$lib/server/foods';
 import { aisleNames } from '$lib/server/organize';
 import { translate } from '$lib/i18n/core';
 
@@ -16,8 +17,14 @@ export const load = ({ params, locals }) => {
 	const items = all<Record<string, any>>(
 		`SELECT i.*, r.name AS recipe_name, r.slug AS recipe_slug FROM shopping_items i LEFT JOIN recipes r ON r.id = i.recipe_id
 		 WHERE i.list_id = ? ORDER BY i.checked, coalesce(i.aisle, 'zzz'), i.position`, params.id
-	);
-	return { list, items, aisles: [...new Set([...DEFAULT_AISLES, ...aisleNames()])] };
+	).map((i) => ({ ...i, meta: metaFor(i.food, i.unit) }) as Record<string, any>);
+	return {
+		list, items,
+		aisles: [...new Set([...DEFAULT_AISLES, ...aisleNames()])],
+		recipes: listRecipeRefs(params.id),
+		order: labelOrder(params.id),
+		colors: labelColors()
+	};
 };
 
 export const actions = {
@@ -46,6 +53,20 @@ export const actions = {
 			run('DELETE FROM shopping_items WHERE list_id = ? AND checked = 1', params.id);
 		});
 		return { putAway: n };
+	},
+	removeRecipe: async ({ request, params, locals }) => {
+		guard(params.id, locals);
+		const n = removeRecipeFromList(params.id, String((await request.formData()).get('recipe') ?? ''));
+		return { removed: n };
+	},
+	order: async ({ request, params, locals }) => {
+		guard(params.id, locals);
+		try {
+			const order = JSON.parse(String((await request.formData()).get('order') ?? '[]'));
+			if (Array.isArray(order)) setLabelOrder(params.id, order);
+		} catch {
+			return fail(400);
+		}
 	},
 	uncheckAll: async ({ params, locals }) => {
 		guard(params.id, locals);
