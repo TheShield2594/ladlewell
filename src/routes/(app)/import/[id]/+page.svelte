@@ -19,7 +19,7 @@
 <svelte:head><title>{t('Importing')} · Ladlewell</title></svelte:head>
 <div class="page stack" style="gap:24px;max-width:720px">
 	<div class="hero" class:running={job.status === 'running'}>
-		<span class="mark"><Logo size={72} word={false} /></span>
+		<span class="mark"><Logo size={72} word={false} builtin /></span>
 		<div class="stack" style="gap:6px">
 			<p class="eyebrow">{data.label}</p>
 			<h1>{job.status === 'running' ? t('Ladling it over…') : job.status === 'done' ? t('All in the pot') : t('That didn’t go to plan')}</h1>

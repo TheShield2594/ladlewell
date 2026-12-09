@@ -8,7 +8,7 @@
 	{#if src && !broken}
 		<img src={src.startsWith('http') || src.startsWith('/') || src.startsWith('blob:') ? src : `/images/${src}`} {alt} loading="lazy" onerror={() => (broken = true)} />
 	{:else}
-		<span class="ph"><Logo size={44} word={false} /></span>
+		<span class="ph"><Logo size={44} word={false} builtin /></span>
 	{/if}
 </div>
 

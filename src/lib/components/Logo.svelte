@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	let { size = 32, word = true }: { size?: number; word?: boolean } = $props();
-	const custom = $derived((page.data as { icons?: { logo: string | null } }).icons?.logo ?? null);
+	/** builtin: always draw the ladle (photo placeholders), even when a custom logo is set. */
+	let { size = 32, word = true, builtin = false }: { size?: number; word?: boolean; builtin?: boolean } = $props();
+	const custom = $derived(builtin ? null : (page.data as { icons?: { logo: string | null } }).icons?.logo ?? null);
 	const name = $derived((page.data as { siteName?: string }).siteName || 'Ladlewell');
 </script>
 

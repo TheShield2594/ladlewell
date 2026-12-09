@@ -803,5 +803,12 @@
 	"Signing in with {provider} failed: {message}": "Falha ao entrar com {provider}: {message}",
 	"This link has expired or was turned off.": "Este link expirou ou foi desativado.",
 	"serves {n}": "rende {n}",
-	"Shared from Ladlewell": "Compartilhado do Ladlewell"
+	"Shared from Ladlewell": "Compartilhado do Ladlewell",
+	"A recipe is added": "Uma receita é adicionada",
+	"A recipe is edited": "Uma receita é editada",
+	"A recipe is deleted": "Uma receita é excluída",
+	"Someone logs “I made this”": "Alguém registra “Eu fiz isto”",
+	"A meal is planned": "Uma refeição é planejada",
+	"A shopping list changes": "Uma lista de compras muda",
+	"An import finishes": "Uma importação termina"
 }
