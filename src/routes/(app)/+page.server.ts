@@ -12,9 +12,9 @@ export const load = ({ locals, url }) => {
 	end.setDate(end.getDate() + 6);
 	const plan = all<Record<string, any>>(
 		`SELECT m.id, m.date, m.meal, m.title, m.note, r.slug, r.name, r.image, coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes) AS minutes
-		 FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.date BETWEEN ? AND ?
+		 FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.household_id = ? AND m.date BETWEEN ? AND ?
 		 ORDER BY m.date, CASE m.meal WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END`,
-		isoDate(today), isoDate(end)
+		locals.user!.householdId, isoDate(today), isoDate(end)
 	);
 	const filters = {
 		q: p.get('q') ?? '',
@@ -53,7 +53,7 @@ export const actions = {
 			return { bulkDone: `Added ${ids.length} to favorites.` };
 		}
 		if (op === 'list') {
-			const list = ensureList();
+			const list = ensureList(locals.user!.householdId);
 			let n = 0;
 			for (const id of ids) n += addRecipeToList(list, id, 1, { skipPantry: true });
 			return { bulkDone: `Added ${n} items to your shopping list.` };

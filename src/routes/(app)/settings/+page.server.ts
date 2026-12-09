@@ -10,7 +10,8 @@ export const load = ({ locals }) => ({
 	ical: get<{ key: string }>("SELECT key FROM settings WHERE key LIKE 'ical:%' AND value = ?", locals.user!.id)?.key.slice(5) ?? null,
 	stats: get<Record<string, number>>(
 		`SELECT (SELECT count(*) FROM recipes) AS recipes, (SELECT count(*) FROM recipes WHERE image IS NOT NULL) AS photos,
-		 (SELECT count(*) FROM journal WHERE kind = 'made') AS cooked, (SELECT count(*) FROM meal_plan) AS planned`
+		 (SELECT count(*) FROM journal WHERE kind = 'made') AS cooked, (SELECT count(*) FROM meal_plan WHERE household_id = ?) AS planned`,
+		locals.user!.householdId
 	)
 });
 

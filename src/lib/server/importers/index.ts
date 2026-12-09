@@ -215,22 +215,24 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 	const extras = await bundle.extras();
 	for (const w of bundle.warnings?.slice(before) ?? []) log(importId, `· ${w}`);
 
+	// Plans, lists and the pantry land in the household of whoever runs the import
+	const hid = get<{ h: string }>('SELECT household_id AS h FROM users WHERE id = ?', userId)?.h ?? 'home';
 	tx(() => {
 		if (options.includeMealPlan)
 			for (const m of extras.mealPlan ?? []) {
 				const recipeId = m.recipeExternalId ? (idMap.get(m.recipeExternalId) ?? findByExternal(m.recipeExternalId)) : null;
 				if (!recipeId && !m.title && !m.note) continue;
-				const dupe = get('SELECT 1 FROM meal_plan WHERE date = ? AND meal = ? AND coalesce(recipe_id, \'\') = coalesce(?, \'\') AND title = ?', m.date, m.meal, recipeId, m.title);
+				const dupe = get('SELECT 1 FROM meal_plan WHERE household_id = ? AND date = ? AND meal = ? AND coalesce(recipe_id, \'\') = coalesce(?, \'\') AND title = ?', hid, m.date, m.meal, recipeId, m.title);
 				if (dupe) continue;
-				run('INSERT INTO meal_plan (id, date, meal, recipe_id, title, note, scale, created_by) VALUES (?,?,?,?,?,?,?,?)',
-					uid(), m.date, m.meal, recipeId, m.title, m.note, m.scale ?? 1, userId);
+				run('INSERT INTO meal_plan (id, date, meal, recipe_id, title, note, scale, created_by, household_id) VALUES (?,?,?,?,?,?,?,?,?)',
+					uid(), m.date, m.meal, recipeId, m.title, m.note, m.scale ?? 1, userId, hid);
 				p.mealPlan++;
 			}
 		if (options.includeShopping)
 			for (const l of extras.shoppingLists ?? []) {
-				const name = get('SELECT 1 FROM shopping_lists WHERE name = ?', l.name) ? `${l.name} (imported)` : l.name;
+				const name = get('SELECT 1 FROM shopping_lists WHERE household_id = ? AND name = ?', hid, l.name) ? `${l.name} (imported)` : l.name;
 				const listId = uid();
-				run('INSERT INTO shopping_lists (id, name) VALUES (?, ?)', listId, name);
+				run('INSERT INTO shopping_lists (id, name, household_id) VALUES (?, ?, ?)', listId, name, hid);
 				l.items.forEach((i, pos) => {
 					if (!i.food && !i.note) return;
 					run('INSERT INTO shopping_items (id, list_id, position, checked, quantity, unit, food, note, aisle) VALUES (?,?,?,?,?,?,?,?,?)',
@@ -240,8 +242,8 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 			}
 		if (options.includePantry)
 			for (const i of extras.pantry ?? []) {
-				run('INSERT INTO pantry_items (id, food, quantity, unit, minimum_quantity, location, expires_on, note) VALUES (?,?,?,?,?,?,?,?)',
-					uid(), i.food, i.quantity, i.unit, i.minimumQuantity, i.location, i.expiresOn ? String(i.expiresOn).slice(0, 10) : null, i.note);
+				run('INSERT INTO pantry_items (id, food, quantity, unit, minimum_quantity, location, expires_on, note, household_id) VALUES (?,?,?,?,?,?,?,?,?)',
+					uid(), i.food, i.quantity, i.unit, i.minimumQuantity, i.location, i.expiresOn ? String(i.expiresOn).slice(0, 10) : null, i.note, hid);
 				p.pantry++;
 			}
 	});

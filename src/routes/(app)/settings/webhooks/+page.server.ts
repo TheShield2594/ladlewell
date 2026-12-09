@@ -3,8 +3,9 @@ import { all, run, uid } from '$lib/server/db';
 import { EVENTS, testHook } from '$lib/server/webhooks';
 
 export const load = () => ({
-	hooks: all<{ id: string; name: string; url: string; events: string; daily_at: string | null; enabled: number; last_status: string | null }>('SELECT * FROM webhooks ORDER BY name'),
-	events: EVENTS
+	hooks: all<{ id: string; name: string; url: string; events: string; daily_at: string | null; enabled: number; last_status: string | null; household_id: string }>('SELECT * FROM webhooks ORDER BY name'),
+	events: EVENTS,
+	households: all<{ id: string; name: string }>('SELECT id, name FROM households ORDER BY created_at')
 });
 
 function read(f: FormData) {
@@ -14,7 +15,8 @@ function read(f: FormData) {
 		name: String(f.get('name') ?? '').trim() || new URL(url).hostname,
 		url,
 		events: JSON.stringify(f.getAll('events').map(String).filter((e) => e in EVENTS)),
-		daily: /^\d{2}:\d{2}$/.test(String(f.get('daily') ?? '')) ? String(f.get('daily')) : null
+		daily: /^\d{2}:\d{2}$/.test(String(f.get('daily') ?? '')) ? String(f.get('daily')) : null,
+		household: String(f.get('household') || 'home')
 	};
 }
 
@@ -24,8 +26,8 @@ export const actions = {
 		const h = read(f);
 		if (!h) return fail(400, { error: 'The address must start with http:// or https://' });
 		const id = String(f.get('id') || '');
-		if (id) run('UPDATE webhooks SET name=?, url=?, events=?, daily_at=?, enabled=? WHERE id=?', h.name, h.url, h.events, h.daily, f.get('enabled') === 'on', id);
-		else run('INSERT INTO webhooks (id, name, url, events, daily_at) VALUES (?,?,?,?,?)', uid(), h.name, h.url, h.events, h.daily);
+		if (id) run('UPDATE webhooks SET name=?, url=?, events=?, daily_at=?, enabled=?, household_id=? WHERE id=?', h.name, h.url, h.events, h.daily, f.get('enabled') === 'on', h.household, id);
+		else run('INSERT INTO webhooks (id, name, url, events, daily_at, household_id) VALUES (?,?,?,?,?,?)', uid(), h.name, h.url, h.events, h.daily, h.household);
 		return { saved: true };
 	},
 	remove: async ({ request }) => {

@@ -29,7 +29,7 @@ export const load = ({ params, locals }) => {
 		)
 	}));
 	return {
-		recipe, journal, assets, usedIn, actions, lists: lists(), today: isoDate(new Date()), share: share?.value ?? null,
+		recipe, journal, assets, usedIn, actions, lists: lists(locals.user!.householdId), today: isoDate(new Date()), share: share?.value ?? null,
 		canEdit: canEdit(recipe, locals.user!)
 	};
 };
@@ -109,9 +109,9 @@ export const actions = {
 		run('DELETE FROM journal WHERE id = ?', id);
 		removeImage(j?.image);
 	},
-	list: async ({ params, request }) => {
+	list: async ({ params, request, locals }) => {
 		const f = await request.formData();
-		const listId = String(f.get('list') || '') || ensureList();
+		const listId = ensureList(locals.user!.householdId, String(f.get('list') || ''));
 		const n = addRecipeToList(listId, await recipeId(params.slug), Number(f.get('scale') ?? 1) || 1, { skipPantry: f.get('skipPantry') === '1' });
 		return { listed: n, listId };
 	},
@@ -120,8 +120,8 @@ export const actions = {
 		const date = String(f.get('date') ?? '');
 		const meal = String(f.get('meal') ?? 'dinner');
 		if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !(MEALS as readonly string[]).includes(meal)) return fail(400);
-		run('INSERT INTO meal_plan (id, date, meal, recipe_id, scale, created_by) VALUES (?,?,?,?,?,?)', uid(), date, meal, await recipeId(params.slug), Number(f.get('scale') ?? 1) || 1, locals.user!.id);
-		emit('mealplan.created', { date, meal, recipe: params.slug });
+		run('INSERT INTO meal_plan (id, date, meal, recipe_id, scale, created_by, household_id) VALUES (?,?,?,?,?,?,?)', uid(), date, meal, await recipeId(params.slug), Number(f.get('scale') ?? 1) || 1, locals.user!.id, locals.user!.householdId);
+		emit('mealplan.created', { date, meal, recipe: params.slug }, locals.user!.householdId);
 		return { planned: date };
 	},
 	share: async ({ params }) => {

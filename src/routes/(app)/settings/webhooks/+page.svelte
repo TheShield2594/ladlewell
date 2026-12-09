@@ -3,7 +3,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	let { data, form } = $props();
 	let editing = $state<string | null>(null);
-	const blank: { id: string; name: string; url: string; events: string; daily_at: string; enabled: number; last_status: string | null } = { id: '', name: '', url: '', events: '[]', daily_at: '', enabled: 1, last_status: null };
+	const blank: { id: string; name: string; url: string; events: string; daily_at: string; enabled: number; last_status: string | null; household_id: string } = { id: '', name: '', url: '', events: '[]', daily_at: '', enabled: 1, last_status: null, household_id: 'home' };
 </script>
 
 <svelte:head><title>Webhooks · Settings · Ladlewell</title></svelte:head>
@@ -15,6 +15,9 @@
 			<label class="field"><span>Name</span><input class="input" name="name" value={h.name} placeholder="Home Assistant" /></label>
 			<label class="field"><span>Address (POST, JSON body)</span><input class="input" name="url" type="url" required value={h.url} placeholder="https://…" /></label>
 		</div>
+		{#if data.households.length > 1}
+			<label class="field"><span>Household (whose meal plan and lists)</span><select class="select" name="household">{#each data.households as hh}<option value={hh.id} selected={hh.id === h.household_id}>{hh.name}</option>{/each}</select></label>
+		{/if}
 		<label class="field"><span>Every day at (sends today’s meal plan)</span><input class="input" style="max-width:160px" type="time" name="daily" value={h.daily_at ?? ''} /></label>
 		<fieldset class="stack" style="gap:6px">
 			<legend class="small muted">And whenever…</legend>

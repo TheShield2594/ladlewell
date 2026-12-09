@@ -5,8 +5,8 @@ import { parseIngredient } from '$lib/parse';
 
 const STAPLES = ['salt', 'pepper', 'water', 'oil', 'olive oil', 'black pepper', 'sugar', 'ice'];
 
-function finder(extra: string[]) {
-	const have = new Set([...all<{ f: string }>('SELECT lower(food) AS f FROM pantry_items WHERE quantity IS NULL OR quantity > 0').map((r) => r.f), ...extra.map((e) => e.toLowerCase())]);
+function finder(extra: string[], hid: string) {
+	const have = new Set([...all<{ f: string }>('SELECT lower(food) AS f FROM pantry_items WHERE household_id = ? AND (quantity IS NULL OR quantity > 0)', hid).map((r) => r.f), ...extra.map((e) => e.toLowerCase())]);
 	if (!have.size) return [];
 	const singular = (s: string) => s.replace(/(oes|ies|es|s)$/, (m) => (m === 'ies' ? 'y' : m === 'oes' ? 'o' : ''));
 	const haveList = [...have].map(singular);
@@ -29,13 +29,14 @@ function finder(extra: string[]) {
 		.slice(0, 24);
 }
 
-export const load = ({ url }) => {
+export const load = ({ url, locals }) => {
+	const hid = locals.user!.householdId;
 	const extra = (url.searchParams.get('with') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 	return {
-		items: all<Record<string, any>>("SELECT * FROM pantry_items ORDER BY coalesce(location, 'zzz'), food COLLATE NOCASE"),
-		locations: all<{ l: string }>('SELECT DISTINCT location AS l FROM pantry_items WHERE location IS NOT NULL ORDER BY l').map((r) => r.l),
-		lists: lists(),
-		ideas: finder(extra),
+		items: all<Record<string, any>>("SELECT * FROM pantry_items WHERE household_id = ? ORDER BY coalesce(location, 'zzz'), food COLLATE NOCASE", hid),
+		locations: all<{ l: string }>('SELECT DISTINCT location AS l FROM pantry_items WHERE household_id = ? AND location IS NOT NULL ORDER BY l', hid).map((r) => r.l),
+		lists: lists(hid),
+		ideas: finder(extra, hid),
 		extra
 	};
 };
@@ -43,32 +44,32 @@ export const load = ({ url }) => {
 const num = (v: FormDataEntryValue | null) => (v == null || v === '' ? null : Number(v));
 
 export const actions = {
-	add: async ({ request }) => {
+	add: async ({ request, locals }) => {
 		const f = await request.formData();
 		const text = String(f.get('text') ?? '').trim();
 		if (!text) return fail(400);
 		const p = parseIngredient(text);
-		run('INSERT INTO pantry_items (id, food, quantity, unit, location, expires_on) VALUES (?,?,?,?,?,?)',
-			uid(), p.food ?? text, p.food ? p.quantity : null, p.food ? p.unit : null, String(f.get('location') || '') || null, String(f.get('expires') || '') || null);
+		run('INSERT INTO pantry_items (id, food, quantity, unit, location, expires_on, household_id) VALUES (?,?,?,?,?,?,?)',
+			uid(), p.food ?? text, p.food ? p.quantity : null, p.food ? p.unit : null, String(f.get('location') || '') || null, String(f.get('expires') || '') || null, locals.user!.householdId);
 	},
-	save: async ({ request }) => {
+	save: async ({ request, locals }) => {
 		const f = await request.formData();
-		run("UPDATE pantry_items SET food = ?, quantity = ?, unit = ?, minimum_quantity = ?, location = ?, expires_on = ?, note = ?, updated_at = datetime('now') WHERE id = ?",
+		run("UPDATE pantry_items SET food = ?, quantity = ?, unit = ?, minimum_quantity = ?, location = ?, expires_on = ?, note = ?, updated_at = datetime('now') WHERE id = ? AND household_id = ?",
 			String(f.get('food')).trim(), num(f.get('quantity')), String(f.get('unit') || '') || null, num(f.get('minimum')),
-			String(f.get('location') || '') || null, String(f.get('expires') || '') || null, String(f.get('note') || '') || null, f.get('id'));
+			String(f.get('location') || '') || null, String(f.get('expires') || '') || null, String(f.get('note') || '') || null, f.get('id'), locals.user!.householdId);
 	},
-	use: async ({ request }) => {
+	use: async ({ request, locals }) => {
 		const f = await request.formData();
-		const it = get<{ quantity: number | null }>('SELECT quantity FROM pantry_items WHERE id = ?', f.get('id'));
-		if (it?.quantity != null) run('UPDATE pantry_items SET quantity = max(0, quantity - 1) WHERE id = ?', f.get('id'));
+		const it = get<{ quantity: number | null }>('SELECT quantity FROM pantry_items WHERE id = ? AND household_id = ?', f.get('id'), locals.user!.householdId);
+		if (it?.quantity != null) run('UPDATE pantry_items SET quantity = max(0, quantity - 1) WHERE id = ? AND household_id = ?', f.get('id'), locals.user!.householdId);
 	},
-	remove: async ({ request }) => {
-		run('DELETE FROM pantry_items WHERE id = ?', String((await request.formData()).get('id')));
+	remove: async ({ request, locals }) => {
+		run('DELETE FROM pantry_items WHERE id = ? AND household_id = ?', String((await request.formData()).get('id')), locals.user!.householdId);
 	},
-	restock: async ({ request }) => {
+	restock: async ({ request, locals }) => {
 		const f = await request.formData();
-		const listId = String(f.get('list') || '') || ensureList();
-		const low = all<Record<string, any>>('SELECT * FROM pantry_items WHERE (minimum_quantity IS NOT NULL AND coalesce(quantity, 0) < minimum_quantity) OR quantity = 0');
+		const listId = ensureList(locals.user!.householdId, String(f.get('list') || ''));
+		const low = all<Record<string, any>>('SELECT * FROM pantry_items WHERE household_id = ? AND ((minimum_quantity IS NOT NULL AND coalesce(quantity, 0) < minimum_quantity) OR quantity = 0)', locals.user!.householdId);
 		tx(() => {
 			for (const i of low) {
 				if (get("SELECT 1 FROM shopping_items WHERE list_id = ? AND checked = 0 AND lower(food) = lower(?)", listId, i.food)) continue;

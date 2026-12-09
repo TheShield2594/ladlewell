@@ -1,18 +1,26 @@
 import { all, get, run, tx, uid } from './db';
 import { getRecipe } from './recipes';
 
-export function lists() {
+/** Shopping lists, the meal plan and the pantry belong to a household; recipes are shared by everyone on the server. */
+export function lists(householdId: string) {
 	return all<{ id: string; name: string; open: number; total: number }>(
 		`SELECT l.id, l.name, sum(CASE WHEN i.checked = 0 AND i.id IS NOT NULL THEN 1 ELSE 0 END) AS open, count(i.id) AS total
-		 FROM shopping_lists l LEFT JOIN shopping_items i ON i.list_id = l.id GROUP BY l.id ORDER BY l.created_at`
+		 FROM shopping_lists l LEFT JOIN shopping_items i ON i.list_id = l.id WHERE l.household_id = ? GROUP BY l.id ORDER BY l.created_at`,
+		householdId
 	);
 }
 
-export function ensureList(): string {
-	const l = get<{ id: string }>('SELECT id FROM shopping_lists ORDER BY created_at LIMIT 1');
+/** The list if it belongs to this household, else null. */
+export const ownList = (listId: string, householdId: string) =>
+	get<{ id: string; name: string }>('SELECT id, name FROM shopping_lists WHERE id = ? AND household_id = ?', listId, householdId) ?? null;
+
+/** A list id from a form, checked against the household, or the household's first list (made if needed). */
+export function ensureList(householdId: string, wanted?: string | null): string {
+	if (wanted && ownList(wanted, householdId)) return wanted;
+	const l = get<{ id: string }>('SELECT id FROM shopping_lists WHERE household_id = ? ORDER BY created_at LIMIT 1', householdId);
 	if (l) return l.id;
 	const id = uid();
-	run('INSERT INTO shopping_lists (id, name) VALUES (?, ?)', id, 'Groceries');
+	run('INSERT INTO shopping_lists (id, name, household_id) VALUES (?, ?, ?)', id, 'Groceries', householdId);
 	return id;
 }
 
@@ -39,7 +47,12 @@ export function addRecipeToList(listId: string, recipeId: string, scale = 1, opt
 	const r = getRecipe(recipeId);
 	if (!r) return 0;
 	const pantry = opts.skipPantry
-		? new Set(all<{ food: string }>('SELECT lower(food) AS food FROM pantry_items WHERE quantity IS NULL OR quantity > 0').map((p) => p.food))
+		? new Set(
+				all<{ food: string }>(
+					'SELECT lower(food) AS food FROM pantry_items WHERE (quantity IS NULL OR quantity > 0) AND household_id = (SELECT household_id FROM shopping_lists WHERE id = ?)',
+					listId
+				).map((p) => p.food)
+			)
 		: new Set<string>();
 	let added = 0;
 	tx(() => {

@@ -213,6 +213,27 @@ const MIGRATIONS: string[] = [
 		last_daily TEXT,
 		last_status TEXT
 	);
+	`,
+	/* 4: households, sign-in providers, languages, ingredient ↔ step links */ `
+	CREATE TABLE households (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		created_at TEXT NOT NULL DEFAULT (datetime('now'))
+	);
+	INSERT INTO households (id, name) VALUES ('home', 'Home');
+	ALTER TABLE users ADD COLUMN household_id TEXT NOT NULL DEFAULT 'home';
+	ALTER TABLE users ADD COLUMN locale TEXT;
+	ALTER TABLE users ADD COLUMN auth_provider TEXT;
+	ALTER TABLE users ADD COLUMN auth_subject TEXT;
+	CREATE UNIQUE INDEX users_auth ON users(auth_provider, auth_subject) WHERE auth_subject IS NOT NULL;
+	ALTER TABLE meal_plan ADD COLUMN household_id TEXT NOT NULL DEFAULT 'home';
+	ALTER TABLE shopping_lists ADD COLUMN household_id TEXT NOT NULL DEFAULT 'home';
+	ALTER TABLE pantry_items ADD COLUMN household_id TEXT NOT NULL DEFAULT 'home';
+	ALTER TABLE meal_rules ADD COLUMN household_id TEXT NOT NULL DEFAULT 'home';
+	ALTER TABLE webhooks ADD COLUMN household_id TEXT NOT NULL DEFAULT 'home';
+	ALTER TABLE invites ADD COLUMN household_id TEXT NOT NULL DEFAULT 'home';
+	CREATE INDEX meal_plan_household ON meal_plan(household_id, date);
+	ALTER TABLE recipe_steps ADD COLUMN ingredient_refs TEXT;
 	`
 ];
 

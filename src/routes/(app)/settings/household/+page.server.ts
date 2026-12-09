@@ -1,11 +1,24 @@
 import { fail } from '@sveltejs/kit';
-import { all, get, run } from '$lib/server/db';
+import { all, get, run, tx } from '$lib/server/db';
 import { createInvite, createReset, createUser } from '$lib/server/auth';
 
 export const load = () => ({
-	members: all<{ id: string; name: string; email: string; is_admin: number; created_at: string }>('SELECT id, name, email, is_admin, created_at FROM users ORDER BY created_at'),
-	invites: all<{ token: string; is_admin: number; uses_left: number; expires_at: number }>('SELECT token, is_admin, uses_left, expires_at FROM invites WHERE expires_at > ? AND uses_left > 0 ORDER BY expires_at DESC', Date.now())
+	members: all<{ id: string; name: string; email: string; is_admin: number; created_at: string; household_id: string; auth_provider: string | null }>(
+		'SELECT id, name, email, is_admin, created_at, household_id, auth_provider FROM users ORDER BY created_at'
+	),
+	invites: all<{ token: string; is_admin: number; uses_left: number; expires_at: number; household_id: string }>(
+		'SELECT token, is_admin, uses_left, expires_at, household_id FROM invites WHERE expires_at > ? AND uses_left > 0 ORDER BY expires_at DESC', Date.now()
+	),
+	households: all<{ id: string; name: string; members: number; meals: number; lists: number }>(
+		`SELECT h.id, h.name, (SELECT count(*) FROM users WHERE household_id = h.id) AS members, (SELECT count(*) FROM meal_plan WHERE household_id = h.id) AS meals,
+		 (SELECT count(*) FROM shopping_lists WHERE household_id = h.id) AS lists FROM households h ORDER BY h.created_at`
+	)
 });
+
+const household = (f: FormData) => {
+	const h = String(f.get('household') || 'home');
+	return get('SELECT 1 FROM households WHERE id = ?', h) ? h : 'home';
+};
 
 const admins = () => get<{ n: number }>('SELECT count(*) AS n FROM users WHERE is_admin = 1')!.n;
 
@@ -17,13 +30,13 @@ export const actions = {
 		if (!email.includes('@')) return fail(400, { memberError: 'Add an email.' });
 		if (get('SELECT 1 FROM users WHERE email = ?', email)) return fail(400, { memberError: 'That person already has an account.' });
 		const temp = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
-		createUser(email, name, temp, f.get('admin') === 'on');
+		createUser(email, name, temp, f.get('admin') === 'on', household(f));
 		return { added: { email, temp } };
 	},
 	invite: async ({ request, locals }) => {
 		const f = await request.formData();
 		const uses = Math.min(50, Math.max(1, Number(f.get('uses')) || 1));
-		return { inviteToken: createInvite(locals.user!.id, f.get('admin') === 'on', uses, 7) };
+		return { inviteToken: createInvite(locals.user!.id, f.get('admin') === 'on', uses, 7, household(f)) };
 	},
 	revokeInvite: async ({ request }) => {
 		run('DELETE FROM invites WHERE token = ?', String((await request.formData()).get('token')));
@@ -40,6 +53,30 @@ export const actions = {
 		const admin = f.get('admin') === '1';
 		if (!admin && id === locals.user!.id && admins() <= 1) return fail(400, { memberError: 'Someone has to stay an admin.' });
 		run('UPDATE users SET is_admin = ? WHERE id = ?', admin, id);
+	},
+	moveMember: async ({ request }) => {
+		const f = await request.formData();
+		run('UPDATE users SET household_id = ? WHERE id = ?', household(f), String(f.get('id')));
+	},
+	addHousehold: async ({ request }) => {
+		const name = String((await request.formData()).get('name') ?? '').trim();
+		if (!name) return fail(400, { householdError: 'Name the household.' });
+		run('INSERT INTO households (id, name) VALUES (?, ?)', crypto.randomUUID(), name.slice(0, 60));
+	},
+	renameHousehold: async ({ request }) => {
+		const f = await request.formData();
+		const name = String(f.get('name') ?? '').trim();
+		if (name) run('UPDATE households SET name = ? WHERE id = ?', name.slice(0, 60), String(f.get('id')));
+	},
+	deleteHousehold: async ({ request }) => {
+		const id = String((await request.formData()).get('id'));
+		if (id === 'home') return fail(400, { householdError: 'The first household can’t be deleted.' });
+		if (get('SELECT 1 FROM users WHERE household_id = ?', id)) return fail(400, { householdError: 'Move its members to another household first.' });
+		tx(() => {
+			for (const t of ['meal_plan', 'pantry_items', 'meal_rules', 'webhooks', 'invites']) run(`DELETE FROM ${t} WHERE household_id = ?`, id);
+			run('DELETE FROM shopping_lists WHERE household_id = ?', id);
+			run('DELETE FROM households WHERE id = ?', id);
+		});
 	},
 	remove: async ({ request, locals }) => {
 		const id = String((await request.formData()).get('id'));

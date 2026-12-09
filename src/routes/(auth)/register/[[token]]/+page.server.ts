@@ -5,7 +5,7 @@ import { siteSettings } from '$lib/server/settings';
 
 function invite(token: string | undefined) {
 	if (!token) return null;
-	return get<{ token: string; is_admin: number; uses_left: number; expires_at: number; by: string | null }>(
+	return get<{ token: string; is_admin: number; uses_left: number; expires_at: number; by: string | null; household_id: string }>(
 		'SELECT i.*, u.name AS by FROM invites i LEFT JOIN users u ON u.id = i.created_by WHERE i.token = ? AND i.uses_left > 0 AND i.expires_at > ?',
 		token, Date.now()
 	) ?? null;
@@ -30,7 +30,7 @@ export const actions = {
 		if (!name || !email.includes('@')) return fail(400, { name, email, error: 'Add your name and a valid email.' });
 		if (password.length < 8) return fail(400, { name, email, error: 'Use at least 8 characters for the password.' });
 		if (get('SELECT 1 FROM users WHERE email = ?', email)) return fail(400, { name, email, error: 'That email already has an account. Sign in instead.' });
-		const id = createUser(email, name, password, !!inv?.is_admin);
+		const id = createUser(email, name, password, !!inv?.is_admin, inv?.household_id ?? 'home');
 		if (inv) run('UPDATE invites SET uses_left = uses_left - 1 WHERE token = ?', inv.token);
 		startSession(id, cookies, url.protocol === 'https:');
 		throw redirect(303, '/');

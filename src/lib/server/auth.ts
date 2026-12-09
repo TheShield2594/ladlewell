@@ -23,11 +23,18 @@ export function userCount(): number {
 	return (get<{ n: number }>('SELECT count(*) AS n FROM users')?.n ?? 0) as number;
 }
 
-export function createUser(email: string, name: string, password: string, isAdmin = false) {
+export function createUser(email: string, name: string, password: string | null, isAdmin = false, householdId = 'home', provider?: { name: string; subject: string }) {
 	const id = uid();
-	run('INSERT INTO users (id, email, name, password_hash, is_admin) VALUES (?, ?, ?, ?, ?)', id, email.trim(), name.trim(), hashPassword(password), isAdmin);
+	run(
+		'INSERT INTO users (id, email, name, password_hash, is_admin, household_id, auth_provider, auth_subject) VALUES (?,?,?,?,?,?,?,?)',
+		id, email.trim(), name.trim(), password ? hashPassword(password) : '!', isAdmin, householdId, provider?.name ?? null, provider?.subject ?? null
+	);
 	return id;
 }
+
+type UserRow = { id: string; name: string; email: string; is_admin: number; household_id: string; locale: string | null };
+const toUser = (r: UserRow) => ({ id: r.id, name: r.name, email: r.email, isAdmin: !!r.is_admin, householdId: r.household_id, locale: r.locale });
+const USER_COLS = 'u.id, u.name, u.email, u.is_admin, u.household_id, u.locale';
 
 export function startSession(userId: string, cookies: Cookies, secure: boolean) {
 	const id = randomBytes(32).toString('base64url');
@@ -44,8 +51,8 @@ export function endSession(cookies: Cookies) {
 
 export function userFromSession(id: string | undefined) {
 	if (!id) return null;
-	const row = get<{ id: string; name: string; email: string; is_admin: number; expires_at: number }>(
-		'SELECT u.id, u.name, u.email, u.is_admin, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?',
+	const row = get<UserRow & { expires_at: number }>(
+		`SELECT ${USER_COLS}, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`,
 		id
 	);
 	if (!row) return null;
@@ -53,7 +60,7 @@ export function userFromSession(id: string | undefined) {
 		run('DELETE FROM sessions WHERE id = ?', id);
 		return null;
 	}
-	return { id: row.id, name: row.name, email: row.email, isAdmin: !!row.is_admin };
+	return toUser(row);
 }
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -67,19 +74,19 @@ export function createApiToken(userId: string, name: string): string {
 
 export function userFromToken(token: string | undefined) {
 	if (!token?.startsWith('lw_')) return null;
-	const row = get<{ id: string; name: string; email: string; is_admin: number; tid: string }>(
-		'SELECT u.id, u.name, u.email, u.is_admin, t.id AS tid FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?',
+	const row = get<UserRow & { tid: string }>(
+		`SELECT ${USER_COLS}, t.id AS tid FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?`,
 		sha256(token)
 	);
 	if (!row) return null;
 	run("UPDATE api_tokens SET last_used_at = datetime('now') WHERE id = ?", row.tid);
-	return { id: row.id, name: row.name, email: row.email, isAdmin: !!row.is_admin };
+	return toUser(row);
 }
 
 /** One-time links for invites and password resets. */
-export function createInvite(createdBy: string, isAdmin: boolean, uses = 1, days = 7): string {
+export function createInvite(createdBy: string, isAdmin: boolean, uses = 1, days = 7, householdId = 'home'): string {
 	const token = randomBytes(18).toString('base64url');
-	run('INSERT INTO invites (token, created_by, is_admin, uses_left, expires_at) VALUES (?,?,?,?,?)', token, createdBy, isAdmin, uses, Date.now() + days * 86400_000);
+	run('INSERT INTO invites (token, created_by, is_admin, uses_left, expires_at, household_id) VALUES (?,?,?,?,?,?)', token, createdBy, isAdmin, uses, Date.now() + days * 86400_000, householdId);
 	return token;
 }
 

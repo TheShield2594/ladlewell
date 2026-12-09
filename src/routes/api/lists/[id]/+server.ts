@@ -1,7 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { all, get, run } from '$lib/server/db';
 import { parseIngredient } from '$lib/parse';
-import { guessAisle } from '$lib/server/shopping';
+import { guessAisle, ownList } from '$lib/server/shopping';
 import { setAisle } from '$lib/server/organize';
 import { emit } from '$lib/server/webhooks';
 
@@ -14,8 +14,8 @@ type Op =
 	| { op: 'aisle'; id: string; aisle: string | null; remember?: boolean }
 	| { op: 'order'; ids: string[] };
 
-export const POST = async ({ params, request }) => {
-	if (!get('SELECT 1 FROM shopping_lists WHERE id = ?', params.id)) throw error(404);
+export const POST = async ({ params, request, locals }) => {
+	if (!ownList(params.id, locals.user!.householdId)) throw error(404);
 	const ops: Op[] = await request.json();
 	for (const o of ops.slice(0, 500)) {
 		if (o.op === 'add' || o.op === 'edit') {
@@ -40,12 +40,12 @@ export const POST = async ({ params, request }) => {
 			run('UPDATE shopping_items SET aisle = ? WHERE id = ? AND list_id = ?', aisle, o.id, params.id);
 		} else if (o.op === 'order') o.ids.slice(0, 1000).forEach((id, n) => run('UPDATE shopping_items SET position = ? WHERE id = ? AND list_id = ?', n, id, params.id));
 	}
-	if (ops.length) emit('shopping.updated', { list: params.id, changes: ops.length });
+	if (ops.length) emit('shopping.updated', { list: params.id, changes: ops.length }, locals.user!.householdId);
 	return json({ ok: true });
 };
 
-export const GET = ({ params }) => {
-	const list = get('SELECT id, name, created_at AS createdAt FROM shopping_lists WHERE id = ?', params.id);
+export const GET = ({ params, locals }) => {
+	const list = get('SELECT id, name, created_at AS createdAt FROM shopping_lists WHERE id = ? AND household_id = ?', params.id, locals.user!.householdId);
 	if (!list) throw error(404);
 	return json({
 		...list,

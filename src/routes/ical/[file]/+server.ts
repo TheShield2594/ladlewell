@@ -11,9 +11,12 @@ export const GET = ({ params, url }) => {
 	const token = params.file.replace(/\.ics$/, '');
 	const owner = get<{ value: string }>('SELECT value FROM settings WHERE key = ?', `ical:${token}`);
 	if (!owner) throw error(404);
+	const hid = get<{ h: string }>('SELECT household_id AS h FROM users WHERE id = ?', owner.value)?.h;
+	if (!hid) throw error(404);
 	const rows = all<{ id: string; date: string; meal: string; title: string; note: string; name: string | null; slug: string | null; minutes: number | null }>(
 		`SELECT m.id, m.date, m.meal, m.title, m.note, r.name, r.slug, coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes) AS minutes
-		 FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.date >= date('now', '-60 days') ORDER BY m.date`
+		 FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.household_id = ? AND m.date >= date('now', '-60 days') ORDER BY m.date`,
+		hid
 	);
 	const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
 	const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ladlewell//Meal plan//EN', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${esc(siteSettings().name)} meal plan`, 'REFRESH-INTERVAL;VALUE=DURATION:PT6H'];

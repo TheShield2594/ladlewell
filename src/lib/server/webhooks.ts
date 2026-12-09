@@ -12,7 +12,7 @@ export const EVENTS = {
 } as const;
 export type EventName = keyof typeof EVENTS;
 
-interface Hook { id: string; name: string; url: string; events: string; daily_at: string | null; last_daily: string | null }
+interface Hook { id: string; name: string; url: string; events: string; daily_at: string | null; last_daily: string | null; household_id: string }
 
 async function post(hook: Hook, body: unknown) {
 	try {
@@ -30,8 +30,8 @@ async function post(hook: Hook, body: unknown) {
 	}
 }
 
-/** Fire-and-forget: tell every enabled webhook that listens for this event. */
-export function emit(event: EventName, data: Record<string, unknown>) {
+/** Fire-and-forget: tell every enabled webhook that listens for this event (only the household's own, for household events). */
+export function emit(event: EventName, data: Record<string, unknown>, householdId?: string) {
 	let hooks: Hook[] = [];
 	try {
 		hooks = all<Hook>('SELECT * FROM webhooks WHERE enabled = 1');
@@ -40,15 +40,16 @@ export function emit(event: EventName, data: Record<string, unknown>) {
 	}
 	const at = new Date().toISOString();
 	for (const h of hooks) {
+		if (householdId && h.household_id !== householdId) continue;
 		if ((JSON.parse(h.events) as string[]).includes(event)) void post(h, { event, at, data });
 	}
 }
 
-export function todaysMeals(date = isoDate(new Date())) {
+export function todaysMeals(householdId: string, date = isoDate(new Date())) {
 	return all(
 		`SELECT m.date, m.meal, coalesce(r.name, m.title) AS name, r.slug, m.note, m.scale FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id
-		 WHERE m.date = ? ORDER BY CASE m.meal WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END`,
-		date
+		 WHERE m.household_id = ? AND m.date = ? ORDER BY CASE m.meal WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END`,
+		householdId, date
 	);
 }
 
@@ -59,12 +60,12 @@ export async function runDailyHooks(now = new Date()) {
 	for (const h of all<Hook>("SELECT * FROM webhooks WHERE enabled = 1 AND daily_at IS NOT NULL AND daily_at != ''")) {
 		if (h.daily_at! > hhmm || h.last_daily === today) continue;
 		run('UPDATE webhooks SET last_daily = ? WHERE id = ?', today, h.id);
-		await post(h, { event: 'mealplan.today', at: now.toISOString(), data: { date: today, meals: todaysMeals(today) } });
+		await post(h, { event: 'mealplan.today', at: now.toISOString(), data: { date: today, meals: todaysMeals(h.household_id, today) } });
 	}
 }
 
 export async function testHook(id: string) {
 	const h = all<Hook>('SELECT * FROM webhooks WHERE id = ?', id)[0];
 	if (!h) return false;
-	return post(h, { event: 'test', at: new Date().toISOString(), data: { date: isoDate(new Date()), meals: todaysMeals() } });
+	return post(h, { event: 'test', at: new Date().toISOString(), data: { date: isoDate(new Date()), meals: todaysMeals(h.household_id) } });
 }
