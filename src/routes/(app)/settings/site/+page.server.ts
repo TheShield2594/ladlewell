@@ -1,6 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { getSetting, setSetting, siteSettings } from '$lib/server/settings';
 import { brand, clearBrand, saveBrand, ICONS } from '$lib/server/brand';
+import { ldapConfig, oidcConfig } from '$lib/server/sso';
 import { mailConfig, mailFromEnv, sendMail, type MailConfig } from '$lib/server/mail';
 
 export const load = () => {
@@ -10,7 +11,15 @@ export const load = () => {
 		actions: getSetting<{ label: string; url: string }[]>('recipe_actions', []),
 		smtp: { host: saved.host ?? '', port: saved.port ?? '', security: saved.security ?? 'starttls', user: saved.user ?? '', from: saved.from ?? '', hasPassword: !!saved.password },
 		smtpFromEnv: mailFromEnv(),
-		brand: brand()
+		brand: brand(),
+		sso: (() => {
+			const o = oidcConfig();
+			const l = ldapConfig();
+			return {
+				oidc: o ? { name: o.providerName, signup: o.signup, adminGroup: o.adminGroup ?? null, userGroup: o.userGroup ?? null, autoRedirect: o.autoRedirect } : null,
+				ldap: l ? { url: l.url, baseDn: l.baseDn, admin: !!l.adminFilter } : null
+			};
+		})()
 	};
 };
 

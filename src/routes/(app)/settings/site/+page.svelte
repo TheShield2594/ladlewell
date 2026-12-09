@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { deserialize, enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
 	let { data, form: raw } = $props();
 	const form = $derived(raw as { saved?: boolean; actionsSaved?: boolean; actionsError?: string; smtpSaved?: boolean; brandSaved?: boolean; brandError?: string; smtpTest?: string; smtpError?: string } | null);
@@ -130,6 +131,24 @@
 			</form>
 		{/if}
 	</div>
+</section>
+
+<section class="card pane stack">
+	<h2>Sign-in providers</h2>
+	<p class="muted">Single sign-on is set with environment variables, using the same names as Mealie (<code class="mono">OIDC_*</code> and <code class="mono">LDAP_*</code>). See the README.</p>
+	<ul class="rows small">
+		<li>
+			<b class="grow">OpenID Connect</b>
+			{#if data.sso.oidc}
+				<span>On: “Sign in with {data.sso.oidc.name}”{data.sso.oidc.autoRedirect ? ', opens automatically' : ''}{data.sso.oidc.signup ? '' : ', existing accounts only'}{data.sso.oidc.adminGroup ? `, admins: ${data.sso.oidc.adminGroup}` : ''}{data.sso.oidc.userGroup ? `, users: ${data.sso.oidc.userGroup}` : ''}</span>
+			{:else}<span class="muted">Off</span>{/if}
+		</li>
+		{#if data.sso.oidc}<li><span class="grow muted">Redirect URI to give your provider</span><code class="mono">{page.url.origin}/auth/oidc/callback</code></li>{/if}
+		<li>
+			<b class="grow">LDAP</b>
+			{#if data.sso.ldap}<span>On: {data.sso.ldap.url}, {data.sso.ldap.baseDn}{data.sso.ldap.admin ? ', admin filter set' : ''}</span>{:else}<span class="muted">Off</span>{/if}
+		</li>
+	</ul>
 </section>
 
 <section class="card pane stack">
