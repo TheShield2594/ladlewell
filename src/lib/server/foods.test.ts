@@ -170,6 +170,8 @@ describe('review fixes', () => {
 	it('reads multi-word units and converts record names', () => {
 		seedDefaults('fr');
 		expect(foods.normalizeIngredient({ quantity: 2, unit: null, food: 'cuillères à soupe huile' })).toEqual({ quantity: 2, unit: 'cuillère à soupe', food: 'huile' });
+		foods.saveUnit('heaped dessert spoon of dry', { aliases: ['big heaped dessert spoon of dry'] });
+		expect(foods.normalizeIngredient({ quantity: 1, unit: null, food: 'big heaped dessert spoon of dry rice' })).toMatchObject({ unit: 'heaped dessert spoon of dry', food: 'rice' });
 		expect(foods.physicalUnit('Kilogramm')).toBe('kg');
 		expect(foods.physicalUnit('cuillère à soupe')).toBe('c. à s.');
 		expect(convertTo(300, foods.physicalUnit('Gramm'), foods.physicalUnit('Kilogramm'))).toBeCloseTo(0.3);

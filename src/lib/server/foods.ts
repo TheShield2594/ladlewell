@@ -114,7 +114,7 @@ export function normalizeIngredient<T extends Pick<Ingredient, 'quantity' | 'uni
 	if (!unit && food && i.quantity != null) {
 		// The longest run of leading words that names a unit: "cuillères à soupe huile", "TL Salz".
 		const words = food.split(/\s+/);
-		for (let n = Math.min(4, words.length - 1); n >= 1; n--) {
+		for (let n = Math.min(longestUnit(), words.length - 1); n >= 1; n--) {
 			const u = unitRecord(words.slice(0, n).join(' '));
 			if (!u) continue;
 			unit = u.name;
@@ -123,6 +123,14 @@ export function normalizeIngredient<T extends Pick<Ingredient, 'quantity' | 'uni
 		}
 	}
 	return { ...i, unit: unit ? canonUnit(unit) : (unit ?? null), food: food ? canonFood(food) : (food ?? null) };
+}
+
+/** The most words any unit spelling (name, plural, abbreviation or alias) has. */
+function longestUnit(): number {
+	let most = 1;
+	for (const u of unitRecords())
+		for (const s of [u.name, u.plural, u.abbreviation, ...u.aliases]) if (s) most = Math.max(most, s.trim().split(/\s+/).length);
+	return most;
 }
 
 /** Display details for an ingredient, from its food and unit records. */
