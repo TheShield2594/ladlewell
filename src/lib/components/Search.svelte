@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { t } from '$lib/i18n';
 	import Icon from './Icon.svelte';
 	import type { RecipeSummary } from '$lib/types';
 	import { formatMinutes } from '$lib/format';
@@ -31,10 +32,10 @@
 </script>
 
 <div class="veil" onclick={onclose} role="presentation"></div>
-<div class="pal card" role="dialog" aria-modal="true" aria-label="Search recipes">
+<div class="pal card" role="dialog" aria-modal="true" aria-label={t('Search recipes')}>
 	<div class="bar">
 		<Icon name="search" />
-		<input bind:this={input} bind:value={q} onkeydown={key} placeholder="Search recipes, ingredients, tags…" aria-label="Search" />
+		<input bind:this={input} bind:value={q} onkeydown={key} placeholder={t('Search recipes, ingredients, tags…')} aria-label={t('Search')} />
 		<kbd>esc</kbd>
 	</div>
 	<ul>
@@ -47,7 +48,7 @@
 				</button>
 			</li>
 		{:else}
-			<li class="empty muted">{q ? 'Nothing matches that yet.' : 'Start typing…'}</li>
+			<li class="empty muted">{q ? t('Nothing matches that yet.') : t('Start typing…')}</li>
 		{/each}
 	</ul>
 </div>

@@ -4,6 +4,7 @@ import { bulkTerms, canEdit, deleteRecipe, getRecipe, listRecipes, listTerms, se
 import { removeImage } from '$lib/server/images';
 import { addRecipeToList, ensureList } from '$lib/server/shopping';
 import { isoDate } from '$lib/format';
+import { translate, type Params } from '$lib/i18n/core';
 
 export const load = ({ locals, url }) => {
 	const p = url.searchParams;
@@ -38,25 +39,26 @@ export const load = ({ locals, url }) => {
 
 export const actions = {
 	bulk: async ({ request, locals }) => {
+		const t = (key: string, params?: Params) => translate(locals.locale, key, params);
 		const f = await request.formData();
 		const ids = String(f.get('ids') ?? '').split(',').filter(Boolean).slice(0, 1000);
 		const op = String(f.get('op'));
-		if (!ids.length) return fail(400, { bulkError: 'Select some recipes first.' });
+		if (!ids.length) return fail(400, { bulkError: t('Select some recipes first.') });
 		const name = String(f.get('name') ?? '').trim();
 		if (op === 'tag' || op === 'category' || op === 'tool' || op === 'untag') {
-			if (!name) return fail(400, { bulkError: 'Type a name.' });
+			if (!name) return fail(400, { bulkError: t('Type a name.') });
 			bulkTerms(ids, op === 'untag' ? 'tag' : op, name, op === 'untag');
-			return { bulkDone: `Updated ${ids.length} recipe${ids.length === 1 ? '' : 's'}.` };
+			return { bulkDone: ids.length === 1 ? t('Updated {n} recipe.', { n: ids.length }) : t('Updated {n} recipes.', { n: ids.length }) };
 		}
 		if (op === 'favorite') {
 			for (const id of ids) setUserRecipe(locals.user!.id, id, { favorite: true });
-			return { bulkDone: `Added ${ids.length} to favorites.` };
+			return { bulkDone: t('Added {n} to favorites.', { n: ids.length }) };
 		}
 		if (op === 'list') {
 			const list = ensureList(locals.user!.householdId);
 			let n = 0;
 			for (const id of ids) n += addRecipeToList(list, id, 1, { skipPantry: true });
-			return { bulkDone: `Added ${n} items to your shopping list.` };
+			return { bulkDone: t('Added {n} items to your shopping list.', { n }) };
 		}
 		if (op === 'delete') {
 			let n = 0;
@@ -66,7 +68,9 @@ export const actions = {
 				removeImage(deleteRecipe(id));
 				n++;
 			}
-			return { bulkDone: `Deleted ${n} recipe${n === 1 ? '' : 's'}${n < ids.length ? ` (${ids.length - n} locked)` : ''}.` };
+			const locked = ids.length - n;
+			if (locked) return { bulkDone: n === 1 ? t('Deleted {n} recipe ({locked} locked).', { n, locked }) : t('Deleted {n} recipes ({locked} locked).', { n, locked }) };
+			return { bulkDone: n === 1 ? t('Deleted {n} recipe.', { n }) : t('Deleted {n} recipes.', { n }) };
 		}
 		return fail(400);
 	}

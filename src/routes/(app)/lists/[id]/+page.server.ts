@@ -2,10 +2,12 @@ import { error, fail } from '@sveltejs/kit';
 import { all, get, run, tx, uid } from '$lib/server/db';
 import { DEFAULT_AISLES, ownList } from '$lib/server/shopping';
 import { aisleNames } from '$lib/server/organize';
+import { translate } from '$lib/i18n/core';
 
 function guard(id: string, locals: App.Locals) {
 	const list = ownList(id, locals.user!.householdId);
-	if (!list) throw error(404, 'List not found');
+	const t = (key: string) => translate(locals.locale, key); // named t so scripts/i18n.mjs extracts the key
+	if (!list) throw error(404, t('List not found'));
 	return list;
 }
 

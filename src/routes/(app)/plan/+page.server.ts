@@ -5,6 +5,7 @@ import { isoDate } from '$lib/format';
 import { MEALS } from '$lib/types';
 import { listTerms } from '$lib/server/recipes';
 import { emit } from '$lib/server/webhooks';
+import { translate } from '$lib/i18n/core';
 
 interface Rule { id: string; day: number | null; meal: string | null; categories: string; tags: string }
 
@@ -69,6 +70,7 @@ const validDate = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/
 
 export const actions = {
 	add: async ({ request, locals }) => {
+		const t = (key: string) => translate(locals.locale, key); // named t so scripts/i18n.mjs extracts the keys
 		const f = await request.formData();
 		const date = f.get('date');
 		const meal = String(f.get('meal') ?? 'dinner');
@@ -76,17 +78,18 @@ export const actions = {
 		const title = String(f.get('title') ?? '').trim();
 		if (!validDate(date) || !(MEALS as readonly string[]).includes(meal)) return fail(400);
 		const r = recipe ? get<{ id: string }>('SELECT id FROM recipes WHERE id = ? OR slug = ?', recipe, recipe) : null;
-		if (!r && !title) return fail(400, { error: 'Pick a recipe or write a note.' });
+		if (!r && !title) return fail(400, { error: t('Pick a recipe or write a note.') });
 		run('INSERT INTO meal_plan (id, date, meal, recipe_id, title, created_by, household_id) VALUES (?,?,?,?,?,?,?)', uid(), date, meal, r?.id ?? null, r ? '' : title, locals.user!.id, locals.user!.householdId);
 		emit('mealplan.created', { date, meal }, locals.user!.householdId);
 	},
 	random: async ({ request, locals }) => {
+		const t = (key: string) => translate(locals.locale, key); // named t so scripts/i18n.mjs extracts the keys
 		const f = await request.formData();
 		const date = f.get('date');
 		const meal = String(f.get('meal') ?? 'dinner');
 		if (!validDate(date) || !(MEALS as readonly string[]).includes(meal)) return fail(400);
 		const id = pickRecipe(String(date), meal, locals.user!.householdId);
-		if (!id) return fail(400, { error: get('SELECT 1 FROM recipes') ? 'No recipe fits the rule for that day.' : 'Add some recipes first.' });
+		if (!id) return fail(400, { error: get('SELECT 1 FROM recipes') ? t('No recipe fits the rule for that day.') : t('Add some recipes first.') });
 		run('INSERT INTO meal_plan (id, date, meal, recipe_id, created_by, household_id) VALUES (?,?,?,?,?,?)', uid(), date, meal, id, locals.user!.id, locals.user!.householdId);
 		emit('mealplan.created', { date, meal }, locals.user!.householdId);
 	},
@@ -109,12 +112,13 @@ export const actions = {
 		return { filled: n };
 	},
 	addRule: async ({ request, locals }) => {
+		const t = (key: string) => translate(locals.locale, key); // named t so scripts/i18n.mjs extracts the keys
 		const f = await request.formData();
 		const day = f.get('day') === '' || f.get('day') == null ? null : Number(f.get('day'));
 		const meal = String(f.get('meal') || '') || null;
 		const categories = f.getAll('categories').map(String).filter(Boolean);
 		const tags = f.getAll('tags').map(String).filter(Boolean);
-		if (!categories.length && !tags.length) return fail(400, { ruleError: 'Pick at least one category or tag.' });
+		if (!categories.length && !tags.length) return fail(400, { ruleError: t('Pick at least one category or tag.') });
 		run('INSERT INTO meal_rules (id, household_id, day, meal, categories, tags) VALUES (?,?,?,?,?,?)', uid(), locals.user!.householdId, day != null && day >= 0 && day <= 6 ? day : null, meal, JSON.stringify(categories), JSON.stringify(tags));
 	},
 	removeRule: async ({ request, locals }) => {

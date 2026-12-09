@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t, tn, locale } from '$lib/i18n';
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
 	import Plate from '$lib/components/Plate.svelte';
@@ -15,7 +16,7 @@
 			const x = new Date(d);
 			x.setDate(d.getDate() + i);
 			const iso = x.toISOString().slice(0, 10);
-			return { iso, dow: x.toLocaleDateString(undefined, { weekday: 'long' }), dm: x.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), entries: data.entries.filter((e) => e.date === iso) };
+			return { iso, dow: x.toLocaleDateString(locale(), { weekday: 'long' }), dm: x.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }), entries: data.entries.filter((e) => e.date === iso) };
 		});
 	});
 	const shift = (n: number) => {
@@ -23,67 +24,71 @@
 		d.setDate(d.getDate() + n * 7);
 		return d.toISOString().slice(0, 10);
 	};
-	const label = (m: string) => m[0].toUpperCase() + m.slice(1);
+	const label = (m: string) =>
+		(({ breakfast: t('Breakfast'), lunch: t('Lunch'), dinner: t('Dinner'), side: t('Side'), dessert: t('Dessert'), snack: t('Snack'), drink: t('Drink') }) as Record<string, string>)[m] ??
+		m[0].toUpperCase() + m.slice(1);
 	let moveForm: HTMLFormElement;
 	let moveId = $state(''), moveDate = $state('');
 	let showRules = $state(false);
-	const DOWS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-	const termName = (list: { slug: string; name: string }[], slug: string) => list.find((t) => t.slug === slug)?.name ?? slug;
+	// Monday first; 2024-01-01 was a Monday
+	const DOWS = $derived(Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i, 12).toLocaleDateString(locale(), { weekday: 'long' })));
+	const orList = (items: string[]) => new Intl.ListFormat(locale(), { type: 'disjunction' }).format(items);
+	const termName = (list: { slug: string; name: string }[], slug: string) => list.find((x) => x.slug === slug)?.name ?? slug;
 </script>
 
-<svelte:head><title>Meal plan · Ladlewell</title></svelte:head>
+<svelte:head><title>{t('Meal plan')} · Ladlewell</title></svelte:head>
 
 <div class="page stack" style="gap:22px">
 	<div class="spread" style="flex-wrap:wrap">
 		<div class="stack" style="gap:4px">
-			<h1>This week</h1>
+			<h1>{t('This week')}</h1>
 			<p class="muted">{days[0].dm} – {days[6].dm}</p>
 		</div>
 		<div class="row">
-			<a class="icon-btn" href="?week={shift(-1)}" aria-label="Previous week"><Icon name="back" /></a>
-			<a class="btn sm" href="?">Today</a>
-			<a class="icon-btn" href="?week={shift(1)}" aria-label="Next week"><Icon name="next" /></a>
+			<a class="icon-btn" href="?week={shift(-1)}" aria-label={t('Previous week')}><Icon name="back" /></a>
+			<a class="btn sm" href="?">{t('Today')}</a>
+			<a class="icon-btn" href="?week={shift(1)}" aria-label={t('Next week')}><Icon name="next" /></a>
 			<form method="POST" action="?/shop" use:enhance class="row">
 				<input type="hidden" name="start" value={data.start} />
 				<input type="hidden" name="skipPantry" value="1" />
-				{#if data.lists.length > 1}<select class="select" name="list" style="width:auto;min-height:34px;padding:4px 10px" aria-label="Shopping list">{#each data.lists as l}<option value={l.id}>{l.name}</option>{/each}</select>{/if}
-				<button class="btn sm solid"><Icon name="cart" size={16} /> Shop for the week</button>
+				{#if data.lists.length > 1}<select class="select" name="list" style="width:auto;min-height:34px;padding:4px 10px" aria-label={t('Shopping list')}>{#each data.lists as l}<option value={l.id}>{l.name}</option>{/each}</select>{/if}
+				<button class="btn sm solid"><Icon name="cart" size={16} /> {t('Shop for the week')}</button>
 			</form>
-			<form method="POST" action="?/fill" use:enhance><input type="hidden" name="start" value={data.start} /><button class="btn sm" title="A dinner for every empty day, following your rules"><Icon name="shuffle" size={16} /> Fill the week</button></form>
-			<button class="btn sm ghost" onclick={() => (showRules = !showRules)} aria-expanded={showRules}><Icon name="filter" size={16} /> Rules{data.rules.length ? ` (${data.rules.length})` : ''}</button>
+			<form method="POST" action="?/fill" use:enhance><input type="hidden" name="start" value={data.start} /><button class="btn sm" title={t('A dinner for every empty day, following your rules')}><Icon name="shuffle" size={16} /> {t('Fill the week')}</button></form>
+			<button class="btn sm ghost" onclick={() => (showRules = !showRules)} aria-expanded={showRules}><Icon name="filter" size={16} /> {t('Rules')}{data.rules.length ? ` (${data.rules.length})` : ''}</button>
 		</div>
 	</div>
 	{#if form?.shopped != null}
-		<p class="note-ok">Added {form.shopped} items from {form.recipes} recipes. <a href="/lists/{form.listId}">Open the list</a></p>
+		<p class="note-ok">{t('Added {items} items from {recipes} recipes.', { items: form.shopped, recipes: form.recipes })} <a href="/lists/{form.listId}">{t('Open the list')}</a></p>
 	{/if}
 	{#if form?.error}<p class="err">{form.error}</p>{/if}
-	{#if form?.filled != null}<p class="note-ok">{form.filled ? `Planned ${form.filled} dinner${form.filled === 1 ? '' : 's'}.` : 'Every day already has a dinner.'}</p>{/if}
+	{#if form?.filled != null}<p class="note-ok">{form.filled ? tn('Planned {n} dinner.', 'Planned {n} dinners.', form.filled) : t('Every day already has a dinner.')}</p>{/if}
 
 	{#if showRules}
 		<section class="card rules stack">
 			<div class="stack" style="gap:4px">
-				<h2>Meal-plan rules</h2>
-				<p class="muted small">Shuffle and “Fill the week” pick from recipes that match. E.g. Friday dinner → #pizza; any breakfast → Breakfast. The most specific rule wins.</p>
+				<h2>{t('Meal-plan rules')}</h2>
+				<p class="muted small">{t('Shuffle and “Fill the week” pick from recipes that match. E.g. Friday dinner → #pizza; any breakfast → Breakfast. The most specific rule wins.')}</p>
 			</div>
 			<ul class="rows">
 				{#each data.rules as r (r.id)}
 					<li>
-						<span class="grow"><b>{r.day != null ? DOWS[r.day] : 'Any day'}</b>, {r.meal ?? 'any meal'} →
-							{[...r.categories.map((c) => termName(data.categories, c)), ...r.tags.map((t) => '#' + termName(data.tags, t))].join(' or ')}</span>
-						<form method="POST" action="?/removeRule" use:enhance><input type="hidden" name="id" value={r.id} /><button class="icon-btn" aria-label="Remove rule"><Icon name="x" size={14} /></button></form>
+						<span class="grow"><b>{r.day != null ? DOWS[r.day] : t('Any day')}</b>, {r.meal ? label(r.meal) : t('any meal')} →
+							{orList([...r.categories.map((c) => termName(data.categories, c)), ...r.tags.map((tg) => '#' + termName(data.tags, tg))])}</span>
+						<form method="POST" action="?/removeRule" use:enhance><input type="hidden" name="id" value={r.id} /><button class="icon-btn" aria-label={t('Remove rule')}><Icon name="x" size={14} /></button></form>
 					</li>
 				{:else}
-					<li class="muted small">No rules yet: shuffle picks from everything, avoiding what you’ve had lately.</li>
+					<li class="muted small">{t('No rules yet: shuffle picks from everything, avoiding what you’ve had lately.')}</li>
 				{/each}
 			</ul>
 			<form method="POST" action="?/addRule" use:enhance class="stack" style="gap:10px">
 				<div class="row">
-					<select class="select inline-sel" name="day" aria-label="Day"><option value="">Any day</option>{#each DOWS as d, i}<option value={i}>{d}</option>{/each}</select>
-					<select class="select inline-sel" name="meal" aria-label="Meal"><option value="">Any meal</option>{#each MEALS as m}<option value={m}>{label(m)}</option>{/each}</select>
+					<select class="select inline-sel" name="day" aria-label={t('Day')}><option value="">{t('Any day')}</option>{#each DOWS as d, i}<option value={i}>{d}</option>{/each}</select>
+					<select class="select inline-sel" name="meal" aria-label={t('Meal')}><option value="">{t('Any meal')}</option>{#each MEALS as m}<option value={m}>{label(m)}</option>{/each}</select>
 					<span class="muted">→</span>
-					<select class="select inline-sel" name="categories" multiple size="3" aria-label="Categories">{#each data.categories as c}<option value={c.slug}>{c.name}</option>{/each}</select>
-					<select class="select inline-sel" name="tags" multiple size="3" aria-label="Tags">{#each data.tags as t}<option value={t.slug}>#{t.name}</option>{/each}</select>
-					<button class="btn sm solid">Add rule</button>
+					<select class="select inline-sel" name="categories" multiple size="3" aria-label={t('Categories')}>{#each data.categories as c}<option value={c.slug}>{c.name}</option>{/each}</select>
+					<select class="select inline-sel" name="tags" multiple size="3" aria-label={t('Tags')}>{#each data.tags as tg}<option value={tg.slug}>#{tg.name}</option>{/each}</select>
+					<button class="btn sm solid">{t('Add rule')}</button>
 				</div>
 				{#if form?.ruleError}<p class="err small">{form.ruleError}</p>{/if}
 			</form>
@@ -100,7 +105,7 @@
 					<div><h3>{d.dow}</h3><span class="muted small">{d.dm}</span></div>
 					<form method="POST" action="?/random" use:enhance>
 						<input type="hidden" name="date" value={d.iso} /><input type="hidden" name="meal" value="dinner" />
-						<button class="icon-btn" title="Pick something for dinner" aria-label="Random dinner for {d.dow}"><Icon name="shuffle" size={18} /></button>
+						<button class="icon-btn" title={t('Pick something for dinner')} aria-label={t('Random dinner for {day}', { day: d.dow })}><Icon name="shuffle" size={18} /></button>
 					</form>
 				</header>
 				<ul>
@@ -109,22 +114,22 @@
 							{#if e.slug}
 								<a href="/r/{e.slug}" class="thumb"><Plate src={e.image} /></a>
 								<div class="stack" style="gap:0;flex:1;min-width:0"><span class="eyebrow">{label(e.meal)}</span><a href="/r/{e.slug}" class="nm serif">{e.name}</a></div>
-								<a class="icon-btn sm" href="/r/{e.slug}/cook" aria-label="Cook {e.name}"><Icon name="play" size={14} /></a>
+								<a class="icon-btn sm" href="/r/{e.slug}/cook" aria-label={t('Cook {name}', { name: e.name })}><Icon name="play" size={14} /></a>
 							{:else}
 								<div class="stack" style="gap:0;flex:1"><span class="eyebrow">{label(e.meal)}</span><span class="nm serif">{e.title}</span>{#if e.note}<span class="small muted">{e.note}</span>{/if}</div>
 							{/if}
-							<form method="POST" action="?/remove" use:enhance><input type="hidden" name="id" value={e.id} /><button class="icon-btn sm" aria-label="Remove"><Icon name="x" size={14} /></button></form>
+							<form method="POST" action="?/remove" use:enhance><input type="hidden" name="id" value={e.id} /><button class="icon-btn sm" aria-label={t('Remove')}><Icon name="x" size={14} /></button></form>
 						</li>
 					{/each}
 				</ul>
-				<button class="add" onclick={() => (adding = { date: d.iso, meal: 'dinner' })}><Icon name="plus" size={16} /> Add</button>
+				<button class="add" onclick={() => (adding = { date: d.iso, meal: 'dinner' })}><Icon name="plus" size={16} /> {t('Add')}</button>
 			</section>
 		{/each}
 	</div>
 </div>
 
 {#if adding}
-	<RecipePicker title="Add to {new Date(adding.date + 'T12:00').toLocaleDateString(undefined, { weekday: 'long' })}" onclose={() => (adding = null)}>
+	<RecipePicker title={t('Add to {day}', { day: new Date(adding.date + 'T12:00').toLocaleDateString(locale(), { weekday: 'long' }) })} onclose={() => (adding = null)}>
 		{#snippet extra()}
 			<div class="row" style="gap:6px">
 				{#each MEALS as m}<button type="button" class="chip" aria-pressed={adding?.meal === m} onclick={() => adding && (adding.meal = m)}>{label(m)}</button>{/each}
@@ -136,7 +141,7 @@
 				<input type="hidden" name="recipe" value={recipe?.id ?? ''} />
 				{#if recipe}<button class="pick-btn">{recipe.name}</button>
 				{:else}
-					<div class="row" style="flex-wrap:nowrap"><input class="input" name="title" placeholder="Or just a note: leftovers, eating out…" /><button class="btn">Add</button></div>
+					<div class="row" style="flex-wrap:nowrap"><input class="input" name="title" placeholder={t('Or just a note: leftovers, eating out…')} /><button class="btn">{t('Add')}</button></div>
 				{/if}
 			</form>
 		{/snippet}

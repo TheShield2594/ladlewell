@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t, tn, locale } from '$lib/i18n';
 	import { goto } from '$app/navigation';
 	import RecipeCard from '$lib/components/RecipeCard.svelte';
 	import Plate from '$lib/components/Plate.svelte';
@@ -26,14 +27,14 @@
 		const d = new Date(data.today + 'T12:00:00');
 		for (let i = 0; i < 7; i++) {
 			const iso = d.toISOString().slice(0, 10);
-			out.push({ date: iso, label: i === 0 ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'short' }), items: data.plan.filter((p) => p.date === iso) });
+			out.push({ date: iso, label: i === 0 ? t('Today') : d.toLocaleDateString(locale(), { weekday: 'short' }), items: data.plan.filter((p) => p.date === iso) });
 			d.setDate(d.getDate() + 1);
 		}
 		return out;
 	});
 	const greeting = $derived.by(() => {
 		const h = new Date().getHours();
-		return h < 11 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+		return h < 11 ? t('Good morning') : h < 17 ? t('Good afternoon') : t('Good evening');
 	});
 
 	function setParam(k: string, v: string | null) {
@@ -41,8 +42,8 @@
 		if (v) u.searchParams.set(k, v); else u.searchParams.delete(k);
 		goto(u.pathname + u.search, { keepFocus: true, noScroll: true, replaceState: k === 'q' });
 	}
-	let t: ReturnType<typeof setTimeout>;
-	function onSearch() { clearTimeout(t); t = setTimeout(() => setParam('q', q.trim() || null), 220); }
+	let timer: ReturnType<typeof setTimeout>;
+	function onSearch() { clearTimeout(timer); timer = setTimeout(() => setParam('q', q.trim() || null), 220); }
 
 	async function loadMore() {
 		loadingMore = true;
@@ -55,7 +56,7 @@
 	}
 </script>
 
-<svelte:head><title>Recipes · Ladlewell</title></svelte:head>
+<svelte:head><title>{t('Recipes')} · Ladlewell</title></svelte:head>
 
 <div class="page stack" style="gap:34px">
 	{#if !data.filtered}
@@ -63,32 +64,32 @@
 			<div class="stack" style="gap:10px">
 				<p class="eyebrow">{greeting}</p>
 				{#if hero}
-					<h1>Tonight: <em>{hero.name ?? hero.title}</em></h1>
+					<h1>{t('Tonight:')} <em>{hero.name ?? hero.title}</em></h1>
 					<div class="row">
 						{#if hero.minutes}<span class="chip"><Icon name="clock" size={16} />{formatMinutes(hero.minutes)}</span>{/if}
 						{#if hero.slug}
-							<a class="btn solid sm" href="/r/{hero.slug}/cook"><Icon name="play" size={14} /> Start cooking</a>
-							<a class="btn sm" href="/r/{hero.slug}">View recipe</a>
+							<a class="btn solid sm" href="/r/{hero.slug}/cook"><Icon name="play" size={14} /> {t('Start cooking')}</a>
+							<a class="btn sm" href="/r/{hero.slug}">{t('View recipe')}</a>
 						{/if}
 					</div>
 				{:else}
-					<h1>What’s cooking tonight?</h1>
+					<h1>{t('What’s cooking tonight?')}</h1>
 					<div class="row">
-						<a class="btn sm" href="/plan"><Icon name="calendar" size={16} /> Plan the week</a>
-						<a class="btn sm ghost" href="/?sort=random"><Icon name="shuffle" size={16} /> Surprise me</a>
+						<a class="btn sm" href="/plan"><Icon name="calendar" size={16} /> {t('Plan the week')}</a>
+						<a class="btn sm ghost" href="/?sort=random"><Icon name="shuffle" size={16} /> {t('Surprise me')}</a>
 					</div>
 				{/if}
 			</div>
 			{#if hero?.slug}<a class="hero-plate" href="/r/{hero.slug}" aria-label={hero.name}><Plate src={hero.image} /></a>{/if}
 		</section>
 
-		<section class="week" aria-label="This week">
+		<section class="week" aria-label={t('This week')}>
 			{#each days as d}
 				<a class="day" class:today={d.date === data.today} href="/plan?week={d.date}">
 					<span class="eyebrow">{d.label}</span>
 					{#if d.items.length}
 						{#each d.items.slice(0, 2) as it}<span class="dish serif">{it.name ?? it.title}</span>{/each}
-						{#if d.items.length > 2}<span class="muted small">+{d.items.length - 2} more</span>{/if}
+						{#if d.items.length > 2}<span class="muted small">{t('+{n} more', { n: d.items.length - 2 })}</span>{/if}
 					{:else}
 						<span class="muted small">—</span>
 					{/if}
@@ -99,37 +100,37 @@
 
 	<section class="stack" style="gap:16px">
 		<div class="spread">
-			<h2>{data.filtered ? 'Results' : 'Your recipes'} <span class="muted small sans">{data.results.total}</span></h2>
+			<h2>{data.filtered ? t('Results') : t('Your recipes')} <span class="muted small sans">{data.results.total}</span></h2>
 			<div class="row" style="gap:8px">
-			<button class="btn sm ghost" onclick={() => { selecting = !selecting; selected = []; }} aria-pressed={selecting}>{selecting ? 'Done' : 'Select'}</button>
-			<select class="select sort" value={data.filters.sort} onchange={(e) => setParam('sort', e.currentTarget.value)} aria-label="Sort">
-				<option value="recent">Newest</option>
-				<option value="name">A–Z</option>
-				<option value="rating">Top rated</option>
-				<option value="quick">Quickest</option>
-				<option value="random">Shuffle</option>
+			<button class="btn sm ghost" onclick={() => { selecting = !selecting; selected = []; }} aria-pressed={selecting}>{selecting ? t('Done') : t('Select')}</button>
+			<select class="select sort" value={data.filters.sort} onchange={(e) => setParam('sort', e.currentTarget.value)} aria-label={t('Sort')}>
+				<option value="recent">{t('Newest')}</option>
+				<option value="name">{t('A–Z')}</option>
+				<option value="rating">{t('Top rated')}</option>
+				<option value="quick">{t('Quickest')}</option>
+				<option value="random">{t('Shuffle')}</option>
 			</select>
 			</div>
 		</div>
 		<div class="searchbar">
 			<Icon name="search" />
-			<input bind:value={q} oninput={onSearch} placeholder="Search by name, ingredient or tag" aria-label="Search recipes" />
+			<input bind:value={q} oninput={onSearch} placeholder={t('Search by name, ingredient or tag')} aria-label={t('Search recipes')} />
 		</div>
 		<div class="chips">
-			<button class="chip" aria-pressed={!data.filters.category && !data.filters.favorites && !data.filters.tag} onclick={() => goto('/')}>All</button>
-			<button class="chip" aria-pressed={data.filters.favorites} onclick={() => setParam('favorites', data.filters.favorites ? null : '1')}><Icon name="heart" size={14} /> Favorites</button>
+			<button class="chip" aria-pressed={!data.filters.category && !data.filters.favorites && !data.filters.tag} onclick={() => goto('/')}>{t('All')}</button>
+			<button class="chip" aria-pressed={data.filters.favorites} onclick={() => setParam('favorites', data.filters.favorites ? null : '1')}><Icon name="heart" size={14} /> {t('Favorites')}</button>
 			{#each data.categories as c}
 				<button class="chip" aria-pressed={data.filters.category === c.slug} onclick={() => setParam('category', data.filters.category === c.slug ? null : c.slug)}>{c.name}</button>
 			{/each}
 			{#if data.filters.tag}
-				<button class="chip on" onclick={() => setParam('tag', null)}>#{data.tags.find((t) => t.slug === data.filters.tag)?.name ?? data.filters.tag} <Icon name="x" size={14} /></button>
+				<button class="chip on" onclick={() => setParam('tag', null)}>#{data.tags.find((tg) => tg.slug === data.filters.tag)?.name ?? data.filters.tag} <Icon name="x" size={14} /></button>
 			{/if}
 		</div>
 	</section>
 
 	{#if data.recent.length && data.results.total > 8}
 		<section class="stack">
-			<h3 class="eyebrow">Recently added</h3>
+			<h3 class="eyebrow">{t('Recently added')}</h3>
 			<div class="strip">
 				{#each data.recent as r (r.id)}<RecipeCard {r} />{/each}
 			</div>
@@ -139,15 +140,15 @@
 	{#if data.results.total === 0}
 		<div class="empty card">
 			{#if data.filtered}
-				<h2>Nothing found</h2>
-				<p class="muted">Try another word, or clear the filters.</p>
-				<a class="btn" href="/">Clear filters</a>
+				<h2>{t('Nothing found')}</h2>
+				<p class="muted">{t('Try another word, or clear the filters.')}</p>
+				<a class="btn" href="/">{t('Clear filters')}</a>
 			{:else}
-				<h2>Your cookbook is empty</h2>
-				<p class="muted">Bring your recipes over from Mealie or another app, paste a link, or write one down.</p>
+				<h2>{t('Your cookbook is empty')}</h2>
+				<p class="muted">{t('Bring your recipes over from Mealie or another app, paste a link, or write one down.')}</p>
 				<div class="row" style="justify-content:center">
-					<a class="btn solid" href="/import"><Icon name="upload" size={18} /> Import from Mealie</a>
-					<a class="btn" href="/r/new"><Icon name="plus" size={18} /> New recipe</a>
+					<a class="btn solid" href="/import"><Icon name="upload" size={18} /> {t('Import from Mealie')}</a>
+					<a class="btn" href="/r/new"><Icon name="plus" size={18} /> {t('New recipe')}</a>
 				</div>
 			{/if}
 		</div>
@@ -157,35 +158,35 @@
 				{#if selecting}
 					<div class="selwrap" class:on={selected.includes(r.id)}>
 						<RecipeCard {r} />
-						<button class="selhit" onclick={() => toggleSel(r.id)} aria-pressed={selected.includes(r.id)} aria-label="Select {r.name}"><span class="box"><Icon name="check" size={14} /></span></button>
+						<button class="selhit" onclick={() => toggleSel(r.id)} aria-pressed={selected.includes(r.id)} aria-label={t('Select {name}', { name: r.name })}><span class="box"><Icon name="check" size={14} /></span></button>
 					</div>
 				{:else}<RecipeCard {r} />{/if}
 			{/each}
 		</section>
 		{#if data.results.items.length + more.length < data.results.total}
-			<div style="display:flex;justify-content:center"><button class="btn" onclick={loadMore} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Show more'}</button></div>
+			<div style="display:flex;justify-content:center"><button class="btn" onclick={loadMore} disabled={loadingMore}>{loadingMore ? t('Loading…') : t('Show more')}</button></div>
 		{/if}
 	{/if}
 </div>
 
 {#if selecting}
 	<form class="bulkbar card" method="POST" action="?/bulk" use:enhance={({ formData, cancel }) => {
-		if (bulkOp === 'delete' && !confirm(`Delete ${selected.length} recipes? This can’t be undone.`)) return cancel();
+		if (bulkOp === 'delete' && !confirm(tn('Delete {n} recipe? This can’t be undone.', 'Delete {n} recipes? This can’t be undone.', selected.length))) return cancel();
 		if (bulkOp === 'export') { cancel(); location.href = `/api/export?ids=${selected.join(',')}`; return; }
 		formData.set('ids', selected.join(','));
 		return async ({ update }) => { await update(); selected = []; };
 	}}>
-		<span class="small"><b>{selected.length}</b> selected</span>
-		<button type="button" class="btn sm ghost" onclick={() => (selected = selected.length ? [] : [...data.results.items, ...more].map((r) => r.id))}>{selected.length ? 'None' : 'All shown'}</button>
-		<select class="select" name="op" bind:value={bulkOp} aria-label="Action">
-			<option value="tag">Add tag</option><option value="untag">Remove tag</option><option value="category">Add category</option><option value="tool">Add tool</option>
-			<option value="favorite">Favorite</option><option value="list">Add to shopping list</option><option value="export">Export (.zip)</option><option value="delete">Delete</option>
+		<span class="small"><b>{selected.length}</b> {t('selected')}</span>
+		<button type="button" class="btn sm ghost" onclick={() => (selected = selected.length ? [] : [...data.results.items, ...more].map((r) => r.id))}>{selected.length ? t('None') : t('All shown')}</button>
+		<select class="select" name="op" bind:value={bulkOp} aria-label={t('Action')}>
+			<option value="tag">{t('Add tag')}</option><option value="untag">{t('Remove tag')}</option><option value="category">{t('Add category')}</option><option value="tool">{t('Add tool')}</option>
+			<option value="favorite">{t('Favorite')}</option><option value="list">{t('Add to shopping list')}</option><option value="export">{t('Export (.zip)')}</option><option value="delete">{t('Delete')}</option>
 		</select>
 		{#if ['tag', 'untag', 'category', 'tool'].includes(bulkOp)}
-			<input class="input" name="name" bind:value={bulkName} placeholder="Name" list="bulk-terms" aria-label="Name" />
-			<datalist id="bulk-terms">{#each bulkOp === 'category' ? data.categories : data.tags as t}<option value={t.name}></option>{/each}</datalist>
+			<input class="input" name="name" bind:value={bulkName} placeholder={t('Name')} list="bulk-terms" aria-label={t('Name')} />
+			<datalist id="bulk-terms">{#each bulkOp === 'category' ? data.categories : data.tags as term}<option value={term.name}></option>{/each}</datalist>
 		{/if}
-		<button class="btn sm solid" class:danger={bulkOp === 'delete'} disabled={!selected.length}>Apply</button>
+		<button class="btn sm solid" class:danger={bulkOp === 'delete'} disabled={!selected.length}>{t('Apply')}</button>
 		{#if bf?.bulkDone}<span class="small muted">{bf.bulkDone}</span>{/if}
 		{#if bf?.bulkError}<span class="small" style="color:var(--danger)">{bf.bulkError}</span>{/if}
 	</form>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { t } from '$lib/i18n';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
@@ -57,8 +58,8 @@
 		const off = () => (online = false);
 		addEventListener('online', on);
 		addEventListener('offline', off);
-		const t = setInterval(flush, 15000);
-		return () => { removeEventListener('online', on); removeEventListener('offline', off); clearInterval(t); };
+		const timer = setInterval(flush, 15000);
+		return () => { removeEventListener('online', on); removeEventListener('offline', off); clearInterval(timer); };
 	});
 
 	function toggle(i: Item) {
@@ -90,11 +91,11 @@
 		editAisle = i.aisle ?? '';
 	}
 	function saveEdit(i: Item) {
-		const t = editText.trim();
-		if (t && t !== ingredientText({ quantity: i.quantity, unit: i.unit, food: i.food, note: i.note })) {
-			const p = parseIngredient(t);
-			Object.assign(i, { quantity: p.food ? p.quantity : null, unit: p.food ? p.unit : null, food: p.food ?? t, note: p.food ? p.note : null });
-			queue({ op: 'edit', id: i.id, text: t });
+		const txt = editText.trim();
+		if (txt && txt !== ingredientText({ quantity: i.quantity, unit: i.unit, food: i.food, note: i.note })) {
+			const p = parseIngredient(txt);
+			Object.assign(i, { quantity: p.food ? p.quantity : null, unit: p.food ? p.unit : null, food: p.food ?? txt, note: p.food ? p.note : null });
+			queue({ op: 'edit', id: i.id, text: txt });
 		}
 		if ((editAisle.trim() || null) !== (i.aisle ?? null)) {
 			i.aisle = editAisle.trim() || null;
@@ -121,76 +122,76 @@
 
 <div class="page stack" style="gap:20px;max-width:760px">
 	<div class="spread">
-		<a class="icon-btn" href="/lists" aria-label="All lists"><Icon name="back" size={22} /></a>
+		<a class="icon-btn" href="/lists" aria-label={t('All lists')}><Icon name="back" size={22} /></a>
 		<form method="POST" action="?/rename" use:enhance class="title-form">
-			<input class="title serif" name="name" value={data.list.name} aria-label="List name" onchange={(e) => e.currentTarget.form?.requestSubmit()} />
+			<input class="title serif" name="name" value={data.list.name} aria-label={t('List name')} onchange={(e) => e.currentTarget.form?.requestSubmit()} />
 		</form>
-		<span class="status small" class:off={!online}>{!online ? `Offline · ${pending} saved` : pending ? 'Syncing…' : ''}</span>
+		<span class="status small" class:off={!online}>{!online ? t('Offline · {n} saved', { n: pending }) : pending ? t('Syncing…') : ''}</span>
 	</div>
 
 	<datalist id="aisle-list">{#each data.aisles as a}<option value={a}></option>{/each}</datalist>
 	<form class="adder" onsubmit={add}>
 		<Icon name="plus" />
-		<input bind:value={text} placeholder="Add item, e.g. 2 lemons" aria-label="Add item" />
-		<button class="btn sm solid" disabled={!text.trim()}>Add</button>
+		<input bind:value={text} placeholder={t('Add item, e.g. 2 lemons')} aria-label={t('Add item')} />
+		<button class="btn sm solid" disabled={!text.trim()}>{t('Add')}</button>
 	</form>
 
 	{#each groups as [aisle, list] (aisle)}
 		<section class="stack" style="gap:2px">
-			<h3 class="eyebrow">{aisle}</h3>
+			<h3 class="eyebrow">{aisle === 'Other' ? t('Other') : aisle}</h3>
 			<ul>
 				{#each list as i (i.id)}
 					{#if editing === i.id}
 						<li class="editing">
 							<form class="stack" style="gap:8px;flex:1" onsubmit={(e) => { e.preventDefault(); saveEdit(i); }}>
-								<input class="input" bind:value={editText} aria-label="Item" />
+								<input class="input" bind:value={editText} aria-label={t('Item')} />
 								<div class="row" style="gap:8px">
-									<input class="input aisle-in" list="aisle-list" bind:value={editAisle} placeholder="Aisle" aria-label="Aisle" />
-									<label class="row small"><input type="checkbox" bind:checked={remember} /> Always put {i.food} here</label>
+									<input class="input aisle-in" list="aisle-list" bind:value={editAisle} placeholder={t('Aisle')} aria-label={t('Aisle')} />
+									<label class="row small"><input type="checkbox" bind:checked={remember} /> {t('Always put {food} here', { food: i.food })}</label>
 								</div>
 								<div class="row" style="gap:6px">
-									<button class="btn sm solid">Save</button>
-									<button type="button" class="btn sm ghost" onclick={() => (editing = null)}>Cancel</button>
+									<button class="btn sm solid">{t('Save')}</button>
+									<button type="button" class="btn sm ghost" onclick={() => (editing = null)}>{t('Cancel')}</button>
 									<span class="grow"></span>
-									<button type="button" class="icon-btn" onclick={() => move(i, null, -1)} aria-label="Move up"><span class="rot"><Icon name="back" size={16} /></span></button>
-									<button type="button" class="icon-btn" onclick={() => move(i, null, 1)} aria-label="Move down"><span class="rot"><Icon name="next" size={16} /></span></button>
+									<button type="button" class="icon-btn" onclick={() => move(i, null, -1)} aria-label={t('Move up')}><span class="rot"><Icon name="back" size={16} /></span></button>
+									<button type="button" class="icon-btn" onclick={() => move(i, null, 1)} aria-label={t('Move down')}><span class="rot"><Icon name="next" size={16} /></span></button>
 								</div>
 							</form>
 						</li>
 					{:else}
 						<li draggable="true" ondragstart={() => (dragItem = i)} ondragover={(e) => e.preventDefault()}
 							ondrop={() => { if (dragItem && dragItem !== i && (dragItem.aisle ?? 'Other') === aisle) move(dragItem, i); dragItem = null; }}>
-							<button class="tick" onclick={() => toggle(i)} aria-label="Got {i.food}"></button>
-							<button class="what serif plain" onclick={() => startEdit(i)} title="Edit">{i.food}{#if i.note}<span class="muted small">, {i.note}</span>{/if}</button>
+							<button class="tick" onclick={() => toggle(i)} aria-label={t('Got {food}', { food: i.food })}></button>
+							<button class="what serif plain" onclick={() => startEdit(i)} title={t('Edit')}>{i.food}{#if i.note}<span class="muted small">, {i.note}</span>{/if}</button>
 							{#if i.recipe_name}<a class="from small muted" href="/r/{i.recipe_slug}">{i.recipe_name}</a>{/if}
 							<span class="amt">{amount(i)}</span>
-							<button class="icon-btn x" onclick={() => remove(i)} aria-label="Remove {i.food}"><Icon name="x" size={14} /></button>
+							<button class="icon-btn x" onclick={() => remove(i)} aria-label={t('Remove {food}', { food: i.food })}><Icon name="x" size={14} /></button>
 						</li>
 					{/if}
 				{/each}
 			</ul>
 		</section>
 	{:else}
-		{#if !done.length}<p class="muted empty">Nothing on the list. Add items above, or send a recipe here from its page.</p>{/if}
+		{#if !done.length}<p class="muted empty">{t('Nothing on the list. Add items above, or send a recipe here from its page.')}</p>{/if}
 	{/each}
 
 	{#if done.length}
 		<section class="stack" style="gap:8px">
 			<div class="spread" style="flex-wrap:wrap">
-				<h3 class="eyebrow">In the basket · {done.length}</h3>
+				<h3 class="eyebrow">{t('In the basket')} · {done.length}</h3>
 				<div class="row" style="gap:6px">
-					<form method="POST" action="?/putAway" use:enhance={() => async () => { localStorage.removeItem(KEY); await invalidateAll(); }}><button class="btn sm" title="Add checked items to your pantry"><Icon name="jar" size={16} /> Put away</button></form>
-					<form method="POST" action="?/clear" use:enhance><button class="btn sm ghost">Clear</button></form>
+					<form method="POST" action="?/putAway" use:enhance={() => async () => { localStorage.removeItem(KEY); await invalidateAll(); }}><button class="btn sm" title={t('Add checked items to your pantry')}><Icon name="jar" size={16} /> {t('Put away')}</button></form>
+					<form method="POST" action="?/clear" use:enhance><button class="btn sm ghost">{t('Clear')}</button></form>
 				</div>
 			</div>
 			<ul class="done">
 				{#each done as i (i.id)}
-					<li><button class="tick on" onclick={() => toggle(i)} aria-label="Put {i.food} back"><Icon name="check" size={13} stroke={2.4} /></button><span class="what serif">{i.food}</span><span class="amt">{amount(i)}</span></li>
+					<li><button class="tick on" onclick={() => toggle(i)} aria-label={t('Put {food} back', { food: i.food })}><Icon name="check" size={13} stroke={2.4} /></button><span class="what serif">{i.food}</span><span class="amt">{amount(i)}</span></li>
 				{/each}
 			</ul>
 		</section>
 	{/if}
-	{#if form?.putAway != null}<p class="muted small">{form.putAway} items added to your <a href="/pantry">pantry</a>.</p>{/if}
+	{#if form?.putAway != null}<p class="muted small">{t('{n} items added to your', { n: form.putAway })} <a href="/pantry">{t('pantry')}</a>.</p>{/if}
 </div>
 
 <style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import Logo from '$lib/components/Logo.svelte';
@@ -10,16 +11,17 @@
 	let searchOpen = $state(false);
 	let theme = $state(data.theme);
 
-	const nav = [
-		{ href: '/', label: 'Recipes', icon: 'book' },
-		{ href: '/plan', label: 'Plan', icon: 'calendar' },
-		{ href: '/lists', label: 'Shopping', icon: 'cart' },
-		{ href: '/pantry', label: 'Pantry', icon: 'jar' }
-	];
+	const nav = $derived([
+		{ href: '/', label: t('Recipes'), icon: 'book' },
+		{ href: '/plan', label: t('Plan'), icon: 'calendar' },
+		{ href: '/lists', label: t('Shopping'), icon: 'cart' },
+		{ href: '/pantry', label: t('Pantry'), icon: 'jar' }
+	]);
+	const themeLabel = (k: string) => ({ auto: t('auto'), dark: t('dark'), light: t('light') })[k] ?? k;
 	const active = (href: string) => (href === '/' ? page.url.pathname === '/' || page.url.pathname.startsWith('/r/') : page.url.pathname.startsWith(href));
 
-	function applyTheme(t: string) {
-		const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+	function applyTheme(mode: string) {
+		const dark = mode === 'dark' || (mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
 		document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 	}
 	function cycleTheme() {
@@ -43,54 +45,54 @@
 
 <div class="shell">
 	<aside class="side">
-		<a href="/" class="brand" aria-label="Ladlewell home"><Logo size={30} /></a>
+		<a href="/" class="brand" aria-label={t('Ladlewell home')}><Logo size={30} /></a>
 		<button class="search-btn" onclick={() => (searchOpen = true)}>
-			<Icon name="search" size={17} /> <span>Search</span> <kbd>⌘K</kbd>
+			<Icon name="search" size={17} /> <span>{t('Search')}</span> <kbd>⌘K</kbd>
 		</button>
 		<nav class="nav">
 			{#each nav as n}
 				<a href={n.href} class:on={active(n.href)} aria-current={active(n.href) ? 'page' : undefined}><Icon name={n.icon} /> {n.label}</a>
 			{/each}
 		</nav>
-		<a href="/r/new" class="btn solid new"><Icon name="plus" size={18} /> New recipe</a>
+		<a href="/r/new" class="btn solid new"><Icon name="plus" size={18} /> {t('New recipe')}</a>
 		<div class="books">
-			<a class="eyebrow books-head" href="/cookbooks" class:on={page.url.pathname === '/cookbooks'}>Cookbooks</a>
+			<a class="eyebrow books-head" href="/cookbooks" class:on={page.url.pathname === '/cookbooks'}>{t('Cookbooks')}</a>
 			{#each data.cookbooks as c (c.slug)}
 				<a href="/cookbooks/{c.slug}" class:on={page.url.pathname === `/cookbooks/${c.slug}`}>{c.name}</a>
 			{:else}
-				<a href="/cookbooks/new" class="muted">+ Make one</a>
+				<a href="/cookbooks/new" class="muted">{t('+ Make one')}</a>
 			{/each}
 		</div>
 		<div class="grow"></div>
 		<nav class="nav quiet">
-			<a href="/organize" class:on={page.url.pathname.startsWith('/organize')}><Icon name="filter" /> Organize</a>
-			<a href="/import" class:on={page.url.pathname.startsWith('/import')}><Icon name="upload" /> Import</a>
-			<a href="/settings" class:on={page.url.pathname.startsWith('/settings')}><Icon name="settings" /> Settings</a>
+			<a href="/organize" class:on={page.url.pathname.startsWith('/organize')}><Icon name="filter" /> {t('Organize')}</a>
+			<a href="/import" class:on={page.url.pathname.startsWith('/import')}><Icon name="upload" /> {t('Import')}</a>
+			<a href="/settings" class:on={page.url.pathname.startsWith('/settings')}><Icon name="settings" /> {t('Settings')}</a>
 		</nav>
 		<div class="me">
 			<span class="avatar">{data.user?.name?.[0] ?? '?'}</span>
 			<span class="who">{data.user?.name}</span>
-			<button class="icon-btn" onclick={cycleTheme} title="Theme: {theme}" aria-label="Switch theme (now {theme})"><Icon name={theme === 'dark' ? 'moon' : theme === 'light' ? 'sun' : 'sparkle'} size={18} /></button>
+			<button class="icon-btn" onclick={cycleTheme} title={t('Theme: {theme}', { theme: themeLabel(theme) })} aria-label={t('Switch theme (now {theme})', { theme: themeLabel(theme) })}><Icon name={theme === 'dark' ? 'moon' : theme === 'light' ? 'sun' : 'sparkle'} size={18} /></button>
 		</div>
 	</aside>
 
 	<header class="top">
-		<a href="/" aria-label="Ladlewell home"><Logo size={26} /></a>
+		<a href="/" aria-label={t('Ladlewell home')}><Logo size={26} /></a>
 		<div class="row" style="gap:2px">
-			<button class="icon-btn" onclick={() => (searchOpen = true)} aria-label="Search"><Icon name="search" /></button>
-			<a class="icon-btn" href="/cookbooks" aria-label="Cookbooks"><Icon name="journal" /></a>
-			<a class="icon-btn" href="/import" aria-label="Import"><Icon name="upload" /></a>
-			<a class="icon-btn" href="/settings" aria-label="Settings"><Icon name="settings" /></a>
+			<button class="icon-btn" onclick={() => (searchOpen = true)} aria-label={t('Search')}><Icon name="search" /></button>
+			<a class="icon-btn" href="/cookbooks" aria-label={t('Cookbooks')}><Icon name="journal" /></a>
+			<a class="icon-btn" href="/import" aria-label={t('Import')}><Icon name="upload" /></a>
+			<a class="icon-btn" href="/settings" aria-label={t('Settings')}><Icon name="settings" /></a>
 		</div>
 	</header>
 
 	<main class="main">{@render children()}</main>
 
-	<nav class="tabs" aria-label="Main">
+	<nav class="tabs" aria-label={t('Main')}>
 		{#each nav.slice(0, 2) as n}
 			<a href={n.href} class:on={active(n.href)}><Icon name={n.icon} /><span>{n.label}</span></a>
 		{/each}
-		<a href="/r/new" class="plus" aria-label="New recipe"><Icon name="plus" size={24} /></a>
+		<a href="/r/new" class="plus" aria-label={t('New recipe')}><Icon name="plus" size={24} /></a>
 		{#each nav.slice(2) as n}
 			<a href={n.href} class:on={active(n.href)}><Icon name={n.icon} /><span>{n.label}</span></a>
 		{/each}
