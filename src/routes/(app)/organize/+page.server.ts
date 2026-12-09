@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { aisleNames, deleteTerm, foods, mergeTerms, renameTerm, renameText, setAisle, termsWithCounts, units, type TermKind } from '$lib/server/organize';
+import { translate } from '$lib/i18n/core';
 import { DEFAULT_AISLES } from '$lib/server/shopping';
 
 const TABS = ['categories', 'tags', 'tools', 'foods', 'units'] as const;
@@ -21,24 +22,24 @@ export const actions = {
 		const f = await request.formData();
 		renameTerm(String(f.get('id')), String(f.get('name') ?? ''));
 	},
-	mergeTerm: async ({ request }) => {
+	mergeTerm: async ({ request, locals }) => {
 		const f = await request.formData();
 		const into = String(f.get('into') ?? '');
-		if (!into) return fail(400, { error: 'Pick what to merge into.' });
+		if (!into) return fail(400, { error: translate(locals.locale, 'Pick what to merge into.') });
 		mergeTerms(String(f.get('id')), into);
-		return { done: 'Merged.' };
+		return { done: translate(locals.locale, 'Merged.') };
 	},
 	deleteTerm: async ({ request }) => {
 		deleteTerm(String((await request.formData()).get('id')));
 	},
-	renameText: async ({ request }) => {
+	renameText: async ({ request, locals }) => {
 		const f = await request.formData();
 		const column = f.get('column') === 'unit' ? 'unit' : 'food';
 		const from = String(f.get('from') ?? '');
 		const to = String(f.get('to') ?? '');
 		if (from === to) return;
 		const n = renameText(column, from, to);
-		return { done: `Changed ${n} place${n === 1 ? '' : 's'}.` };
+		return { done: n === 1 ? translate(locals.locale, 'Changed {n} place.', { n }) : translate(locals.locale, 'Changed {n} places.', { n }) };
 	},
 	aisle: async ({ request }) => {
 		const f = await request.formData();

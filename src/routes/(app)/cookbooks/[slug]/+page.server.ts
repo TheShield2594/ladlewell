@@ -2,10 +2,11 @@ import { error, redirect } from '@sveltejs/kit';
 import { cookbook, readFilter, saveCookbook, toQuery } from '$lib/server/cookbooks';
 import { listRecipes, listTerms } from '$lib/server/recipes';
 import { run } from '$lib/server/db';
+import { translate } from '$lib/i18n/core';
 
 export const load = ({ params, locals, url }) => {
 	const book = cookbook(params.slug);
-	if (!book) throw error(404, 'Cookbook not found');
+	if (!book) throw error(404, translate(locals.locale, 'Cookbook not found'));
 	return {
 		book,
 		results: listRecipes(locals.user!.id, { ...toQuery(book.filter), sort: (url.searchParams.get('sort') as never) ?? 'name', limit: 200 }),

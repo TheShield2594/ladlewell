@@ -1,15 +1,16 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
 	import Plate from '$lib/components/Plate.svelte';
+	import { t, tn } from '$lib/i18n';
 	let { data } = $props();
 </script>
 
-<svelte:head><title>Cookbooks · Ladlewell</title></svelte:head>
+<svelte:head><title>{t('Cookbooks')} · Ladlewell</title></svelte:head>
 
 <div class="page stack" style="gap:24px">
 	<div class="spread">
-		<div class="stack" style="gap:6px"><h1>Cookbooks</h1><p class="muted">Shelves that fill themselves from your tags and categories.</p></div>
-		<a class="btn solid" href="/cookbooks/new"><Icon name="plus" size={18} /> New cookbook</a>
+		<div class="stack" style="gap:6px"><h1>{t('Cookbooks')}</h1><p class="muted">{t('Shelves that fill themselves from your tags and categories.')}</p></div>
+		<a class="btn solid" href="/cookbooks/new"><Icon name="plus" size={18} /> {t('New cookbook')}</a>
 	</div>
 	{#if data.books.length}
 		<div class="books">
@@ -20,15 +21,15 @@
 						{#if !b.covers.length}<span class="p" style="--i:0"><Plate src={null} /></span>{/if}
 					</div>
 					<h2>{b.name}</h2>
-					<p class="small muted">{b.total} recipe{b.total === 1 ? '' : 's'}{b.description ? ` · ${b.description}` : ''}</p>
+					<p class="small muted">{tn('{n} recipe', '{n} recipes', b.total)}{b.description ? ` · ${b.description}` : ''}</p>
 				</a>
 			{/each}
 		</div>
 	{:else}
 		<div class="card pane stack" style="justify-items:center;text-align:center">
-			<h2>No cookbooks yet</h2>
-			<p class="muted">Make one for “Weeknight”, “Baking” or “Under 30 minutes”. It picks recipes by tag, category, tool or time.</p>
-			<a class="btn solid" href="/cookbooks/new">Make a cookbook</a>
+			<h2>{t('No cookbooks yet')}</h2>
+			<p class="muted">{t('Make one for “Weeknight”, “Baking” or “Under 30 minutes”. It picks recipes by tag, category, tool or time.')}</p>
+			<a class="btn solid" href="/cookbooks/new">{t('Make a cookbook')}</a>
 		</div>
 	{/if}
 </div>

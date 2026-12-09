@@ -4,6 +4,7 @@ import { startSession, userCount, verifyPassword } from '$lib/server/auth';
 import { siteSettings } from '$lib/server/settings';
 import { accountFor, ldapConfig, ldapSignIn, oidcConfig, SignInRefused } from '$lib/server/sso';
 import { mailReady } from '$lib/server/mail';
+import { translate } from '$lib/i18n/core';
 
 export const load = ({ locals, url }) => {
 	if (locals.user) throw redirect(303, '/');
@@ -25,7 +26,7 @@ export const load = ({ locals, url }) => {
 };
 
 export const actions = {
-	default: async ({ request, cookies, url }) => {
+	default: async ({ request, cookies, url, locals }) => {
 		const f = await request.formData();
 		const email = String(f.get('email') ?? '').trim();
 		const password = String(f.get('password') ?? '');
@@ -40,10 +41,10 @@ export const actions = {
 			} catch (e) {
 				if (e instanceof SignInRefused) return fail(400, { email, error: e.message });
 				console.error('ldap:', (e as Error).message);
-				if (!local) return fail(400, { email, error: 'The directory server didn’t answer. Try again in a moment.' });
+				if (!local) return fail(400, { email, error: translate(locals.locale, 'The directory server didn’t answer. Try again in a moment.') });
 			}
 		}
-		if (!userId) return fail(400, { email, error: ldap ? 'That user name and password don’t match.' : 'That email and password don’t match.' });
+		if (!userId) return fail(400, { email, error: ldap ? translate(locals.locale, 'That user name and password don’t match.') : translate(locals.locale, 'That email and password don’t match.') });
 		startSession(userId, cookies, url.protocol === 'https:');
 		const next = url.searchParams.get('next');
 		throw redirect(303, next && next.startsWith('/') && !next.startsWith('//') ? next : '/');

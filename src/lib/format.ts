@@ -1,4 +1,5 @@
 import type { Ingredient } from './types';
+import { translate, type Params } from '$lib/i18n/core';
 
 const FRACTIONS: [number, string][] = [
 	[1 / 8, '⅛'], [1 / 4, '¼'], [1 / 3, '⅓'], [3 / 8, '⅜'], [1 / 2, '½'],
@@ -18,12 +19,14 @@ export function formatQuantity(q: number | null | undefined): string {
 	return String(Math.round(q * 100) / 100);
 }
 
-export function formatMinutes(min: number | null | undefined): string {
+/** "1h 30m". Pass the page language to get the local abbreviations; English otherwise. */
+export function formatMinutes(min: number | null | undefined, lang?: string | null): string {
 	if (!min || min <= 0) return '';
+	const t = (key: string, params: Params) => translate(lang, key, params);
 	const h = Math.floor(min / 60);
 	const m = Math.round(min % 60);
-	if (!h) return `${m}m`;
-	return m ? `${h}h ${m}m` : `${h}h`;
+	if (!h) return t('{m}m', { m });
+	return m ? t('{h}h {m}m', { h, m }) : t('{h}h', { h });
 }
 
 export function formatClock(totalSeconds: number): string {

@@ -1,47 +1,48 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Logo from '$lib/components/Logo.svelte';
+	import { t, tn } from '$lib/i18n';
 	let { data } = $props();
 	let job = $state(data.job);
 	onMount(() => {
-		const t = setInterval(async () => {
-			if (job.status !== 'running') return clearInterval(t);
+		const timer = setInterval(async () => {
+			if (job.status !== 'running') return clearInterval(timer);
 			const res = await fetch(`/api/imports/${job.id}`);
 			if (res.ok) job = await res.json();
 		}, 900);
-		return () => clearInterval(t);
+		return () => clearInterval(timer);
 	});
 	const s = $derived(job.summary);
 	const count = $derived(s ? s.created + s.updated + s.skipped + s.failed : 0);
 </script>
 
-<svelte:head><title>Importing · Ladlewell</title></svelte:head>
+<svelte:head><title>{t('Importing')} · Ladlewell</title></svelte:head>
 <div class="page stack" style="gap:24px;max-width:720px">
 	<div class="hero" class:running={job.status === 'running'}>
 		<span class="mark"><Logo size={72} word={false} /></span>
 		<div class="stack" style="gap:6px">
 			<p class="eyebrow">{data.label}</p>
-			<h1>{job.status === 'running' ? 'Ladling it over…' : job.status === 'done' ? 'All in the pot' : 'That didn’t go to plan'}</h1>
-			<p class="muted">{job.status === 'running' ? `${count} recipes so far. You can leave this page; it keeps going.` : ''}</p>
+			<h1>{job.status === 'running' ? t('Ladling it over…') : job.status === 'done' ? t('All in the pot') : t('That didn’t go to plan')}</h1>
+			<p class="muted">{job.status === 'running' ? tn('{n} recipe so far. You can leave this page; it keeps going.', '{n} recipes so far. You can leave this page; it keeps going.', count) : ''}</p>
 		</div>
 	</div>
 	{#if s}
 		<div class="stats">
-			<div><b class="display">{s.created}</b><span>new</span></div>
-			<div><b class="display">{s.updated}</b><span>updated</span></div>
-			<div><b class="display">{s.skipped}</b><span>already here</span></div>
-			<div><b class="display">{s.images}</b><span>photos</span></div>
-			{#if s.mealPlan}<div><b class="display">{s.mealPlan}</b><span>planned meals</span></div>{/if}
-			{#if s.shoppingItems}<div><b class="display">{s.shoppingItems}</b><span>list items</span></div>{/if}
-			{#if s.pantry}<div><b class="display">{s.pantry}</b><span>pantry items</span></div>{/if}
-			{#if s.failed}<div class="bad"><b class="display">{s.failed}</b><span>couldn’t read</span></div>{/if}
+			<div><b class="display">{s.created}</b><span>{t('new')}</span></div>
+			<div><b class="display">{s.updated}</b><span>{t('updated')}</span></div>
+			<div><b class="display">{s.skipped}</b><span>{t('already here')}</span></div>
+			<div><b class="display">{s.images}</b><span>{t('photos')}</span></div>
+			{#if s.mealPlan}<div><b class="display">{s.mealPlan}</b><span>{t('planned meals')}</span></div>{/if}
+			{#if s.shoppingItems}<div><b class="display">{s.shoppingItems}</b><span>{t('list items')}</span></div>{/if}
+			{#if s.pantry}<div><b class="display">{s.pantry}</b><span>{t('pantry items')}</span></div>{/if}
+			{#if s.failed}<div class="bad"><b class="display">{s.failed}</b><span>{t('couldn’t read')}</span></div>{/if}
 		</div>
 	{/if}
 	{#if job.log.length}
 		<ul class="log small">{#each job.log as l}<li class:bad={l.startsWith('✕')}>{l}</li>{/each}</ul>
 	{/if}
 	{#if job.status !== 'running'}
-		<div class="row"><a class="btn solid" href="/">See your recipes</a><a class="btn" href="/import">Import more</a></div>
+		<div class="row"><a class="btn solid" href="/">{t('See your recipes')}</a><a class="btn" href="/import">{t('Import more')}</a></div>
 	{/if}
 </div>
 

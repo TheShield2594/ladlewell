@@ -19,12 +19,13 @@ const files = [];
 
 // t('…'), t("…"), tn('…', '…', n), also t(`…`) without ${}
 const str = String.raw`'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|\x60((?:[^\x60\\$]|\\.)*)\x60`;
-const call = new RegExp(String.raw`\btn?\(\s*(?:${str})(?:\s*,\s*(?:${str}))?`, 'g');
+// translate(lang, '…') on the server: skip the first argument.
+const call = new RegExp(String.raw`\b(?:tn?\(|translate\([^,()]*(?:\([^()]*\))?[^,()]*,)\s*(?:${str})(?:\s*,\s*(?:${str}))?`, 'g');
 const keys = new Map();
 for (const f of files) {
 	const src = readFileSync(f, 'utf8');
 	for (const m of src.matchAll(call)) {
-		const isTn = m[0].startsWith('tn');
+		const isTn = m[0].startsWith('tn(');
 		const found = [m[1] ?? m[2] ?? m[3], isTn ? (m[4] ?? m[5] ?? m[6]) : undefined].filter((x) => x !== undefined);
 		for (const k of found) {
 			const key = k.replace(/\\(['"`\\])/g, '$1').replace(/\\n/g, '\n');

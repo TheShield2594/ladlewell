@@ -3,6 +3,7 @@ import { get } from '$lib/server/db';
 import { createReset } from '$lib/server/auth';
 import { mailReady, trySend } from '$lib/server/mail';
 import { siteSettings } from '$lib/server/settings';
+import { translate } from '$lib/i18n/core';
 
 const recent = new Map<string, number>();
 
@@ -12,10 +13,10 @@ export const load = ({ locals }) => {
 };
 
 export const actions = {
-	default: async ({ request, url, getClientAddress }) => {
+	default: async ({ request, url, getClientAddress, locals }) => {
 		const email = String((await request.formData()).get('email') ?? '').trim().toLowerCase();
-		if (!email.includes('@')) return fail(400, { email, error: 'Enter the email you sign in with.' });
-		if (!mailReady()) return fail(400, { email, error: 'Email isn’t set up on this server. Ask an admin for a reset link.' });
+		if (!email.includes('@')) return fail(400, { email, error: translate(locals.locale, 'Enter the email you sign in with.') });
+		if (!mailReady()) return fail(400, { email, error: translate(locals.locale, 'Email isn’t set up on this server. Ask an admin for a reset link.') });
 		// Same answer whether or not the account exists; throttle per address and per client.
 		const now = Date.now();
 		for (const [k, t] of recent) if (now - t > 120_000) recent.delete(k);
@@ -28,8 +29,8 @@ export const actions = {
 			const site = siteSettings().name;
 			await trySend({
 				to: email,
-				subject: `Reset your ${site} password`,
-				text: `Hi ${u.name},\n\nSomeone asked to reset the password for your ${site} account. If it was you, open this link within two hours:\n\n${link}\n\nIf it wasn't, you can ignore this email; your password stays the same.\n`
+				subject: translate(locals.locale, 'Reset your {site} password', { site }),
+				text: translate(locals.locale, 'Hi {name},\n\nSomeone asked to reset the password for your {site} account. If it was you, open this link within two hours:\n\n{link}\n\nIf it wasn\'t, you can ignore this email; your password stays the same.\n', { name: u.name, site, link })
 			});
 		}
 		return { sent: true };
