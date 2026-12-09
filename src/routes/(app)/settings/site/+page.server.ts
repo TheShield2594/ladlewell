@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { translate } from '$lib/i18n/core';
 import { getSetting, setSetting, siteSettings } from '$lib/server/settings';
 import { brand, clearBrand, saveBrand, ICONS } from '$lib/server/brand';
 import { ldapConfig, oidcConfig } from '$lib/server/sso';
@@ -30,10 +31,10 @@ export const actions = {
 		setSetting('allowSignup', f.get('allowSignup') === 'on');
 		return { saved: true };
 	},
-	brand: async ({ request }) => {
+	brand: async ({ request, locals }) => {
 		const f = await request.formData();
 		const logo = f.get('logo');
-		if (!(logo instanceof File) || !logo.size) return fail(400, { brandError: 'Choose an image first.' });
+		if (!(logo instanceof File) || !logo.size) return fail(400, { brandError: translate(locals.locale, 'Choose an image first.') });
 		const icons = Object.fromEntries(ICONS.map((n) => [n, f.get(n)]).filter(([, v]) => v instanceof File)) as Record<string, File>;
 		try {
 			await saveBrand(logo, icons, String(f.get('background') ?? ''));
@@ -64,20 +65,20 @@ export const actions = {
 	testMail: async ({ request, locals }) => {
 		const to = String((await request.formData()).get('to') || locals.user!.email);
 		try {
-			await sendMail({ to, subject: `${siteSettings().name} test email`, text: 'If you can read this, email from Ladlewell works.\n' }, mailConfig());
-			return { smtpTest: `Sent to ${to}.` };
+			await sendMail({ to, subject: translate(locals.locale, '{site} test email', { site: siteSettings().name }), text: translate(locals.locale, 'If you can read this, email from Ladlewell works.') + '\n' }, mailConfig());
+			return { smtpTest: translate(locals.locale, 'Sent to {to}.', { to }) };
 		} catch (e) {
 			return fail(400, { smtpError: (e as Error).message });
 		}
 	},
-	recipeActions: async ({ request }) => {
+	recipeActions: async ({ request, locals }) => {
 		const f = await request.formData();
 		const labels = f.getAll('label').map(String);
 		const urls = f.getAll('url').map(String);
 		const list = labels
 			.map((label, i) => ({ label: label.trim(), url: (urls[i] ?? '').trim() }))
 			.filter((a) => a.label && a.url);
-		if (list.some((a) => !/^https?:\/\//i.test(a.url))) return fail(400, { actionsError: 'Links must start with http:// or https://' });
+		if (list.some((a) => !/^https?:\/\//i.test(a.url))) return fail(400, { actionsError: translate(locals.locale, 'Links must start with http:// or https://') });
 		setSetting('recipe_actions', list);
 		return { actionsSaved: true };
 	}

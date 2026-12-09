@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { isLocale, translate } from '$lib/i18n/core';
 import { all, get, run } from '$lib/server/db';
 import { createApiToken, hashPassword, verifyPassword } from '$lib/server/auth';
 import { randomToken } from '$lib/server/settings';
@@ -20,24 +21,29 @@ export const actions = {
 		const f = await request.formData();
 		const name = String(f.get('name') ?? '').trim();
 		const email = String(f.get('email') ?? '').trim();
-		if (!name || !email.includes('@')) return fail(400, { profileError: 'Name and a valid email, please.' });
-		if (get('SELECT 1 FROM users WHERE email = ? AND id != ?', email, locals.user!.id)) return fail(400, { profileError: 'Someone already uses that email.' });
+		if (!name || !email.includes('@')) return fail(400, { profileError: translate(locals.locale, 'Name and a valid email, please.') });
+		if (get('SELECT 1 FROM users WHERE email = ? AND id != ?', email, locals.user!.id)) return fail(400, { profileError: translate(locals.locale, 'Someone already uses that email.') });
 		run('UPDATE users SET name = ?, email = ? WHERE id = ?', name, email, locals.user!.id);
 		return { profileSaved: true };
+	},
+	language: async ({ request, locals }) => {
+		const l = String((await request.formData()).get('locale') ?? '');
+		run('UPDATE users SET locale = ? WHERE id = ?', isLocale(l) ? l : null, locals.user!.id);
+		return { languageSaved: true };
 	},
 	password: async ({ request, locals, cookies }) => {
 		const f = await request.formData();
 		const u = get<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', locals.user!.id)!;
-		if (!verifyPassword(String(f.get('current') ?? ''), u.password_hash)) return fail(400, { pwError: 'Current password is wrong.' });
+		if (!verifyPassword(String(f.get('current') ?? ''), u.password_hash)) return fail(400, { pwError: translate(locals.locale, 'Current password is wrong.') });
 		const next = String(f.get('next') ?? '');
-		if (next.length < 8) return fail(400, { pwError: 'Use at least 8 characters.' });
+		if (next.length < 8) return fail(400, { pwError: translate(locals.locale, 'Use at least 8 characters.') });
 		run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(next), locals.user!.id);
 		run('DELETE FROM sessions WHERE user_id = ? AND id != ?', locals.user!.id, cookies.get('ladlewell_session') ?? '');
 		return { pwSaved: true };
 	},
 	token: async ({ request, locals }) => {
 		const name = String((await request.formData()).get('name') ?? '').trim();
-		return { newToken: createApiToken(locals.user!.id, name || 'API token') };
+		return { newToken: createApiToken(locals.user!.id, name || translate(locals.locale, 'API token')) };
 	},
 	revoke: async ({ request, locals }) => {
 		run('DELETE FROM api_tokens WHERE id = ? AND user_id = ?', String((await request.formData()).get('id')), locals.user!.id);

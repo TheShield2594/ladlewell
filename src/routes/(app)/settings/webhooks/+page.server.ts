@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { translate } from '$lib/i18n/core';
 import { all, run, uid } from '$lib/server/db';
 import { EVENTS, testHook } from '$lib/server/webhooks';
 
@@ -21,10 +22,10 @@ function read(f: FormData) {
 }
 
 export const actions = {
-	save: async ({ request }) => {
+	save: async ({ request, locals }) => {
 		const f = await request.formData();
 		const h = read(f);
-		if (!h) return fail(400, { error: 'The address must start with http:// or https://' });
+		if (!h) return fail(400, { error: translate(locals.locale, 'The address must start with http:// or https://') });
 		const id = String(f.get('id') || '');
 		if (id) run('UPDATE webhooks SET name=?, url=?, events=?, daily_at=?, enabled=?, household_id=? WHERE id=?', h.name, h.url, h.events, h.daily, f.get('enabled') === 'on', h.household, id);
 		else run('INSERT INTO webhooks (id, name, url, events, daily_at, household_id) VALUES (?,?,?,?,?,?)', uid(), h.name, h.url, h.events, h.daily, h.household);

@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { translate } from '$lib/i18n/core';
 import { createBackup, deleteBackup, listBackups, restorePending, stageRestore } from '$lib/server/backups';
 import { setSetting, siteSettings } from '$lib/server/settings';
 
@@ -15,9 +16,9 @@ export const actions = {
 	remove: async ({ request }) => {
 		deleteBackup(String((await request.formData()).get('name')));
 	},
-	restore: async ({ request }) => {
+	restore: async ({ request, locals }) => {
 		const file = (await request.formData()).get('file');
-		if (!(file instanceof File) || !file.size) return fail(400, { restoreError: 'Choose a backup zip.' });
+		if (!(file instanceof File) || !file.size) return fail(400, { restoreError: translate(locals.locale, 'Choose a backup zip.') });
 		createBackup(); // safety net: today's state, in case the restore was a mistake
 		const err = stageRestore(new Uint8Array(await file.arrayBuffer()));
 		if (err) return fail(400, { restoreError: err });

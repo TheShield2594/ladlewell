@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { translate } from '$lib/i18n/core';
 import { all, get, run, tx } from '$lib/server/db';
 import { mailReady, trySend } from '$lib/server/mail';
 import { siteSettings } from '$lib/server/settings';
@@ -26,12 +27,12 @@ const household = (f: FormData) => {
 const admins = () => get<{ n: number }>('SELECT count(*) AS n FROM users WHERE is_admin = 1')!.n;
 
 export const actions = {
-	add: async ({ request }) => {
+	add: async ({ request, locals }) => {
 		const f = await request.formData();
 		const email = String(f.get('email') ?? '').trim();
 		const name = String(f.get('name') ?? '').trim() || email.split('@')[0];
-		if (!email.includes('@')) return fail(400, { memberError: 'Add an email.' });
-		if (get('SELECT 1 FROM users WHERE email = ?', email)) return fail(400, { memberError: 'That person already has an account.' });
+		if (!email.includes('@')) return fail(400, { memberError: translate(locals.locale, 'Add an email.') });
+		if (get('SELECT 1 FROM users WHERE email = ?', email)) return fail(400, { memberError: translate(locals.locale, 'That person already has an account.') });
 		const temp = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 		createUser(email, name, temp, f.get('admin') === 'on', household(f));
 		return { added: { email, temp } };
@@ -45,15 +46,15 @@ export const actions = {
 		const site = siteSettings().name;
 		const problem = await trySend({
 			to,
-			subject: `${locals.user!.name} invited you to ${site}`,
-			text: `${locals.user!.name} invited you to their recipe box on ${site}.\n\nPick a name and password here (the link works for a week):\n\n${url.origin}/register/${inviteToken}\n`
+			subject: translate(locals.locale, '{name} invited you to {site}', { name: locals.user!.name, site }),
+			text: translate(locals.locale, '{name} invited you to their recipe box on {site}.\n\nPick a name and password here (the link works for a week):\n\n{link}\n', { name: locals.user!.name, site, link: `${url.origin}/register/${inviteToken}` })
 		});
 		return { inviteToken, invitedTo: problem ? undefined : to, mailError: problem ?? undefined };
 	},
 	revokeInvite: async ({ request }) => {
 		run('DELETE FROM invites WHERE token = ?', String((await request.formData()).get('token')));
 	},
-	reset: async ({ request, url }) => {
+	reset: async ({ request, url, locals }) => {
 		const f = await request.formData();
 		const id = String(f.get('id'));
 		const u = get<{ name: string; email: string }>('SELECT name, email FROM users WHERE id = ?', id);
@@ -63,8 +64,8 @@ export const actions = {
 		const site = siteSettings().name;
 		const problem = await trySend({
 			to: u.email,
-			subject: `Reset your ${site} password`,
-			text: `Hi ${u.name},\n\nAn admin made you a link to choose a new ${site} password. It works once, for 48 hours:\n\n${url.origin}/reset/${resetToken}\n`
+			subject: translate(locals.locale, 'Reset your {site} password', { site }),
+			text: translate(locals.locale, 'Hi {name},\n\nAn admin made you a link to choose a new {site} password. It works once, for 48 hours:\n\n{link}\n', { name: u.name, site, link: `${url.origin}/reset/${resetToken}` })
 		});
 		return { resetFor: u.name, resetToken, resetMailed: problem ? undefined : u.email, mailError: problem ?? undefined };
 	},
@@ -72,16 +73,16 @@ export const actions = {
 		const f = await request.formData();
 		const id = String(f.get('id'));
 		const admin = f.get('admin') === '1';
-		if (!admin && id === locals.user!.id && admins() <= 1) return fail(400, { memberError: 'Someone has to stay an admin.' });
+		if (!admin && id === locals.user!.id && admins() <= 1) return fail(400, { memberError: translate(locals.locale, 'Someone has to stay an admin.') });
 		run('UPDATE users SET is_admin = ? WHERE id = ?', admin, id);
 	},
 	moveMember: async ({ request }) => {
 		const f = await request.formData();
 		run('UPDATE users SET household_id = ? WHERE id = ?', household(f), String(f.get('id')));
 	},
-	addHousehold: async ({ request }) => {
+	addHousehold: async ({ request, locals }) => {
 		const name = String((await request.formData()).get('name') ?? '').trim();
-		if (!name) return fail(400, { householdError: 'Name the household.' });
+		if (!name) return fail(400, { householdError: translate(locals.locale, 'Name the household.') });
 		run('INSERT INTO households (id, name) VALUES (?, ?)', crypto.randomUUID(), name.slice(0, 60));
 	},
 	renameHousehold: async ({ request }) => {
@@ -89,10 +90,10 @@ export const actions = {
 		const name = String(f.get('name') ?? '').trim();
 		if (name) run('UPDATE households SET name = ? WHERE id = ?', name.slice(0, 60), String(f.get('id')));
 	},
-	deleteHousehold: async ({ request }) => {
+	deleteHousehold: async ({ request, locals }) => {
 		const id = String((await request.formData()).get('id'));
-		if (id === 'home') return fail(400, { householdError: 'The first household can’t be deleted.' });
-		if (get('SELECT 1 FROM users WHERE household_id = ?', id)) return fail(400, { householdError: 'Move its members to another household first.' });
+		if (id === 'home') return fail(400, { householdError: translate(locals.locale, 'The first household can’t be deleted.') });
+		if (get('SELECT 1 FROM users WHERE household_id = ?', id)) return fail(400, { householdError: translate(locals.locale, 'Move its members to another household first.') });
 		tx(() => {
 			for (const t of ['meal_plan', 'pantry_items', 'meal_rules', 'webhooks', 'invites']) run(`DELETE FROM ${t} WHERE household_id = ?`, id);
 			run('DELETE FROM shopping_lists WHERE household_id = ?', id);
@@ -101,7 +102,7 @@ export const actions = {
 	},
 	remove: async ({ request, locals }) => {
 		const id = String((await request.formData()).get('id'));
-		if (id === locals.user!.id) return fail(400, { memberError: 'You can’t remove yourself.' });
+		if (id === locals.user!.id) return fail(400, { memberError: translate(locals.locale, 'You can’t remove yourself.') });
 		run('DELETE FROM users WHERE id = ?', id);
 	}
 };

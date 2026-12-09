@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { translate } from '$lib/i18n/core';
 import { aiConfig, chat } from '$lib/server/ai';
 import { setSetting } from '$lib/server/settings';
 
@@ -11,10 +12,10 @@ export const load = () => {
 };
 
 export const actions = {
-	save: async ({ request }) => {
+	save: async ({ request, locals }) => {
 		const f = await request.formData();
 		const baseUrl = String(f.get('baseUrl') ?? '').trim();
-		if (baseUrl && !/^https?:\/\//i.test(baseUrl)) return fail(400, { error: 'The address must start with http:// or https://' });
+		if (baseUrl && !/^https?:\/\//i.test(baseUrl)) return fail(400, { error: translate(locals.locale, 'The address must start with http:// or https://') });
 		setSetting('ai.baseUrl', baseUrl);
 		setSetting('ai.model', String(f.get('model') ?? '').trim());
 		setSetting('ai.visionModel', String(f.get('visionModel') ?? '').trim());
@@ -23,10 +24,10 @@ export const actions = {
 		if (f.get('clearKey') === 'on') setSetting('ai.apiKey', '');
 		return { saved: true };
 	},
-	test: async () => {
+	test: async ({ locals }) => {
 		try {
 			const out = await chat([{ role: 'user', content: 'Reply with the single word: ready' }]);
-			return { tested: `It answered: “${out.trim().slice(0, 80)}”` };
+			return { tested: translate(locals.locale, 'It answered: “{reply}”', { reply: out.trim().slice(0, 80) }) };
 		} catch (e) {
 			return fail(400, { error: (e as Error).message });
 		}

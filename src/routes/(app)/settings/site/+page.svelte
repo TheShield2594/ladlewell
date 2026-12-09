@@ -2,6 +2,7 @@
 	import { deserialize, enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
+	import { t } from '$lib/i18n';
 	let { data, form: raw } = $props();
 	const form = $derived(raw as { saved?: boolean; actionsSaved?: boolean; actionsError?: string; smtpSaved?: boolean; brandSaved?: boolean; brandError?: string; smtpTest?: string; smtpError?: string } | null);
 	import { invalidateAll } from '$app/navigation';
@@ -73,7 +74,7 @@
 			fd.set('maskable-512.png', await render(img, 512, Math.max(padding, 10) + 10), 'maskable-512.png');
 			const res = await fetch('?/brand', { method: 'POST', body: fd, headers: { 'x-sveltekit-action': 'true' } });
 			const out = deserialize(await res.text());
-			brandMessage = out.type === 'success' ? 'Saved. On iPhone, remove and re-add the home-screen icon to see the new one.' : out.type === 'failure' ? String(out.data?.brandError ?? 'Couldn’t save the logo.') : 'Couldn’t save the logo.';
+			brandMessage = out.type === 'success' ? t('Saved. On iPhone, remove and re-add the home-screen icon to see the new one.') : out.type === 'failure' ? String(out.data?.brandError ?? t('Couldn’t save the logo.')) : t('Couldn’t save the logo.');
 			if (out.type === 'success') {
 				logoFile = null;
 				brandForm?.reset();
@@ -88,118 +89,124 @@
 	let rows = $state(data.actions.length ? data.actions.map((a) => ({ ...a })) : [{ label: '', url: '' }]);
 </script>
 
-<svelte:head><title>Site · Settings · Ladlewell</title></svelte:head>
+<svelte:head><title>{t('Site')} · {t('Settings')} · Ladlewell</title></svelte:head>
 
 <section class="card pane stack">
-	<h2>Site</h2>
+	<h2>{t('Site')}</h2>
 	<form method="POST" action="?/site" use:enhance class="stack">
-		<label class="field"><span>Name shown in the browser tab and on sign-in</span><input class="input" name="name" value={data.site.name} maxlength="60" /></label>
-		<label class="row"><input type="checkbox" name="allowSignup" checked={data.site.allowSignup} /> Let anyone with the address create an account</label>
-		<p class="small muted">Leave this off and use invite links from Household instead, unless Ladlewell is only reachable on your home network.</p>
-		<div class="row"><button class="btn sm solid">Save</button>{#if form?.saved}<span class="small muted">Saved.</span>{/if}</div>
+		<label class="field"><span>{t('Name shown in the browser tab and on sign-in')}</span><input class="input" name="name" value={data.site.name} maxlength="60" /></label>
+		<label class="row"><input type="checkbox" name="allowSignup" checked={data.site.allowSignup} /> {t('Let anyone with the address create an account')}</label>
+		<p class="small muted">{t('Leave this off and use invite links from Household instead, unless Ladlewell is only reachable on your home network.')}</p>
+		<div class="row"><button class="btn sm solid">{t('Save')}</button>{#if form?.saved}<span class="small muted">{t('Saved.')}</span>{/if}</div>
 	</form>
 </section>
 
 <section class="card pane stack">
-	<h2>Logo</h2>
-	<p class="muted">Shown in the sidebar, on sign-in, as the browser tab icon, and as the app icon when someone adds Ladlewell to their iPhone or Android home screen. A square SVG or PNG works best.</p>
+	<h2>{t('Logo')}</h2>
+	<p class="muted">{t('Shown in the sidebar, on sign-in, as the browser tab icon, and as the app icon when someone adds Ladlewell to their iPhone or Android home screen. A square SVG or PNG works best.')}</p>
 	<div class="brand-row">
 		<div class="stack" style="gap:6px;align-items:center">
-			<span class="small muted">Now</span>
-			<img class="appicon" src={data.icons.apple} alt="Current home-screen icon" width="90" height="90" />
+			<span class="small muted">{t('Now')}</span>
+			<img class="appicon" src={data.icons.apple} alt={t('Current home-screen icon')} width="90" height="90" />
 		</div>
 		{#if iconPreview}
 			<div class="stack" style="gap:6px;align-items:center">
-				<span class="small muted">New</span>
-				<img class="appicon" src={iconPreview} alt="New home-screen icon" width="90" height="90" />
+				<span class="small muted">{t('New')}</span>
+				<img class="appicon" src={iconPreview} alt={t('New home-screen icon')} width="90" height="90" />
 			</div>
 		{/if}
 		<form bind:this={brandForm} class="stack grow" onsubmit={uploadBrand}>
 			<input class="input" type="file" name="logo" accept="image/svg+xml,image/png,image/jpeg,image/webp" onchange={pickLogo} />
 			<div class="row">
-				<label class="row small">Icon background <input type="color" bind:value={background} oninput={refreshPreview} /></label>
-				<label class="row small">Padding <input type="range" min="0" max="30" bind:value={padding} oninput={refreshPreview} /></label>
+				<label class="row small">{t('Icon background')} <input type="color" bind:value={background} oninput={refreshPreview} /></label>
+				<label class="row small">{t('Padding')} <input type="range" min="0" max="30" bind:value={padding} oninput={refreshPreview} /></label>
 			</div>
 			<div class="row">
-				<button class="btn sm solid" disabled={!logoFile || busy}>{busy ? 'Saving…' : 'Use this logo'}</button>
+				<button class="btn sm solid" disabled={!logoFile || busy}>{busy ? t('Saving…') : t('Use this logo')}</button>
 			</div>
 			{#if brandMessage}<p class="small muted">{brandMessage}</p>{/if}
 		</form>
 		{#if data.brand.logo}
-			<form method="POST" action="?/clearBrand" use:enhance={() => async ({ update }) => { brandMessage = 'Back to the ladle.'; iconPreview = null; await update(); }}>
-				<button class="btn sm ghost">Use the built-in ladle</button>
+			<form method="POST" action="?/clearBrand" use:enhance={() => async ({ update }) => { brandMessage = t('Back to the ladle.'); iconPreview = null; await update(); }}>
+				<button class="btn sm ghost">{t('Use the built-in ladle')}</button>
 			</form>
 		{/if}
 	</div>
 </section>
 
 <section class="card pane stack">
-	<h2>Sign-in providers</h2>
-	<p class="muted">Single sign-on is set with environment variables, using the same names as Mealie (<code class="mono">OIDC_*</code> and <code class="mono">LDAP_*</code>). See the README.</p>
+	<h2>{t('Sign-in providers')}</h2>
+	<p class="muted">{t('Single sign-on is set with environment variables, using the same names as Mealie')} (<code class="mono">OIDC_*</code> {t('and')} <code class="mono">LDAP_*</code>). {t('See the README.')}</p>
 	<ul class="rows small">
 		<li>
 			<b class="grow">OpenID Connect</b>
 			{#if data.sso.oidc}
-				<span>On: “Sign in with {data.sso.oidc.name}”{data.sso.oidc.autoRedirect ? ', opens automatically' : ''}{data.sso.oidc.signup ? '' : ', existing accounts only'}{data.sso.oidc.adminGroup ? `, admins: ${data.sso.oidc.adminGroup}` : ''}{data.sso.oidc.userGroup ? `, users: ${data.sso.oidc.userGroup}` : ''}</span>
-			{:else}<span class="muted">Off</span>{/if}
+				<span>{[
+					t('On: “Sign in with {name}”', { name: data.sso.oidc.name }),
+					data.sso.oidc.autoRedirect && t('opens automatically'),
+					!data.sso.oidc.signup && t('existing accounts only'),
+					data.sso.oidc.adminGroup && t('admins: {group}', { group: data.sso.oidc.adminGroup }),
+					data.sso.oidc.userGroup && t('users: {group}', { group: data.sso.oidc.userGroup })
+				].filter(Boolean).join(', ')}</span>
+			{:else}<span class="muted">{t('Off')}</span>{/if}
 		</li>
-		{#if data.sso.oidc}<li><span class="grow muted">Redirect URI to give your provider</span><code class="mono">{page.url.origin}/auth/oidc/callback</code></li>{/if}
+		{#if data.sso.oidc}<li><span class="grow muted">{t('Redirect URI to give your provider')}</span><code class="mono">{page.url.origin}/auth/oidc/callback</code></li>{/if}
 		<li>
 			<b class="grow">LDAP</b>
-			{#if data.sso.ldap}<span>On: {data.sso.ldap.url}, {data.sso.ldap.baseDn}{data.sso.ldap.admin ? ', admin filter set' : ''}</span>{:else}<span class="muted">Off</span>{/if}
+			{#if data.sso.ldap}<span>{t('On: {url}, {baseDn}', { url: data.sso.ldap.url, baseDn: data.sso.ldap.baseDn })}{data.sso.ldap.admin ? ', ' + t('admin filter set') : ''}</span>{:else}<span class="muted">{t('Off')}</span>{/if}
 		</li>
 	</ul>
 </section>
 
 <section class="card pane stack">
-	<h2>Email</h2>
-	<p class="muted">Used for “Forgot password” and emailed invites. Any SMTP provider works (Fastmail, Gmail app passwords, Postmark, a home relay…).</p>
+	<h2>{t('Email')}</h2>
+	<p class="muted">{t('Used for “Forgot password” and emailed invites. Any SMTP provider works (Fastmail, Gmail app passwords, Postmark, a home relay…).')}</p>
 	{#if data.smtpFromEnv}
-		<p class="small">Set by the <code class="mono">SMTP_*</code> environment variables on this server; they win over anything saved here.</p>
+		<p class="small">{t('Set by the')} <code class="mono">SMTP_*</code> {t('environment variables on this server; they win over anything saved here.')}</p>
 	{/if}
 	<form method="POST" action="?/smtp" use:enhance={() => ({ update }) => update({ reset: false })} class="stack">
 		<div class="row">
-			<label class="field" style="flex:3;min-width:200px"><span>Server</span><input class="input" name="host" value={data.smtp.host} placeholder="smtp.example.com" /></label>
-			<label class="field" style="flex:1;min-width:90px"><span>Port</span><input class="input" name="port" type="number" value={data.smtp.port} placeholder="587" /></label>
-			<label class="field" style="flex:2;min-width:150px"><span>Security</span>
+			<label class="field" style="flex:3;min-width:200px"><span>{t('Server')}</span><input class="input" name="host" value={data.smtp.host} placeholder="smtp.example.com" /></label>
+			<label class="field" style="flex:1;min-width:90px"><span>{t('Port')}</span><input class="input" name="port" type="number" value={data.smtp.port} placeholder="587" /></label>
+			<label class="field" style="flex:2;min-width:150px"><span>{t('Security')}</span>
 				<select class="select" name="security">
 					<option value="starttls" selected={data.smtp.security === 'starttls'}>STARTTLS (587)</option>
 					<option value="tls" selected={data.smtp.security === 'tls'}>TLS (465)</option>
-					<option value="none" selected={data.smtp.security === 'none'}>None (local relay)</option>
+					<option value="none" selected={data.smtp.security === 'none'}>{t('None (local relay)')}</option>
 				</select>
 			</label>
 		</div>
 		<div class="row">
-			<label class="field" style="flex:1;min-width:180px"><span>User name</span><input class="input" name="user" value={data.smtp.user} autocomplete="off" /></label>
-			<label class="field" style="flex:1;min-width:180px"><span>Password</span><input class="input" name="password" type="password" autocomplete="new-password" placeholder={data.smtp.hasPassword ? 'Saved; leave blank to keep' : ''} /></label>
+			<label class="field" style="flex:1;min-width:180px"><span>{t('User name')}</span><input class="input" name="user" value={data.smtp.user} autocomplete="off" /></label>
+			<label class="field" style="flex:1;min-width:180px"><span>{t('Password')}</span><input class="input" name="password" type="password" autocomplete="new-password" placeholder={data.smtp.hasPassword ? t('Saved; leave blank to keep') : ''} /></label>
 		</div>
-		{#if data.smtp.hasPassword}<label class="row small"><input type="checkbox" name="clearPassword" /> Forget the saved password</label>{/if}
-		<label class="field"><span>From</span><input class="input" name="from" value={data.smtp.from} placeholder="Ladlewell <recipes@example.com>" /></label>
-		<div class="row"><button class="btn sm solid">Save email settings</button>{#if form?.smtpSaved}<span class="small muted">Saved.</span>{/if}</div>
+		{#if data.smtp.hasPassword}<label class="row small"><input type="checkbox" name="clearPassword" /> {t('Forget the saved password')}</label>{/if}
+		<label class="field"><span>{t('From')}</span><input class="input" name="from" value={data.smtp.from} placeholder="Ladlewell <recipes@example.com>" /></label>
+		<div class="row"><button class="btn sm solid">{t('Save email settings')}</button>{#if form?.smtpSaved}<span class="small muted">{t('Saved.')}</span>{/if}</div>
 	</form>
 	<form method="POST" action="?/testMail" use:enhance class="row">
-		<input class="input" style="flex:1;min-width:200px" name="to" type="email" placeholder="Send a test to {data.user?.email}" />
-		<button class="btn sm">Send test email</button>
+		<input class="input" style="flex:1;min-width:200px" name="to" type="email" placeholder={t('Send a test to {email}', { email: data.user?.email })} />
+		<button class="btn sm">{t('Send test email')}</button>
 	</form>
 	{#if form?.smtpTest}<p class="ok small">{form.smtpTest}</p>{/if}
 	{#if form?.smtpError}<p class="err small">{form.smtpError}</p>{/if}
 </section>
 
 <section class="card pane stack">
-	<h2>Recipe actions</h2>
-	<p class="muted">Custom links in every recipe’s ⋯ menu, like Mealie’s recipe actions. Use <code class="mono">{'{name}'}</code>, <code class="mono">{'{slug}'}</code>, <code class="mono">{'{id}'}</code> or <code class="mono">{'{url}'}</code> (the source page).</p>
+	<h2>{t('Recipe actions')}</h2>
+	<p class="muted">{t('Custom links in every recipe’s ⋯ menu, like Mealie’s recipe actions. Use')} <code class="mono">{'{name}'}</code>, <code class="mono">{'{slug}'}</code>, <code class="mono">{'{id}'}</code> {t('or')} <code class="mono">{'{url}'}</code> {t('(the source page).')}</p>
 	<form method="POST" action="?/recipeActions" use:enhance={() => ({ update }) => update({ reset: false })} class="stack">
 		{#each rows as row, i}
 			<div class="row" style="flex-wrap:nowrap">
-				<input class="input" style="flex:1" name="label" placeholder="Label, e.g. Find on YouTube" bind:value={row.label} />
+				<input class="input" style="flex:1" name="label" placeholder={t('Label, e.g. Find on YouTube')} bind:value={row.label} />
 				<input class="input" style="flex:2" name="url" placeholder={'https://www.youtube.com/results?search_query={name}'} bind:value={row.url} />
-				<button type="button" class="icon-btn" aria-label="Remove" onclick={() => (rows = rows.filter((_, j) => j !== i))}><Icon name="x" size={16} /></button>
+				<button type="button" class="icon-btn" aria-label={t('Remove')} onclick={() => (rows = rows.filter((_, j) => j !== i))}><Icon name="x" size={16} /></button>
 			</div>
 		{/each}
 		<div class="row">
-			<button type="button" class="btn sm ghost" onclick={() => (rows = [...rows, { label: '', url: '' }])}><Icon name="plus" size={16} /> Add a link</button>
-			<button class="btn sm solid">Save actions</button>
-			{#if form?.actionsSaved}<span class="small muted">Saved.</span>{/if}
+			<button type="button" class="btn sm ghost" onclick={() => (rows = [...rows, { label: '', url: '' }])}><Icon name="plus" size={16} /> {t('Add a link')}</button>
+			<button class="btn sm solid">{t('Save actions')}</button>
+			{#if form?.actionsSaved}<span class="small muted">{t('Saved.')}</span>{/if}
 			{#if form?.actionsError}<span class="small err">{form.actionsError}</span>{/if}
 		</div>
 	</form>
