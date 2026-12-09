@@ -66,7 +66,7 @@
 				{#if hero}
 					<h1>{t('Tonight:')} <em>{hero.name ?? hero.title}</em></h1>
 					<div class="row">
-						{#if hero.minutes}<span class="chip"><Icon name="clock" size={16} />{formatMinutes(hero.minutes)}</span>{/if}
+						{#if hero.minutes}<span class="chip"><Icon name="clock" size={16} />{formatMinutes(hero.minutes, locale())}</span>{/if}
 						{#if hero.slug}
 							<a class="btn solid sm" href="/r/{hero.slug}/cook"><Icon name="play" size={14} /> {t('Start cooking')}</a>
 							<a class="btn sm" href="/r/{hero.slug}">{t('View recipe')}</a>

@@ -3,7 +3,7 @@
 	import { formatMinutes } from '$lib/format';
 	import Icon from './Icon.svelte';
 	import Plate from './Plate.svelte';
-	import { t } from '$lib/i18n';
+	import { t, locale } from '$lib/i18n';
 	let { r }: { r: RecipeSummary } = $props();
 </script>
 
@@ -12,7 +12,7 @@
 	<div class="meta">
 		<h3>{r.name}</h3>
 		<div class="row small muted" style="gap:12px">
-			{#if r.totalMinutes}<span class="row" style="gap:5px"><Icon name="clock" size={14} />{formatMinutes(r.totalMinutes)}</span>{/if}
+			{#if r.totalMinutes}<span class="row" style="gap:5px"><Icon name="clock" size={14} />{formatMinutes(r.totalMinutes, locale())}</span>{/if}
 			{#if r.rating}<span class="row" style="gap:4px"><Icon name="star" size={13} fill />{r.rating}</span>{/if}
 			{#if r.favorite}<span class="row" style="gap:4px" aria-label={t('Favorite')}><Icon name="heart" size={13} fill /></span>{/if}
 		</div>

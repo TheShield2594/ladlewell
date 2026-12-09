@@ -23,7 +23,7 @@
 		<fieldset class="stack" style="gap:6px">
 			<legend class="small muted">{t('And whenever…')}</legend>
 			{#each Object.entries(data.events) as [key, label]}
-				<label class="row small"><input type="checkbox" name="events" value={key} checked={JSON.parse(h.events).includes(key)} /> {label} <span class="mono muted">{key}</span></label>
+				<label class="row small"><input type="checkbox" name="events" value={key} checked={JSON.parse(h.events).includes(key)} /> {t(label)} <span class="mono muted">{key}</span></label>
 			{/each}
 		</fieldset>
 		{#if h.id}<label class="row small"><input type="checkbox" name="enabled" checked={!!h.enabled} /> {t('Enabled')}</label>{/if}

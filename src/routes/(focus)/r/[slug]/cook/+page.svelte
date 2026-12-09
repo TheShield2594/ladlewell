@@ -5,7 +5,7 @@
 	import Plate from '$lib/components/Plate.svelte';
 	import TimerSheet from '$lib/components/TimerSheet.svelte';
 	import { formatClock, formatMinutes, ingredientColumns } from '$lib/format';
-	import { t } from '$lib/i18n';
+	import { t, locale } from '$lib/i18n';
 
 	let { data, form } = $props();
 	const r = data.recipe;
@@ -160,7 +160,7 @@
 	</section>
 
 	<div class="chips">
-		{#if steps[step].timerSeconds}<span class="chip"><Icon name="clock" size={17} />{formatMinutes(Math.round(steps[step].timerSeconds! / 60)) || `${steps[step].timerSeconds}s`}</span>{/if}
+		{#if steps[step].timerSeconds}<span class="chip"><Icon name="clock" size={17} />{formatMinutes(Math.round(steps[step].timerSeconds! / 60), locale()) || `${steps[step].timerSeconds}s`}</span>{/if}
 		{#if r.cookTemp}<span class="chip"><Icon name="thermo" size={17} />{r.cookTemp}</span>{/if}
 		{#if !steps[step].timerSeconds}<button class="chip" onclick={() => (sheet = true)}><Icon name="plus" size={16} /> {t('Timer')}</button>{/if}
 	</div>

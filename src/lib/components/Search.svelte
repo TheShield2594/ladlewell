@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { t } from '$lib/i18n';
+	import { t, locale } from '$lib/i18n';
 	import Icon from './Icon.svelte';
 	import type { RecipeSummary } from '$lib/types';
 	import { formatMinutes } from '$lib/format';
@@ -44,7 +44,7 @@
 				<button class:sel={i === sel} onmouseenter={() => (sel = i)} onclick={() => onpick(r.slug)}>
 					<span class="thumb">{#if r.image}<img src="/images/{r.image}" alt="" />{/if}</span>
 					<span class="nm serif">{r.name}</span>
-					{#if r.totalMinutes}<span class="muted small">{formatMinutes(r.totalMinutes)}</span>{/if}
+					{#if r.totalMinutes}<span class="muted small">{formatMinutes(r.totalMinutes, locale())}</span>{/if}
 				</button>
 			</li>
 		{:else}

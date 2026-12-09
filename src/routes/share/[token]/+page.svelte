@@ -2,7 +2,7 @@
 	import Logo from '$lib/components/Logo.svelte';
 	import Plate from '$lib/components/Plate.svelte';
 	import { formatMinutes, ingredientColumns } from '$lib/format';
-	import { t } from '$lib/i18n';
+	import { t, locale } from '$lib/i18n';
 	let { data } = $props();
 	const r = data.recipe;
 </script>
@@ -13,7 +13,7 @@
 	<div style="width:min(300px,70vw);margin:0 auto"><Plate src={r.image} alt={r.name} /></div>
 	<div class="stack" style="gap:10px;text-align:center">
 		<h1>{r.name}</h1>
-		{#if r.totalMinutes}<p class="muted">{formatMinutes(r.totalMinutes)}{r.servings ? ` · ${t('serves {n}', { n: r.servings })}` : ''}</p>{/if}
+		{#if r.totalMinutes}<p class="muted">{formatMinutes(r.totalMinutes, locale())}{r.servings ? ` · ${t('serves {n}', { n: r.servings })}` : ''}</p>{/if}
 		{#if r.description}<p class="serif" style="font-size:17px">{r.description}</p>{/if}
 	</div>
 	<section class="stack" style="gap:4px"><h2>{t('Ingredients')}</h2>

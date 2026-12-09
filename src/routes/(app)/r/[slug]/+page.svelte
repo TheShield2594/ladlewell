@@ -97,7 +97,7 @@
 		<div class="visual">
 			<div class="plate-big"><Plate src={r.image} alt={r.name} /></div>
 			<div class="chips">
-				{#if minutes}<span class="chip"><Icon name="clock" size={17} />{formatMinutes(minutes)}</span>{/if}
+				{#if minutes}<span class="chip"><Icon name="clock" size={17} />{formatMinutes(minutes, locale())}</span>{/if}
 				{#if r.cookTemp}<span class="chip"><Icon name="thermo" size={17} />{r.cookTemp}</span>{/if}
 				<a class="chip cook" href="/r/{r.slug}/cook">{t('Cook')}</a>
 			</div>
@@ -131,8 +131,8 @@
 				<h1>{r.name}</h1>
 				<div class="row muted small" style="gap:14px">
 					<form method="POST" action="?/rate" use:enhance class="row"><Stars value={r.rating} name="rating" /></form>
-					{#if r.prepMinutes}<span>{t('Prep {time}', { time: formatMinutes(r.prepMinutes) })}</span>{/if}
-					{#if r.cookMinutes}<span>{t('Cook {time}', { time: formatMinutes(r.cookMinutes) })}</span>{/if}
+					{#if r.prepMinutes}<span>{t('Prep {time}', { time: formatMinutes(r.prepMinutes, locale()) })}</span>{/if}
+					{#if r.cookMinutes}<span>{t('Cook {time}', { time: formatMinutes(r.cookMinutes, locale()) })}</span>{/if}
 					{#if r.settings.locked}<span class="row" style="gap:4px" title={t('Locked')}><Icon name="settings" size={14} /> {t('Locked')}</span>{/if}
 				{#if r.lastMade}<span>{t('Last made {date}', { date: new Date(r.lastMade + 'Z').toLocaleDateString(locale()) })}</span>{/if}
 				</div>
@@ -195,7 +195,7 @@
 									{#if s.ingredients?.length}
 										<ul class="uses">{#each s.ingredients as k}{@const ing = r.ingredients[k]}{#if ing}{@const c = ingredientColumns(ing, scale, units)}<li>{c.amount ? `${c.amount} ` : ''}{c.what}</li>{/if}{/each}</ul>
 									{/if}
-									{#if s.timerSeconds}<a class="chip soft timer" href="/r/{r.slug}/cook?step={n}"><Icon name="clock" size={15} /> {t('{time} timer', { time: formatMinutes(Math.round(s.timerSeconds / 60)) || `${s.timerSeconds}s` })}</a>{/if}
+									{#if s.timerSeconds}<a class="chip soft timer" href="/r/{r.slug}/cook?step={n}"><Icon name="clock" size={15} /> {t('{time} timer', { time: formatMinutes(Math.round(s.timerSeconds / 60), locale()) || `${s.timerSeconds}s` })}</a>{/if}
 								</div>
 							</li>
 						{/each}

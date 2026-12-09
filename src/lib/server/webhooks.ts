@@ -1,14 +1,17 @@
 import { all, run } from './db';
 import { isoDate } from '$lib/format';
 
+/** Marks a label for the translation catalog; translated where it's shown. */
+const t = (s: string) => s;
+
 export const EVENTS = {
-	'recipe.created': 'A recipe is added',
-	'recipe.updated': 'A recipe is edited',
-	'recipe.deleted': 'A recipe is deleted',
-	'recipe.made': 'Someone logs “I made this”',
-	'mealplan.created': 'A meal is planned',
-	'shopping.updated': 'A shopping list changes',
-	'import.finished': 'An import finishes'
+	'recipe.created': t('A recipe is added'),
+	'recipe.updated': t('A recipe is edited'),
+	'recipe.deleted': t('A recipe is deleted'),
+	'recipe.made': t('Someone logs “I made this”'),
+	'mealplan.created': t('A meal is planned'),
+	'shopping.updated': t('A shopping list changes'),
+	'import.finished': t('An import finishes')
 } as const;
 export type EventName = keyof typeof EVENTS;
 
