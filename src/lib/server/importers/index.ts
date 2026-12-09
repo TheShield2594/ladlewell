@@ -79,7 +79,8 @@ function ladlewellExport(files: Files): ImportBundle {
 		recipes: (data.recipes ?? []).map((r: any) => ({
 			externalId: r.id,
 			slug: r.slug,
-			draft: r,
+			// A food's own substitutes travel on its ingredients' display details.
+			draft: { ...r, ingredients: (r.ingredients ?? []).map((i: any) => (i.meta?.foodSubstitutes ? { ...i, foodSubstitutes: i.meta.foodSubstitutes } : i)) },
 			image: r.image ? files[`${dir}images/${r.image}`] ?? null : null,
 			rating: r.rating,
 			favorite: r.favorite

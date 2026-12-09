@@ -48,6 +48,20 @@ function foodName(f: O | null | undefined, qty: number | null): string | null {
 	return pick(f, 'name') ?? null;
 }
 
+/** Mealie substitutions ({ substituteFood: { name }, note }) as text: "Greek yogurt (thinned)". */
+export function substitutionsOf(list: unknown): string[] {
+	if (!Array.isArray(list)) return [];
+	return (list as O[])
+		.slice()
+		.sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+		.map((x) => {
+			const food = nameOf(pick(x, 'substituteFood', 'substitute_food'));
+			const note = pick(x, 'note') ? String(pick(x, 'note')).trim() : '';
+			return food ? (note ? `${food} (${note})` : food) : note;
+		})
+		.filter(Boolean);
+}
+
 export function normalizeMealieIngredients(list: O[], disableAmount = false): Ingredient[] {
 	let section: string | null = null;
 	return (list ?? []).map((i): Ingredient => {
@@ -60,6 +74,9 @@ export function normalizeMealieIngredients(list: O[], disableAmount = false): In
 		const note = pick(i, 'note');
 		const original = pick(i, 'originalText', 'original_text');
 		const referenced = nameOf(pick(i, 'referencedRecipe', 'referenced_recipe'));
+		const subs = substitutionsOf(pick(i, 'substitutions'));
+		const foodSubs = substitutionsOf(food?.substitutions);
+		const extra = { ...(subs.length ? { substitutes: subs } : {}), ...(foodSubs.length ? { foodSubstitutes: foodSubs } : {}) };
 
 		if (food || unit || referenced) {
 			const f = foodName(food, qty) ?? referenced;
@@ -70,14 +87,15 @@ export function normalizeMealieIngredients(list: O[], disableAmount = false): In
 				food: f,
 				note: note ? String(note) : null,
 				originalText: original ?? pick(i, 'display') ?? null,
-				...(referenced ? { refName: referenced, refSlug: (pick(i, 'referencedRecipe', 'referenced_recipe') as { slug?: string } | null)?.slug ?? null } : {})
+				...(referenced ? { refName: referenced, refSlug: (pick(i, 'referencedRecipe', 'referenced_recipe') as { slug?: string } | null)?.slug ?? null } : {}),
+				...extra
 			};
 		}
 		// Unparsed Mealie ingredient: the whole line lives in `note` (quantity is often a bogus 1).
 		const line = String(note || pick(i, 'display') || original || '').trim();
 		if (!line) return { section, note: '' };
 		const parsed = parseIngredient(line);
-		return { ...parsed, section, originalText: original ?? line };
+		return { ...parsed, section, originalText: original ?? line, ...extra };
 	});
 }
 
@@ -428,8 +446,18 @@ export function mealieBackup(files: Files, opts: { preferUserEmail?: string | nu
 	}
 	void root;
 
+	// The fork's substitutions: per ingredient line and per food, each a food and/or a note.
+	const withSubFood = (x: O) => ({ ...x, substitute_food: x.substitute_food_id ? foods.get(normId(x.substitute_food_id)) : null });
+	const lineSubs = groupBy(T('recipes_ingredients_substitutions'), 'ingredient_id');
+	const foodSubs = groupBy(T('ingredient_foods_substitutions'), 'food_id');
 	function hydrate(ing: O): O {
-		return { ...ing, unit: ing.unit_id ? units.get(normId(ing.unit_id)) : null, food: ing.food_id ? foods.get(normId(ing.food_id)) : null };
+		const food = ing.food_id ? foods.get(normId(ing.food_id)) : null;
+		return {
+			...ing,
+			unit: ing.unit_id ? units.get(normId(ing.unit_id)) : null,
+			food: food ? { ...food, substitutions: (foodSubs.get(normId(food.id)) ?? []).map(withSubFood) } : null,
+			substitutions: (lineSubs.get(normId(ing.id)) ?? []).map(withSubFood)
+		};
 	}
 
 	function* recipes(): Generator<ImportedRecipe> {

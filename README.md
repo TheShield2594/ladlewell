@@ -9,13 +9,13 @@
 
 ## What it does
 
-- **Recipes.** Import from any recipe website, paste text, HTML or JSON, write them by hand, read a cookbook page from a photo or ask AI for one (with an AI provider), or bring a whole library over (see below). Link sub-recipes with `[[Recipe name]]`, attach PDFs and scans, switch between metric and US units, duplicate, lock, and tag or delete many at once. Ingredients are parsed into amount / unit / food, so recipes **scale** and **shop** properly. Sections, notes, nutrition, tools, tags and categories are all supported. The **ingredient parser** page lets you fix amount / unit / food / note line by line (by rules or with AI) and pick exactly which ingredients each step uses.
+- **Recipes.** Import from any recipe website, paste text, HTML or JSON, write them by hand, read a cookbook page from a photo or ask AI for one (with an AI provider), or bring a whole library over (see below). Link sub-recipes with `[[Recipe name]]`, attach PDFs and scans, switch between metric and US units, duplicate, lock, and tag or delete many at once. Ingredients are parsed into amount / unit / food, so recipes **scale** and **shop** properly. Sections, notes, nutrition, tools, tags and categories are all supported, and any ingredient can list **substitutes** (“or Greek yogurt”). The **ingredient parser** page lets you fix amount / unit / food / note line by line (by rules or with AI) and pick exactly which ingredients each step uses.
 - **Cook mode.** One step at a time on a full screen. The plate sits inside a progress ring, with a big countdown under it. Timers are picked up from the step text ("simmer for 20 minutes"), several can run at once, and you get a chime, a vibration and a notification when one finishes. It also highlights the ingredients the step uses, keeps the screen awake, and lets you move with swipes or the arrow keys.
 - **Kitchen journal.** Log "I made this" with a photo and notes for next time. Ratings and favorites are per person.
-- **Cookbooks.** Saved shelves (by category, tag, tool, time or favorites) in the sidebar that fill themselves as you add recipes. **Organize** renames and merges tags, categories, tools, foods and units everywhere at once.
+- **Cookbooks.** Saved shelves (by category, tag, tool, time or favorites) in the sidebar that fill themselves as you add recipes. **Organize** renames and merges tags, categories, tools, foods and units everywhere at once, and keeps food and unit records: plurals, other names, abbreviations, fraction display, each food's aisle, “always on hand” and substitutes, with starter sets in every supported language.
 - **Meal plan.** A week view with breakfast through dessert. You can drag entries between days, add a note-only entry ("eating out"), or press "surprise me" to get a recipe you haven't cooked lately. **Rules** (e.g. Friday dinner → #pizza) steer the picks, **Fill the week** plans every empty dinner, and a private **calendar feed** puts the plan in your phone's calendar. **Shop for the week** builds the list in one tap.
-- **Shopping lists.** Items are grouped by aisle (change one and it's remembered), and ingredients merge across recipes. Tap to edit, drag to reorder. Anything already in the pantry is skipped. The list keeps working offline (changes queue up and sync when you're back). **Put away** moves checked items into the pantry.
-- **Pantry.** Track locations, use-by dates and minimum stock, and send whatever is running low to your list with **Restock**. **What can I make?** ranks recipes by what you already have.
+- **Shopping lists.** Items are grouped by colour-coded aisles in each list's own store order (change an item's aisle and it's remembered), and ingredients merge across recipes. The list shows which recipes are on it, and taking one off removes only what it added. Tap to edit, drag to reorder. Anything already in the pantry is skipped. The list keeps working offline (changes queue up and sync when you're back). **Put away** moves checked items into the pantry.
+- **Pantry.** Track locations, use-by dates and minimum stock, and send whatever is running low to your list with **Restock**. Recipes show what the pantry has, and “I made this” takes what you used off it. **What can I make?** ranks recipes by what you already have.
 - **Households.** Several households can share one server: recipes, cookbooks and foods are shared, while each household keeps its own meal plan, shopping lists, pantry, rules and webhooks. Accounts come by invite link (emailed if you set up SMTP), with **Forgot password** by email, sign-in with **OpenID Connect** (Authentik, Authelia, Keycloak, Google…) or **LDAP**, light and dark themes, ⌘K / `/` search, share links for single recipes, printing, and a full export. Recipes you've opened work offline.
 - **Languages.** English, Deutsch, Español, Français, Italiano, Nederlands and Português. Each person picks theirs in Settings, otherwise the browser's language is used. Adding a language is one JSON file in `src/lib/i18n/`; `npm run i18n` shows what's missing.
 - **On your phone.** Add it to your iPhone or Android home screen and it opens full-screen like an app, with your own logo as the icon if you upload one (Settings → Site).
@@ -41,8 +41,19 @@ What Ladlewell does and doesn't do compared with the Mealie fork is tracked in [
 
 ## Run it
 
+With Docker, using the published image (linux/amd64 and linux/arm64):
+
 ```bash
+curl -O https://raw.githubusercontent.com/TheShield2594/ladlewell/main/docker-compose.yml
 docker compose up -d
+```
+
+or without Compose:
+
+```bash
+docker run -d --name ladlewell --restart unless-stopped -p 3000:3000 \
+  -e ORIGIN=http://localhost:3000 -v ladlewell-data:/data \
+  ghcr.io/theshield2594/ladlewell:latest
 ```
 
 Open http://localhost:3000 and create the first account. If you serve it from a different address, set `ORIGIN` in `docker-compose.yml` to that address. Data (a SQLite database and photos) lives in the `/data` volume.
@@ -91,6 +102,8 @@ These use the same names as Mealie's, so an existing Mealie setup can be copied 
 | `LDAP_ENABLE_STARTTLS`, `LDAP_TLS_INSECURE`, `LDAP_TLS_CACERTFILE` | | |
 
 Existing accounts are matched by email, so people keep their ratings and favorites when you switch them to single sign-on.
+
+To upgrade, `docker compose pull && docker compose up -d`; the database is migrated on start. Releases and their notes are on the [Releases page](https://github.com/TheShield2594/ladlewell/releases).
 
 Backups go to `/data/backups`. **Restore** in Settings → Backups is applied when Ladlewell next starts; with Docker's `restart: unless-stopped` the **Restart now** button does that for you.
 

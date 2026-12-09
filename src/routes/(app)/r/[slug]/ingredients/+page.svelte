@@ -9,13 +9,15 @@
 	let { data } = $props();
 	const r = data.recipe;
 
-	type Row = { section: string | null; quantity: string; unit: string; food: string; note: string; originalText: string | null; refSlug?: string | null; refName?: string | null };
+	type Row = { section: string | null; quantity: string; unit: string; food: string; note: string; subs: string; subsWas: string[]; originalText: string | null; refSlug?: string | null; refName?: string | null };
 	const toRow = (i: Ingredient): Row => ({
 		section: i.section ?? null,
 		quantity: i.quantity ? formatQuantity(i.quantity) : '',
 		unit: i.unit ?? '',
 		food: i.food ?? '',
 		note: i.note ?? '',
+		subs: (i.substitutes ?? []).join('; '),
+		subsWas: i.substitutes ?? [],
 		originalText: i.originalText ?? null,
 		refSlug: i.refSlug,
 		refName: i.refName
@@ -31,10 +33,13 @@
 	}
 	const source = (row: Row) => row.originalText || ingredientText({ quantity: qty(row.quantity), unit: row.unit || null, food: row.food || null, note: row.note || null });
 	const unparsed = (row: Row) => !row.food.trim();
+	/** Untouched, the list stays as it was (an entry may itself contain a ";"). */
+	const substitutesOfRow = (row: Row) =>
+		row.subs === row.subsWas.join('; ') ? row.subsWas : row.subs.split(';').map((x) => x.trim()).filter(Boolean);
 
 	function reparse(n: number) {
 		const p = parseIngredient(source(rows[n]));
-		rows[n] = { ...rows[n], ...toRow({ ...p, section: rows[n].section, originalText: rows[n].originalText }), refSlug: rows[n].refSlug, refName: rows[n].refName };
+		rows[n] = { ...rows[n], ...toRow({ ...p, section: rows[n].section, originalText: rows[n].originalText }), subs: rows[n].subs, subsWas: rows[n].subsWas, refSlug: rows[n].refSlug, refName: rows[n].refName };
 	}
 	const reparseAll = () => rows.forEach((_, n) => reparse(n));
 
@@ -67,7 +72,7 @@
 			const res = deserialize(await (await fetch('?/ai', { method: 'POST', body: fd, headers: { 'x-sveltekit-action': 'true' } })).text());
 			if (res.type === 'success') {
 				const parsed = (res.data as { parsed: { quantity: number | null; unit: string | null; food: string | null; note: string | null }[] }).parsed;
-				rows = rows.map((row, n) => (parsed[n] ? { ...row, ...toRow({ ...parsed[n], section: row.section, originalText: row.originalText }), refSlug: row.refSlug, refName: row.refName } : row));
+				rows = rows.map((row, n) => (parsed[n] ? { ...row, ...toRow({ ...parsed[n], section: row.section, originalText: row.originalText }), subs: row.subs, subsWas: row.subsWas, refSlug: row.refSlug, refName: row.refName } : row));
 			} else if (res.type === 'failure') error = String((res.data as { error?: string })?.error ?? t('The AI couldn’t parse these.'));
 		} finally {
 			busy = '';
@@ -76,7 +81,7 @@
 
 	const payload = $derived(
 		JSON.stringify({
-			ingredients: rows.map((row) => ({ section: row.section, quantity: qty(row.quantity), unit: row.unit, food: row.food, note: row.note, originalText: row.originalText })),
+			ingredients: rows.map((row) => ({ section: row.section, quantity: qty(row.quantity), unit: row.unit, food: row.food, note: row.note, substitutes: substitutesOfRow(row), originalText: row.originalText })),
 			links
 		})
 	);
@@ -115,6 +120,7 @@
 						<input class="input" aria-label={t('Note')} bind:value={row.note} placeholder={t('Note')} />
 						<button class="icon-btn" type="button" title={t('Parse this line again')} aria-label={t('Parse line {n} again', { n: n + 1 })} onclick={() => reparse(n)}><Icon name="list" size={16} /></button>
 					</div>
+					<input class="input subs-in" aria-label={t('Substitutes for line {n}', { n: n + 1 })} bind:value={row.subs} placeholder={t('Substitutes, e.g. Greek yogurt; crème fraîche')} />
 				</li>
 			{/each}
 		</ol>
@@ -162,6 +168,7 @@
 	.ing.unparsed { background: color-mix(in srgb, var(--ember) 10%, transparent); }
 	.ing .input { min-height: 38px; padding: 6px 10px; font-size: 15px; }
 	.orig { padding-left: 2px; }
+	.ing .subs-in { min-height: 32px; font-size: 13px; padding: 4px 10px; border-style: dashed; }
 	.sec { margin-top: 8px; }
 	.warn { background: color-mix(in srgb, var(--ember) 18%, transparent); }
 	.steps p { font-family: var(--serif); font-size: 16px; line-height: 1.5; }

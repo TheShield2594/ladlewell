@@ -1,5 +1,6 @@
 import { all, get, run, tx } from './db';
 import { slugify } from '$lib/format';
+import { canonFood, canonUnit, foodRecord, foodRecords, renameRecord, saveFood, unitRecords } from './foods';
 
 export type TermKind = 'tag' | 'category' | 'tool';
 
@@ -33,53 +34,84 @@ export const deleteTerm = (id: string) => run('DELETE FROM terms WHERE id = ?', 
 /** Foods and units are text on ingredients, list items and the pantry; these edit them everywhere at once. */
 const FOOD_TABLES = ['recipe_ingredients', 'shopping_items', 'pantry_items'];
 
+/** Usage keyed by the record a spelling belongs to, so "tbsp" counts toward "tablespoon". Recipes are counted once. */
+function byRecord(used: { name: string; recipe_id: string | null; uses: number }[], canon: (s: string) => string | null) {
+	const m = new Map<string, { name: string; ids: Set<string>; uses: number }>();
+	for (const u of used) {
+		const name = canon(u.name) ?? u.name;
+		const k = name.toLowerCase();
+		const cur = m.get(k) ?? { name, ids: new Set<string>(), uses: 0 };
+		if (u.recipe_id) cur.ids.add(u.recipe_id);
+		cur.uses += u.uses;
+		m.set(k, cur);
+	}
+	return new Map([...m].map(([k, v]) => [k, { name: v.name, recipes: v.ids.size, uses: v.uses }]));
+}
+
+/** Every food in use or with a record, with its record's details. */
 export function foods() {
-	return all<{ name: string; recipes: number; uses: number; aisle: string | null }>(
+	const used = all<{ name: string; recipe_id: string | null; uses: number }>(
 		`WITH f AS (
 			SELECT food, recipe_id FROM recipe_ingredients WHERE food IS NOT NULL
 			UNION ALL SELECT food, NULL FROM shopping_items WHERE food IS NOT NULL
 			UNION ALL SELECT food, NULL FROM pantry_items)
-		 SELECT g.name, g.recipes, g.uses, a.aisle FROM (
-		   SELECT min(food) AS name, lower(food) AS k, count(DISTINCT recipe_id) AS recipes, count(*) AS uses FROM f GROUP BY lower(food)
-		 ) g LEFT JOIN aisle_overrides a ON a.food = g.k ORDER BY g.k`
+		 SELECT min(food) AS name, recipe_id, count(*) AS uses FROM f GROUP BY lower(food), recipe_id`
 	);
+	const byKey = byRecord(used, canonFood);
+	const out = foodRecords().map((r) => {
+		const u = byKey.get(r.name.toLowerCase());
+		byKey.delete(r.name.toLowerCase());
+		return { ...r, recipes: u?.recipes ?? 0, uses: u?.uses ?? 0, record: true };
+	});
+	for (const u of byKey.values())
+		out.push({ name: u.name, plural: null, aliases: [], label: null, onHand: false, substitutes: [], recipes: u.recipes, uses: u.uses, record: false });
+	return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 }
 
 export function units() {
-	return all<{ name: string; recipes: number; uses: number }>(
+	const used = all<{ name: string; recipe_id: string | null; uses: number }>(
 		`WITH u AS (
 			SELECT unit, recipe_id FROM recipe_ingredients WHERE unit IS NOT NULL
 			UNION ALL SELECT unit, NULL FROM shopping_items WHERE unit IS NOT NULL
 			UNION ALL SELECT unit, NULL FROM pantry_items WHERE unit IS NOT NULL)
-		 SELECT min(unit) AS name, count(DISTINCT recipe_id) AS recipes, count(*) AS uses FROM u GROUP BY lower(unit) ORDER BY lower(unit)`
+		 SELECT min(unit) AS name, recipe_id, count(*) AS uses FROM u GROUP BY lower(unit), recipe_id`
 	);
+	const byKey = byRecord(used, canonUnit);
+	const out = unitRecords().map((r) => {
+		const u = byKey.get(r.name.toLowerCase());
+		byKey.delete(r.name.toLowerCase());
+		return { ...r, recipes: u?.recipes ?? 0, uses: u?.uses ?? 0, record: true };
+	});
+	for (const u of byKey.values())
+		out.push({ name: u.name, plural: null, abbreviation: null, useAbbreviation: false, fraction: true, aliases: [], recipes: u.recipes, uses: u.uses, record: false });
+	return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 }
 
-/** Rename (or merge, if the new name exists) a food or unit everywhere. Empty "to" deletes a unit. */
+/** Rename (or merge, if the new name exists) a food or unit everywhere, record included. Empty "to" deletes a unit. */
 export function renameText(column: 'food' | 'unit', from: string, to: string) {
 	const target = to.trim() || null;
 	if (column === 'food' && !target) return 0;
 	let n = 0;
+	// Every spelling that reads as this food or unit (its plural, other names, abbreviation) moves with it.
+	const canon = column === 'food' ? canonFood : canonUnit;
+	const k = (canon(from) ?? from).toLowerCase();
 	tx(() => {
-		for (const t of FOOD_TABLES) n += Number(run(`UPDATE ${t} SET ${column} = ? WHERE lower(${column}) = lower(?)`, target, from).changes);
-		if (column === 'food' && target) {
-			const a = get<{ aisle: string }>('SELECT aisle FROM aisle_overrides WHERE food = ?', from.toLowerCase());
-			if (a) {
-				run('DELETE FROM aisle_overrides WHERE food = ?', from.toLowerCase());
-				run('INSERT OR IGNORE INTO aisle_overrides (food, aisle) VALUES (?, ?)', target.toLowerCase(), a.aisle);
-			}
+		for (const t of FOOD_TABLES) {
+			const spellings = all<{ v: string }>(`SELECT DISTINCT ${column} AS v FROM ${t} WHERE ${column} IS NOT NULL`, )
+				.map((r) => r.v)
+				.filter((v) => v.toLowerCase() === from.toLowerCase() || (canon(v) ?? v).toLowerCase() === k);
+			for (const v of spellings) n += Number(run(`UPDATE ${t} SET ${column} = ? WHERE ${column} = ?`, target, v).changes);
 		}
+		renameRecord(column === 'food' ? 'foods' : 'units', from, target);
 	});
 	return n;
 }
 
 export function setAisle(food: string, aisle: string) {
-	const key = food.trim().toLowerCase();
-	if (!key) return;
-	if (aisle.trim()) run('INSERT OR REPLACE INTO aisle_overrides (food, aisle) VALUES (?, ?)', key, aisle.trim());
-	else run('DELETE FROM aisle_overrides WHERE food = ?', key);
-	run('UPDATE shopping_items SET aisle = ? WHERE lower(food) = ? AND checked = 0', aisle.trim() || null, key);
+	if (!food.trim()) return;
+	saveFood(foodRecord(food)?.name ?? food.trim(), { label: aisle.trim() || null });
 }
 
+/** Aisle names: labels, plus any in use on a list. */
 export const aisleNames = () =>
-	all<{ aisle: string }>("SELECT DISTINCT aisle FROM (SELECT aisle FROM aisle_overrides UNION SELECT aisle FROM shopping_items WHERE aisle IS NOT NULL) ORDER BY aisle").map((r) => r.aisle);
+	all<{ aisle: string }>("SELECT name AS aisle FROM labels UNION SELECT DISTINCT aisle FROM shopping_items WHERE aisle IS NOT NULL ORDER BY 1 COLLATE NOCASE").map((r) => r.aisle);

@@ -9,10 +9,12 @@ const ENDPOINTS: [string, string, string][] = [
 	['POST', '/api/mealplans', 'Plan a meal: {"date", "meal": "dinner", "recipe": "slug"} or {"date", "meal", "title"}'],
 	['DELETE', '/api/mealplans/{id}', 'Remove a planned meal'],
 	['GET', '/api/lists', 'Shopping lists with open and total counts'],
-	['GET', '/api/lists/{id}', 'A list and its items'],
-	['POST', '/api/lists/{id}', 'Change items, as a JSON array of ops: {"op":"add","id":"<uuid>","text":"2 lemons"}, {"op":"check","id","checked":true}, {"op":"edit","id","text"}, {"op":"delete","id"}, {"op":"aisle","id","aisle"}, {"op":"order","ids":[…]}'],
+	['GET', '/api/lists/{id}', 'A list, its items, the recipes added to it (with scale) and its store order (labelOrder)'],
+	['POST', '/api/lists/{id}', 'Change items, as a JSON array of ops: {"op":"add","id":"<uuid>","text":"2 lemons"}, {"op":"check","id","checked":true}, {"op":"edit","id","text"}, {"op":"delete","id"}, {"op":"aisle","id","aisle"}, {"op":"order","ids":[…]}, {"op":"removeRecipe","recipeId"} (takes back just what that recipe added)'],
 	['GET', '/api/pantry', 'Pantry items'],
 	['POST', '/api/pantry', 'Add to the pantry: {"food", "quantity", "unit", "location", "expiresOn"}'],
+	['GET', '/api/pantry/usage/{slug}', 'Which of a recipe\'s ingredients the pantry covers, with the amount to take off. ?scale=2'],
+	['POST', '/api/pantry/use', 'Take amounts off pantry items: [{"id", "quantity"}] (in each item\'s own unit; never below zero; at most 500 per request)'],
 	['GET', '/api/export', 'Zip of every recipe and photo (?ids=a,b for some)'],
 	['GET', '/api/imports/{id}', 'Progress of an import']
 ];

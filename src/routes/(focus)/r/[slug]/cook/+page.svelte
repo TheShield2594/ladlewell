@@ -4,7 +4,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Plate from '$lib/components/Plate.svelte';
 	import TimerSheet from '$lib/components/TimerSheet.svelte';
-	import { formatClock, formatMinutes, ingredientColumns } from '$lib/format';
+	import { formatClock, formatMinutes, ingredientColumns, substitutesOf } from '$lib/format';
 	import { t, locale } from '$lib/i18n';
 
 	let { data, form } = $props();
@@ -171,7 +171,7 @@
 		<p class="eyebrow">{t('Step {n} of {total}', { n: step + 1, total: steps.length })}{#if steps[step].section} · {steps[step].section}{/if}</p>
 		<p class="text">{steps[step].text}</p>
 		{#if stepIngredients.length}
-			<ul class="uses">{#each stepIngredients as i}{@const c = ingredientColumns(i)}<li><span>{c.what}</span>{#if c.amount}<b>{c.amount}</b>{/if}</li>{/each}</ul>
+			<ul class="uses">{#each stepIngredients as i}{@const c = ingredientColumns(i)}{@const subs = substitutesOf(i)}<li><span>{c.what}</span>{#if c.amount}<b>{c.amount}</b>{/if}{#if subs.length}<small class="subs">{t('or {list}', { list: subs.join(', ') })}</small>{/if}</li>{/each}</ul>
 		{/if}
 	</section>
 
@@ -211,7 +211,8 @@
 				{#each r.ingredients as i, n}
 					{#if i.section && i.section !== r.ingredients[n - 1]?.section}<li class="sec eyebrow">{i.section}</li>{/if}
 					{@const c = ingredientColumns(i)}
-					<li class="leader" class:hl={stepIngredients.includes(i)}><span>{c.what}</span>{#if c.amount}<span class="dots"></span><span class="amt">{c.amount}</span>{/if}</li>
+					{@const subs = substitutesOf(i)}
+					<li class="leader" class:hl={stepIngredients.includes(i)}><span>{c.what}{#if subs.length}<small class="subs">{t('or {list}', { list: subs.join(', ') })}</small>{/if}</span>{#if c.amount}<span class="dots"></span><span class="amt">{c.amount}</span>{/if}</li>
 				{/each}
 			</ul>
 			<h2 style="margin-top:22px">{t('Steps')}</h2>
@@ -225,6 +226,7 @@
 </main>
 
 <style>
+	.subs { display: block; font-family: var(--sans); font-size: 12px; color: var(--muted); font-weight: 400; }
 	.cook {
 		min-height: 100dvh; display: grid; grid-template-rows: auto auto auto auto 1fr auto auto auto; justify-items: center;
 		padding: calc(env(safe-area-inset-top) + 8px) 20px calc(env(safe-area-inset-bottom) + 16px);

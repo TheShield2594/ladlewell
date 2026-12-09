@@ -10,7 +10,8 @@ const header = (l: string) => {
 
 /** Sub-recipes are written as [[Recipe name]] inside the line. */
 function lineOf(i: Ingredient): string {
-	const t = ingredientText(i);
+	// Written with the unit's own name, not a display abbreviation, so an edited line reads back the same.
+	const t = ingredientText({ ...i, meta: undefined });
 	if (!i.refName) return t;
 	return t.includes(i.refName) ? t.replace(i.refName, `[[${i.refName}]]`) : `${t} [[${i.refName}]]`;
 }

@@ -31,6 +31,7 @@ export const actions = {
 			unit: i.unit?.trim() || null,
 			food: i.food?.trim() || null,
 			note: i.note?.trim() || null,
+			substitutes: Array.isArray(i.substitutes) ? i.substitutes.map(String) : (r.ingredients[n]?.substitutes ?? null),
 			originalText: i.originalText ?? r.ingredients[n]?.originalText ?? null
 		}));
 		const steps = r.steps.map((s, n) => {

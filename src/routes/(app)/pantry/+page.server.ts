@@ -2,11 +2,15 @@ import { fail } from '@sveltejs/kit';
 import { all, get, run, tx, uid } from '$lib/server/db';
 import { ensureList, guessAisle, lists } from '$lib/server/shopping';
 import { parseIngredient } from '$lib/parse';
+import { canonFood, normalizeIngredient } from '$lib/server/foods';
 
 const STAPLES = ['salt', 'pepper', 'water', 'oil', 'olive oil', 'black pepper', 'sugar', 'ice'];
 
 function finder(extra: string[], hid: string) {
-	const have = new Set([...all<{ f: string }>('SELECT lower(food) AS f FROM pantry_items WHERE household_id = ? AND (quantity IS NULL OR quantity > 0)', hid).map((r) => r.f), ...extra.map((e) => e.toLowerCase())]);
+	const have = new Set([
+		...all<{ f: string }>('SELECT food AS f FROM pantry_items WHERE household_id = ? AND (quantity IS NULL OR quantity > 0) UNION SELECT name FROM foods WHERE on_hand = 1', hid).map((r) => canonFood(r.f)!.toLowerCase()),
+		...extra.map((e) => canonFood(e)!.toLowerCase())
+	]);
 	if (!have.size) return [];
 	const singular = (s: string) => s.replace(/(oes|ies|es|s)$/, (m) => (m === 'ies' ? 'y' : m === 'oes' ? 'o' : ''));
 	const haveList = [...have].map(singular);
@@ -20,7 +24,7 @@ function finder(extra: string[], hid: string) {
 	const by = new Map<string, { slug: string; name: string; image: string | null; have: string[]; missing: string[] }>();
 	for (const r of rows) {
 		const e = by.get(r.id) ?? { slug: r.slug, name: r.name, image: r.image, have: [], missing: [] };
-		(matches(r.food!) ? e.have : e.missing).push(r.food!);
+		(matches(canonFood(r.food)!) ? e.have : e.missing).push(r.food!);
 		by.set(r.id, e);
 	}
 	return [...by.values()]
@@ -48,7 +52,7 @@ export const actions = {
 		const f = await request.formData();
 		const text = String(f.get('text') ?? '').trim();
 		if (!text) return fail(400);
-		const p = parseIngredient(text);
+		const p = normalizeIngredient(parseIngredient(text));
 		run('INSERT INTO pantry_items (id, food, quantity, unit, location, expires_on, household_id) VALUES (?,?,?,?,?,?,?)',
 			uid(), p.food ?? text, p.food ? p.quantity : null, p.food ? p.unit : null, String(f.get('location') || '') || null, String(f.get('expires') || '') || null, locals.user!.householdId);
 	},

@@ -3,7 +3,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Plate from '$lib/components/Plate.svelte';
 	import Stars from '$lib/components/Stars.svelte';
-	import { formatMinutes, ingredientColumns, formatQuantity, convertible, type UnitSystem } from '$lib/format';
+	import { formatMinutes, ingredientColumns, formatQuantity, convertible, substitutesOf, type UnitSystem } from '$lib/format';
 	import { onMount } from 'svelte';
 	import { MEALS } from '$lib/types';
 	import { page } from '$app/state';
@@ -18,7 +18,7 @@
 	let units = $state<UnitSystem>('original');
 	onMount(() => { units = (localStorage.getItem('units') as UnitSystem) || 'original'; });
 	function setUnits(u: UnitSystem) { units = u; localStorage.setItem('units', u); }
-	const hasConvertible = $derived(r.ingredients.some((i) => convertible(i.unit)));
+	const hasConvertible = $derived(r.ingredients.some((i) => convertible(i.unit, i.meta?.unitAbbreviation)));
 	let madeOpen = $state(false);
 	let checked = $state<Record<number, boolean>>({});
 	let panel = $state<'' | 'plan' | 'list' | 'more' | 'settings'>('');
@@ -26,7 +26,7 @@
 	$effect(() => {
 		if (form?.listed != null) flash(tn('Added {n} item to your list', 'Added {n} items to your list', form.listed));
 		else if (form?.planned) flash(t('Planned for {date}', { date: new Date(form.planned + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' }) }));
-		else if (form?.made) { madeOpen = false; flash(t('Logged. Nice cooking!')); }
+		else if (form?.made) { madeOpen = false; flash(form.used ? tn('Logged, and {n} pantry item updated.', 'Logged, and {n} pantry items updated.', form.used) : t('Logged. Nice cooking!')); }
 		else if (form?.settingsSaved) flash(t('Recipe settings saved'));
 		else if (form?.assetAdded) flash(t('Attached'));
 	});
@@ -41,6 +41,10 @@
 		});
 		return out.map((g) => ({ ...g, items: g.items.filter(({ i }) => i.food || i.note || i.originalText) }));
 	});
+	const inPantry = $derived(new Map(data.pantry.map((p) => [p.index, p])));
+	const pantryAmount = (q: number | null, unit: string | null) => (q == null ? '' : [formatQuantity(q), unit].filter(Boolean).join(' '));
+	/** Four significant figures: 2 g of a kilo bag is 0.002, not 0. */
+	const typed = (q: number | null) => (q == null ? '' : String(Number(q.toPrecision(4))));
 	const minutes = $derived(r.totalMinutes || (r.prepMinutes ?? 0) + (r.cookMinutes ?? 0) || null);
 	const shareUrl = $derived(data.share ? `${page.url.origin}/share/${data.share}` : '');
 	const nutritionLabel = (k: string): string => ({ calories: t('Calories'), protein: t('Protein'), fat: t('Fat'), saturatedFat: t('Saturated fat'), carbohydrate: t('Carbs'), sugar: t('Sugar'), fiber: t('Fibre'), sodium: t('Sodium'), cholesterol: t('Cholesterol') } as Record<string, string>)[k] ?? k;
@@ -169,10 +173,13 @@
 						<ul class="ings">
 							{#each g.items as { i, n }}
 								{@const c = ingredientColumns(i, scale, units)}
+								{@const subs = substitutesOf(i)}
+								{@const p = inPantry.get(n)}
 								<li>
 									<label class="leader" class:done={checked[n]}>
 										<input type="checkbox" bind:checked={checked[n]} />
-										<span class="what">{c.what}{#if i.refSlug} <a class="ref" href="/r/{i.refSlug}" title={t('Open {name}', { name: i.refName })}>↗ {t('recipe')}</a>{/if}</span>
+										<span class="what">{c.what}{#if i.refSlug} <a class="ref" href="/r/{i.refSlug}" title={t('Open {name}', { name: i.refName })}>↗ {t('recipe')}</a>{/if}{#if subs.length}<span class="subs">{t('or {list}', { list: subs.join(', ') })}</span>{/if}</span>
+										{#if p}<span class="have" title={p.have != null ? t('In your pantry: {amount}', { amount: pantryAmount(p.have, p.haveUnit) }) : t('In your pantry')}><Icon name="jar" size={14} /><span class="sr">{t('In your pantry')}</span></span>{/if}
 										{#if c.amount}<span class="dots"></span><span class="amt">{c.amount}</span>{/if}
 									</label>
 								</li>
@@ -264,6 +271,23 @@
 					<form method="POST" action="?/made" enctype="multipart/form-data" use:enhance class="card made-form stack">
 						<textarea class="textarea" name="body" rows="2" placeholder={t('How did it go? (optional)')}></textarea>
 						<label class="row small"><Icon name="image" size={16} /> {t('Photo')} <input type="file" name="photo" accept="image/*" /></label>
+						{#if data.pantry.length}
+							<fieldset class="use stack">
+								<legend class="small">{t('Use from the pantry')}{#if scale !== 1} · {t('for {n}', { n: formatQuantity(servings) })}{/if}</legend>
+								{#each data.pantry as p (p.index)}
+									{@const amount = p.use == null ? null : p.use * scale}
+									<div class="userow small">
+										<input type="checkbox" name="pantry" value={p.index} checked={amount != null && amount > 0} disabled={p.have == null} aria-label={t('Use {food} from the pantry', { food: p.pantryFood })} />
+										<input type="hidden" name="pid-{p.index}" value={p.pantryId} />
+										<span class="grow">{p.pantryFood}<span class="muted">{' · '}{p.have == null ? t('not counted') : t('have {amount}', { amount: pantryAmount(p.have, p.haveUnit) })}</span></span>
+										{#if p.have != null}
+											<input class="input qty" name="qty-{p.index}" inputmode="decimal" value={typed(amount)} placeholder="0" aria-label={t('Amount of {food} used', { food: p.pantryFood })} />
+											<span class="muted unit">{p.haveUnit ?? ''}</span>
+										{/if}
+									</div>
+								{/each}
+							</fieldset>
+						{/if}
 						<button class="btn sm solid" style="justify-self:start">{t('Log it')}</button>
 					</form>
 				{/if}
@@ -339,6 +363,15 @@
 	.assets .leader a { text-decoration: none; }
 	.attach .input { flex: 1; min-width: 160px; }
 	.made-form { padding: 14px; }
+	.subs { display: block; font-family: var(--sans); font-size: 13px; color: var(--muted); }
+	.have { color: var(--ember); display: inline-grid; place-items: center; transform: translateY(2px); }
+	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+	.use { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; gap: 6px; margin: 0; }
+	.use legend { padding: 0 6px; color: var(--muted); }
+	.userow { display: flex; align-items: center; gap: 8px; }
+	.userow .grow { flex: 1; }
+	.userow .qty { width: 80px; min-height: 32px; padding: 4px 8px; }
+	.userow .unit { min-width: 28px; }
 	.jphoto { width: 160px; height: 120px; object-fit: cover; border-radius: 10px; margin-top: 6px; }
 	.toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--text); color: var(--surface); padding: 12px 18px; border-radius: 12px; box-shadow: var(--shadow); z-index: 40; animation: up 0.3s var(--ease); }
 	@keyframes up { from { transform: translate(-50%, 10px); opacity: 0; } }

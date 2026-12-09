@@ -1,5 +1,8 @@
 services:
   ladlewell:
+    # Published on each release. Pin a version (e.g. :0.2.0) to upgrade on your own schedule.
+    image: ghcr.io/theshield2594/ladlewell:latest
+    # To build from this checkout instead: docker compose up -d --build
     build: .
     container_name: ladlewell
     restart: unless-stopped

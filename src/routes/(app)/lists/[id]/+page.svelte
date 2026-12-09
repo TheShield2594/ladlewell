@@ -4,7 +4,7 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
-	import { formatQuantity, unitFor, ingredientText } from '$lib/format';
+	import { formatQuantity, unitFor, foodFor, ingredientText } from '$lib/format';
 	import { parseIngredient } from '$lib/parse';
 
 	let { data, form } = $props();
@@ -20,8 +20,32 @@
 		const open = items.filter((i) => !i.checked);
 		const by = new Map<string, Item[]>();
 		for (const i of [...open].sort((a, b) => a.position - b.position)) by.set(i.aisle ?? 'Other', [...(by.get(i.aisle ?? 'Other') ?? []), i]);
-		return [...by.entries()].sort((a, b) => (a[0] === 'Other' ? 1 : b[0] === 'Other' ? -1 : a[0].localeCompare(b[0])));
+		return [...by.entries()].sort((a, b) => aisleRank(a[0], b[0]));
 	});
+	/** The list's store order first, then the rest A–Z, with "Other" last. */
+	function aisleRank(a: string, b: string) {
+		if (a === 'Other' || b === 'Other') return a === b ? 0 : a === 'Other' ? 1 : -1;
+		const at = (x: string) => { const n = data.order.findIndex((o) => o.toLowerCase() === x.toLowerCase()); return n < 0 ? Infinity : n; };
+		return at(a) - at(b) || a.localeCompare(b);
+	}
+	const colorOf = (aisle: string) => Object.entries(data.colors).find(([k]) => k.toLowerCase() === aisle.toLowerCase())?.[1] ?? null;
+
+	// Store order: drag the aisles (or use the arrows) into the order you walk the shop.
+	let ordering = $state(false);
+	let order = $state<string[]>([]);
+	function startOrdering() {
+		const used = new Set(items.map((i) => i.aisle).filter(Boolean) as string[]);
+		order = [...new Set([...data.order, ...data.aisles.filter((a) => used.has(a) || data.order.includes(a)), ...used, ...data.aisles])].sort(aisleRank);
+		ordering = true;
+	}
+	function shift(n: number, dir: number) {
+		const to = n + dir;
+		if (to < 0 || to >= order.length) return;
+		const next = [...order];
+		[next[n], next[to]] = [next[to], next[n]];
+		order = next;
+	}
+	let dragAisle = $state<number | null>(null);
 	const done = $derived(items.filter((i) => i.checked));
 
 	function queue(op: object) {
@@ -44,6 +68,8 @@
 				localStorage.setItem(KEY, JSON.stringify(rest));
 				pending = rest.length;
 				online = true;
+				// Once everything is saved, reload so names, plurals and aisles come from the records.
+				if (!rest.length) await invalidateAll();
 			}
 		} catch {
 			online = false;
@@ -94,7 +120,8 @@
 		const txt = editText.trim();
 		if (txt && txt !== ingredientText({ quantity: i.quantity, unit: i.unit, food: i.food, note: i.note })) {
 			const p = parseIngredient(txt);
-			Object.assign(i, { quantity: p.food ? p.quantity : null, unit: p.food ? p.unit : null, food: p.food ?? txt, note: p.food ? p.note : null });
+			// The food or unit may have changed, so its display details wait for the server's copy.
+			Object.assign(i, { quantity: p.food ? p.quantity : null, unit: p.food ? p.unit : null, food: p.food ?? txt, note: p.food ? p.note : null, meta: undefined });
 			queue({ op: 'edit', id: i.id, text: txt });
 		}
 		if ((editAisle.trim() || null) !== (i.aisle ?? null)) {
@@ -115,7 +142,7 @@
 		queue({ op: 'order', ids: order.map((x) => x.id) });
 	}
 	let dragItem: Item | null = null;
-	const amount = (i: Item) => [formatQuantity(i.quantity), unitFor(i.unit, i.quantity)].filter(Boolean).join(' ');
+	const amount = (i: Item) => [formatQuantity(i.quantity, i.meta?.fraction ?? true), unitFor(i.unit, i.quantity, i.meta)].filter(Boolean).join(' ');
 </script>
 
 <svelte:head><title>{data.list.name} · Ladlewell</title></svelte:head>
@@ -129,6 +156,20 @@
 		<span class="status small" class:off={!online}>{!online ? t('Offline · {n} saved', { n: pending }) : pending ? t('Syncing…') : ''}</span>
 	</div>
 
+	{#if data.recipes.length}
+		<section class="recipes" aria-label={t('Recipes on this list')}>
+			{#each data.recipes as rcp (rcp.id)}
+				<span class="rchip">
+					<a href="/r/{rcp.slug}">{rcp.name}</a>{#if rcp.scale !== 1}<span class="muted small"> ×{formatQuantity(rcp.scale)}</span>{/if}
+					<form method="POST" action="?/removeRecipe" use:enhance={({ cancel }) => { if (!confirm(t('Take {name} off this list? Only the amounts it added are removed.', { name: rcp.name }))) cancel(); }}>
+						<input type="hidden" name="recipe" value={rcp.id} />
+						<button class="icon-btn x" aria-label={t('Take {name} off this list', { name: rcp.name })}><Icon name="x" size={13} /></button>
+					</form>
+				</span>
+			{/each}
+		</section>
+	{/if}
+
 	<datalist id="aisle-list">{#each data.aisles as a}<option value={a}></option>{/each}</datalist>
 	<form class="adder" onsubmit={add}>
 		<Icon name="plus" />
@@ -136,9 +177,30 @@
 		<button class="btn sm solid" disabled={!text.trim()}>{t('Add')}</button>
 	</form>
 
+	{#if ordering}
+		<form class="card order stack" method="POST" action="?/order" use:enhance={() => async ({ update }) => { ordering = false; await update(); }}>
+			<div class="spread"><b class="serif">{t('Store order')}</b><span class="small muted">{t('Drag aisles into the order you walk the shop.')}</span></div>
+			<input type="hidden" name="order" value={JSON.stringify(order)} />
+			<ol>
+				{#each order as a, n (a)}
+					<li draggable="true" ondragstart={() => (dragAisle = n)} ondragover={(e) => e.preventDefault()}
+						ondrop={() => { if (dragAisle != null && dragAisle !== n) { const next = [...order]; const [m] = next.splice(dragAisle, 1); next.splice(n, 0, m); order = next; } dragAisle = null; }}>
+						<span class="swatch" style:background={colorOf(a)} aria-hidden="true"></span>
+						<span class="grow">{a}</span>
+						<button type="button" class="icon-btn" onclick={() => shift(n, -1)} disabled={n === 0} aria-label={t('Move {name} up', { name: a })}><span class="rot"><Icon name="back" size={16} /></span></button>
+						<button type="button" class="icon-btn" onclick={() => shift(n, 1)} disabled={n === order.length - 1} aria-label={t('Move {name} down', { name: a })}><span class="rot"><Icon name="next" size={16} /></span></button>
+					</li>
+				{/each}
+			</ol>
+			<div class="row"><button class="btn sm solid">{t('Save')}</button><button type="button" class="btn sm ghost" onclick={() => (ordering = false)}>{t('Cancel')}</button></div>
+		</form>
+	{:else if groups.length > 1}
+		<button class="btn sm ghost order-btn" onclick={startOrdering}>{t('Store order')}</button>
+	{/if}
+
 	{#each groups as [aisle, list] (aisle)}
 		<section class="stack" style="gap:2px">
-			<h3 class="eyebrow">{aisle === 'Other' ? t('Other') : aisle}</h3>
+			<h3 class="eyebrow aisle-h"><span class="swatch" style:background={aisle === 'Other' ? null : colorOf(aisle)} aria-hidden="true"></span>{aisle === 'Other' ? t('Other') : aisle}</h3>
 			<ul>
 				{#each list as i (i.id)}
 					{#if editing === i.id}
@@ -162,7 +224,7 @@
 						<li draggable="true" ondragstart={() => (dragItem = i)} ondragover={(e) => e.preventDefault()}
 							ondrop={() => { if (dragItem && dragItem !== i && (dragItem.aisle ?? 'Other') === aisle) move(dragItem, i); dragItem = null; }}>
 							<button class="tick" onclick={() => toggle(i)} aria-label={t('Got {food}', { food: i.food })}></button>
-							<button class="what serif plain" onclick={() => startEdit(i)} title={t('Edit')}>{i.food}{#if i.note}<span class="muted small">, {i.note}</span>{/if}</button>
+							<button class="what serif plain" onclick={() => startEdit(i)} title={t('Edit')}>{foodFor(i.food, i.quantity, i.meta)}{#if i.note}<span class="muted small">, {i.note}</span>{/if}</button>
 							{#if i.recipe_name}<a class="from small muted" href="/r/{i.recipe_slug}">{i.recipe_name}</a>{/if}
 							<span class="amt">{amount(i)}</span>
 							<button class="icon-btn x" onclick={() => remove(i)} aria-label={t('Remove {food}', { food: i.food })}><Icon name="x" size={14} /></button>
@@ -217,4 +279,15 @@
 	.x { width: 28px; height: 28px; opacity: 0.5; }
 	li:hover .x { opacity: 1; }
 	.empty { text-align: center; padding: 40px 0; }
+	.recipes { display: flex; flex-wrap: wrap; gap: 6px; }
+	.rchip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 2px 2px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 14px; }
+	.rchip a { text-decoration: none; }
+	.rchip form { display: contents; }
+	.swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--line-strong); display: inline-block; }
+	.aisle-h { display: flex; align-items: center; gap: 8px; }
+	.order-btn { justify-self: end; align-self: flex-end; }
+	.order { padding: 16px; gap: 10px; }
+	.order ol { list-style: none; margin: 0; padding: 0; }
+	.order li { cursor: grab; padding: 6px 2px; }
+	.order .grow { flex: 1; }
 </style>

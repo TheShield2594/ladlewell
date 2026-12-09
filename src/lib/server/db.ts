@@ -234,6 +234,48 @@ const MIGRATIONS: string[] = [
 	ALTER TABLE invites ADD COLUMN household_id TEXT NOT NULL DEFAULT 'home';
 	CREATE INDEX meal_plan_household ON meal_plan(household_id, date);
 	ALTER TABLE recipe_steps ADD COLUMN ingredient_refs TEXT;
+	`,
+	/* 5: food, unit and label records; substitutions; list recipes and store order */ `
+	CREATE TABLE labels (name TEXT PRIMARY KEY COLLATE NOCASE, color TEXT);
+	INSERT INTO labels (name, color) VALUES
+		('Produce', '#6B9E5A'), ('Meat & fish', '#C2574B'), ('Dairy & eggs', '#E3B94F'), ('Bakery', '#B9834E'),
+		('Pantry', '#8C7A6B'), ('Frozen', '#5B8FB9'), ('Drinks', '#7B6BB0'), ('Household', '#7A8A8C');
+	INSERT OR IGNORE INTO labels (name) SELECT DISTINCT aisle FROM aisle_overrides;
+	CREATE TABLE foods (
+		name TEXT PRIMARY KEY COLLATE NOCASE,
+		plural TEXT,
+		aliases TEXT NOT NULL DEFAULT '[]',
+		label TEXT,
+		on_hand INTEGER NOT NULL DEFAULT 0,
+		substitutes TEXT NOT NULL DEFAULT '[]'
+	);
+	INSERT INTO foods (name, label) SELECT food, aisle FROM aisle_overrides;
+	DROP TABLE aisle_overrides;
+	CREATE TABLE units (
+		name TEXT PRIMARY KEY COLLATE NOCASE,
+		plural TEXT,
+		abbreviation TEXT,
+		use_abbreviation INTEGER NOT NULL DEFAULT 0,
+		fraction INTEGER NOT NULL DEFAULT 1,
+		aliases TEXT NOT NULL DEFAULT '[]'
+	);
+	ALTER TABLE recipe_ingredients ADD COLUMN substitutes TEXT;
+	ALTER TABLE shopping_lists ADD COLUMN label_order TEXT NOT NULL DEFAULT '[]';
+	-- 1 when a recipe made the item; anything else (typed, restocked, imported) is the person's own and outlives its recipes.
+	ALTER TABLE shopping_items ADD COLUMN from_recipe INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE shopping_list_recipes (
+		list_id TEXT NOT NULL REFERENCES shopping_lists(id) ON DELETE CASCADE,
+		recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+		scale REAL NOT NULL DEFAULT 1,
+		added_at TEXT NOT NULL DEFAULT (datetime('now')),
+		PRIMARY KEY (list_id, recipe_id)
+	);
+	CREATE TABLE shopping_item_sources (
+		item_id TEXT NOT NULL REFERENCES shopping_items(id) ON DELETE CASCADE,
+		recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+		quantity REAL,
+		PRIMARY KEY (item_id, recipe_id)
+	);
 	`
 ];
 

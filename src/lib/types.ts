@@ -8,6 +8,23 @@ export interface Ingredient {
 	/** Another recipe used as this ingredient (a sub-recipe). Resolved by slug or name when saving. */
 	refSlug?: string | null;
 	refName?: string | null;
+	/** What can stand in for this line, e.g. ["Greek yogurt", "crème fraîche"]. */
+	substitutes?: string[] | null;
+	/** Import only: the food's own substitutes, stored on the food record if it has none yet. */
+	foodSubstitutes?: string[] | null;
+	/** Display details from the food and unit records, filled in when a recipe is read. */
+	meta?: IngredientMeta;
+}
+
+/** How a food and unit are shown, from their records (Organize → Foods / Units). */
+export interface IngredientMeta {
+	foodPlural?: string | null;
+	foodSubstitutes?: string[];
+	unitPlural?: string | null;
+	unitAbbreviation?: string | null;
+	useAbbreviation?: boolean;
+	/** Show amounts as fractions (½) rather than decimals (0.5). */
+	fraction?: boolean;
 }
 
 export interface Step {

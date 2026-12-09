@@ -238,3 +238,36 @@ describe('Mealie step ↔ ingredient links', () => {
 		expect(d.steps.map((s) => s.ingredients)).toEqual([[0, 2], [1], undefined]);
 	});
 });
+
+describe('Mealie substitutions', () => {
+	it('maps line and food substitutions from the API shape', () => {
+		const d = normalizeMealieRecipe({
+			name: 'Tzatziki',
+			recipeIngredient: [
+				{
+					quantity: 1, unit: { name: 'cup' }, food: { name: 'sour cream', substitutions: [{ substituteFood: { name: 'crème fraîche' }, position: 1 }, { substituteFood: { name: 'Greek yogurt' }, position: 0 }] },
+					note: '', substitutions: [{ substituteFood: { name: 'skyr' }, note: 'thinned with milk' }, { note: 'quark' }]
+				},
+				{ quantity: 1, food: null, note: '1 cucumber', substitutions: [{ substituteFood: { name: 'zucchini' } }] }
+			],
+			recipeInstructions: []
+		});
+		expect(d.ingredients[0].substitutes).toEqual(['skyr (thinned with milk)', 'quark']);
+		expect(d.ingredients[0].foodSubstitutes).toEqual(['Greek yogurt', 'crème fraîche']);
+		expect(d.ingredients[1].substitutes).toEqual(['zucchini']);
+	});
+
+	it('maps substitutions from a backup', () => {
+		const db = {
+			recipes: [{ id: 'r1', slug: 'tz', name: 'Tzatziki' }],
+			ingredient_foods: [{ id: 'f1', name: 'sour cream' }, { id: 'f2', name: 'Greek yogurt' }, { id: 'f3', name: 'skyr' }],
+			recipes_ingredients: [{ id: 7, recipe_id: 'r1', position: 0, quantity: 1, food_id: 'f1', note: '' }],
+			recipes_ingredients_substitutions: [{ id: 'a', ingredient_id: 7, substitute_food_id: 'f3', note: null, position: 0 }],
+			ingredient_foods_substitutions: [{ id: 'b', food_id: 'f1', substitute_food_id: 'f2', note: null, position: 0 }]
+		};
+		const bundle = mealieBackup(unzip(zipSync({ 'database.json': strToU8(JSON.stringify(db)) })));
+		const [r] = [...(bundle.recipes as Iterable<{ draft: { ingredients: { substitutes?: string[]; foodSubstitutes?: string[] }[] } }>)];
+		expect(r.draft.ingredients[0].substitutes).toEqual(['skyr']);
+		expect(r.draft.ingredients[0].foodSubstitutes).toEqual(['Greek yogurt']);
+	});
+});
