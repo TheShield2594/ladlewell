@@ -24,7 +24,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Ingredient sections | ✅ | |
 | Parsed ingredients (qty / unit / food / note) | ✅ | Rule-based parser. Mealie's parsed data is kept as-is |
 | Ingredient parser page (NLP / brute / AI) | ✅ | ⋯ → Parse & link ingredients: edit amount / unit / food / note per line, re-parse a line or all by rules, or parse with AI. Lines without a food are highlighted |
-| Foods / units / labels management | ✅ | Organize → Foods & aisles / Units: rename or merge everywhere at once, set each food's aisle. No alias lists |
+| Foods / units / labels management | 🟡 | Organize → Foods & aisles / Units: rename or merge everywhere at once, set each food's aisle. Foods and units are free text: no aliases, plural names, abbreviations, label colours or seeded defaults |
 | Unit conversion / standard units | ✅ | As written / Metric / US switch on every recipe, remembered per device |
 | Referenced sub-recipes | ✅ | Write `[[Recipe name]]` in an ingredient line. Mealie, Chowdown and Cook'n references link up on import; recipes show "Used in" |
 | Ingredient ↔ step linking | ✅ | Pick each step's ingredients on the parser page (or guess from the text). They show under the step and in cook mode, survive edits, and come over from Mealie's `ingredientReferences` |
@@ -36,13 +36,13 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Tools | ✅ | |
 | Ratings (per user) | ✅ | |
 | Favorites (per user) | ✅ | Favorites filter on home |
-| Timeline / "I made this" | ✅ | Kitchen journal. Last-made date shown |
+| Timeline / "I made this" | 🟡 | Kitchen journal on each recipe, last-made date shown. No household-wide timeline page; entries can be deleted but not edited, and the made date is always now |
 | Timeline photos | ✅ | Add a photo when you log "I made this" |
 | Comments | ✅ | Merged into the journal |
 | Public share link | ✅ | Revocable |
 | Print | ✅ | Print stylesheet |
 | Export single recipe | ✅ | schema.org JSON-LD |
-| Recipe settings (public/locked/disable amounts) | ✅ | Locked (owner and admins only), don't scale amounts, hide nutrition. "Public" is the share link |
+| Recipe settings (public/locked/disable amounts) | 🟡 | Locked (owner and admins only), don't scale amounts, hide nutrition. "Public" is the share link. No show-assets / landscape / disable-comments switches, household defaults, or bulk “change settings” |
 | Recipe actions (custom links) | ✅ | Settings → Site, with `{name}`, `{slug}`, `{id}`, `{url}` placeholders |
 | Bulk actions (tag / categorise / delete / export many) | ✅ | Select on the library: add/remove tag, category, tool, favorite, add to list, export, delete |
 
@@ -66,7 +66,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Filter by category / tag | ✅ | Chips on home |
 | Organiser management pages (rename / merge / delete) | ✅ | Organize page |
 | Cookbooks | ✅ | Saved filters (categories, tags, tools, any/all, favorites, max time, words) listed in the sidebar |
-| Recipe finder | ✅ | "What can I make?" uses the pantry plus extra ingredients you type |
+| Recipe finder | 🟡 | "What can I make?" uses the pantry plus extra ingredients you type. No tool selection |
 | Search (⌘K and `/`) | ✅ | Name, description, ingredients, tags |
 | Sorting (newest, A–Z, rating, quickest, random) | ✅ | |
 
@@ -91,7 +91,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Multiple lists | ✅ | |
 | Add a recipe's ingredients, merging duplicates | ✅ | |
 | Recipe reference on items | ✅ | |
-| Sections / labels | ✅ | Guessed automatically; change an item's aisle and optionally remember it for that food |
+| Sections / labels | 🟡 | Guessed automatically; change an item's aisle and optionally remember it for that food. Aisles sort alphabetically: no per-list store order, no colours |
 | Check off, clear checked | ✅ | |
 | Offline queue | ✅ | localStorage queue, replayed in order, idempotent |
 | Edit item inline | ✅ | Tap an item; works offline through the queue |
@@ -145,3 +145,27 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Plan to Eat / CSV | ✅ |
 | schema.org JSON | ✅ |
 | Chowdown, Copy Me That, Recipe Keeper, My Recipe Box, Cook'n | ✅ |
+
+## Gaps found in a code audit against the fork
+
+An audit of the fork's own pages and API routers (not this file) found these, roughly in order of how much a home user would notice:
+
+| Fork feature | Status | Notes |
+| --- | --- | --- |
+| Use a recipe's ingredients from the pantry when you cook it | ⬜ | Fork: “I made this” offers to deduct pantry stock. Here pantry use is one item at a time |
+| Remove a recipe from a shopping list | ⬜ | Fork keeps each list's recipes (with scale) and can take one back off. Here merged items lose which recipe they came from |
+| Ingredient substitutions (per line and per food) | ⬜ | |
+| Advanced search (several tags/categories/tools/foods, AND/OR) | 🟡 | One tag or category at a time, favorites, five sorts. The server already supports lists |
+| Public explore pages (browse without signing in) | ⬜ | Only per-recipe share links |
+| Recipe and cookbook PDF downloads | 🟡 | Browser print of a recipe only |
+| Finer permissions (can invite / manage / organize) | ⬜ | Admin or member only; members can't invite |
+| Profile pictures | ⬜ | |
+| Sign-in lockout after failed attempts, admin unlock | ⬜ | |
+| Sign-in from a trusted reverse-proxy header | ⬜ | |
+| AI: several providers, custom headers, prompt overrides | 🟡 | One OpenAI-compatible provider plus a vision model |
+| Recipe actions that POST JSON | ⬜ | Link actions only |
+| Custom recipe “extras” fields | 🟡 | Imported but not shown or editable |
+| View another person's favorites | ⬜ | |
+| Sign in by user name | 🟡 | Email (or LDAP user name) |
+| Meal-plan rules by food or household; per-household / public cookbooks | ⬜ | |
+
