@@ -23,11 +23,11 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Recipe assets (attachments) | ✅ | Up to 50 MB each; PDFs, images and video open in the browser, everything else downloads |
 | Ingredient sections | ✅ | |
 | Parsed ingredients (qty / unit / food / note) | ✅ | Rule-based parser. Mealie's parsed data is kept as-is |
-| Ingredient parser page (NLP / brute / AI) | 🟡 | Live preview in the editor, rule-based. AI can tidy a whole pasted recipe, but there's no per-ingredient NLP parser |
+| Ingredient parser page (NLP / brute / AI) | ✅ | ⋯ → Parse & link ingredients: edit amount / unit / food / note per line, re-parse a line or all by rules, or parse with AI. Lines without a food are highlighted |
 | Foods / units / labels management | ✅ | Organize → Foods & aisles / Units: rename or merge everywhere at once, set each food's aisle. No alias lists |
 | Unit conversion / standard units | ✅ | As written / Metric / US switch on every recipe, remembered per device |
 | Referenced sub-recipes | ✅ | Write `[[Recipe name]]` in an ingredient line. Mealie, Chowdown and Cook'n references link up on import; recipes show "Used in" |
-| Ingredient ↔ step linking | 🟡 | Cook mode works out each step's ingredients automatically. There are no manual links |
+| Ingredient ↔ step linking | ✅ | Pick each step's ingredients on the parser page (or guess from the text). They show under the step and in cook mode, survive edits, and come over from Mealie's `ingredientReferences` |
 | Servings scaler | ✅ | Stepper on the recipe page; scale is carried to plan and shopping list |
 | Round ingredient checkboxes | ✅ | |
 | Step timers from text | ✅ | Compound durations ("1 hour 30 minutes") and ranges |
@@ -114,15 +114,15 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Multiple users | ✅ | The admin creates accounts with a temporary password |
 | First-run setup | ✅ | |
 | Invite links / self-registration | ✅ | Invite links (uses, admin or not, 7 days); open sign-up switch in Settings → Site |
-| Password reset by email | 🟡 | Admins make a one-time reset link (48 h) to send however they like. No email sending |
+| Password reset by email | ✅ | Built-in SMTP (STARTTLS / TLS / plain, AUTH PLAIN or LOGIN) set in Settings → Site or `SMTP_*`. “Forgot password?” emails a 2-hour link; admins can email reset links and invites |
 | API tokens | ✅ | Settings → API tokens; `Authorization: Bearer` |
-| Groups and households (multi-tenant) | ⬜ | One kitchen per server for now |
-| OIDC / LDAP | ⬜ | |
+| Groups and households (multi-tenant) | ✅ | Households share recipes, cookbooks and foods; each has its own meal plan, lists, pantry, rules, webhooks and invites. Admins add, rename and delete households and move people between them. (Mealie's separate “groups” level is folded into the server: one recipe library per server) |
+| OIDC / LDAP | ✅ | Mealie's env var names. OIDC: PKCE + nonce, ID tokens checked against the provider's keys, user and admin groups, auto-redirect, sign-up on first login. LDAP: query bind, user filter, admin filter, StartTLS / LDAPS. Existing accounts are matched by email |
 | Backups | ✅ | Full backups (database + photos + attachments) on a schedule, keep N, download, restore on restart |
 | Webhooks / notifiers | ✅ | Daily meal-plan post plus events (recipe added/edited/deleted/made, meal planned, list changed, import finished). Generic JSON POST, no Apprise URLs |
 | AI providers | ✅ | Any OpenAI-compatible API (OpenAI, OpenRouter, Ollama…), in Settings or env vars |
 | Admin maintenance / debug pages | ✅ | Storage, clean unused files and tags, compact, sign out others, import log |
-| Site settings / custom logo | 🟡 | Site name and sign-up. No custom logo |
+| Site settings / custom logo | ✅ | Site name, sign-up, email, and a custom logo that also becomes the browser icon and the iPhone / Android home-screen icon |
 
 ## App
 
@@ -130,8 +130,8 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | --- | --- | --- |
 | Light and dark themes | ✅ | Auto, light or dark, with no flash on load |
 | Sidebar on desktop, compact bar on phones | ✅ | Plus a bottom tab bar on phones |
-| Installable PWA | ✅ | Service worker: recipes you've opened work offline; cleared on sign-out |
-| Translations (35+ languages) | ⬜ | English only |
+| Installable PWA | ✅ | Service worker: recipes you've opened work offline; cleared on sign-out. PNG home-screen icons and full-screen mode on iPhone (apple-touch-icon, web-app meta, safe areas) |
+| Translations (35+ languages) | 🟡 | English, Deutsch, Español, Français, Italiano, Nederlands, Português; per-person choice or the browser's language. Fewer languages than Mealie's 35+; more can be added as one JSON file each |
 | Full REST API | ✅ | Recipes, meal plans, lists, pantry, export, imports. Reference at `/api/docs`. Not every admin screen has an endpoint |
 
 ## Importers

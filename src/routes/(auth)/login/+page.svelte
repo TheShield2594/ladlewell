@@ -1,27 +1,28 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	let { data, form } = $props();
 	const next = $derived(page.url.searchParams.get('next'));
 </script>
 
-<svelte:head><title>Sign in · Ladlewell</title></svelte:head>
+<svelte:head><title>{t('Sign in')} · {page.data.siteName}</title></svelte:head>
 <div class="stack">
-	<h1 class="title">Welcome back</h1>
+	<h1 class="title">{t('Welcome back')}</h1>
 	{#if data.error}<p class="err" role="alert">{data.error}</p>{/if}
 	{#if data.oidc}
-		<a class="btn solid block caps" href="/auth/oidc{next ? `?next=${encodeURIComponent(next)}` : ''}">Sign in with {data.oidc.name}</a>
-		{#if !data.firstRun || data.ldap}<p class="or small muted"><span>or</span></p>{/if}
+		<a class="btn solid block caps" href="/auth/oidc{next ? `?next=${encodeURIComponent(next)}` : ''}">{t('Sign in with {provider}', { provider: data.oidc.name })}</a>
+		{#if !data.firstRun || data.ldap}<p class="or small muted"><span>{t('or')}</span></p>{/if}
 	{/if}
 	{#if !data.firstRun || data.ldap}
 		<form method="POST" use:enhance class="stack">
-			<label class="field"><span>{data.ldap ? 'Email or user name' : 'Email'}</span><input class="input" name="email" type={data.ldap ? 'text' : 'email'} autocomplete="username" autocapitalize="none" required value={form?.email ?? ''} /></label>
-			<label class="field"><span>Password</span><input class="input" name="password" type="password" autocomplete="current-password" required /></label>
+			<label class="field"><span>{data.ldap ? t('Email or user name') : t('Email')}</span><input class="input" name="email" type={data.ldap ? 'text' : 'email'} autocomplete="username" autocapitalize="none" required value={form?.email ?? ''} /></label>
+			<label class="field"><span>{t('Password')}</span><input class="input" name="password" type="password" autocomplete="current-password" required /></label>
 			{#if form?.error}<p class="err" role="alert">{form.error}</p>{/if}
-			<button class="btn {data.oidc ? '' : 'solid'} block caps">Sign in</button>
+			<button class="btn {data.oidc ? '' : 'solid'} block caps">{t('Sign in')}</button>
 		</form>
 	{/if}
-	<p class="small muted" style="text-align:center"><a href="/forgot">Forgot your password?</a>{#if data.allowSignup} New here? <a href="/register">Create an account</a>{/if}</p>
+	<p class="small muted" style="text-align:center"><a href="/forgot">{t('Forgot your password?')}</a>{#if data.allowSignup} {t('New here?')} <a href="/register">{t('Create an account')}</a>{/if}</p>
 </div>
 
 <style>

@@ -15,7 +15,8 @@
     "start": "BODY_SIZE_LIMIT=Infinity node build",
     "demo:mealie": "node scripts/make-demo-mealie-backup.mjs mealie_demo_backup.zip",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "i18n": "node scripts/i18n.mjs"
   },
   "devDependencies": {
     "@sveltejs/adapter-node": "^5.5.8",

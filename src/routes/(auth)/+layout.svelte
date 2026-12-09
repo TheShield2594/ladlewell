@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import Logo from '$lib/components/Logo.svelte';
 	let { children } = $props();
 </script>
@@ -8,7 +9,7 @@
 		<div class="brand"><Logo size={44} /></div>
 		{@render children()}
 	</div>
-	<p class="foot muted small">Your recipes, kept well.</p>
+	<p class="foot muted small">{t('Your recipes, kept well.')}</p>
 </main>
 
 <style>
