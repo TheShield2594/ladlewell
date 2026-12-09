@@ -91,8 +91,8 @@
 							<form method="POST" action="?/food" use:enhance={keep} class="details">
 								<input type="hidden" name="name" value={f.name} />
 								<label class="field"><span>{t('Plural')}</span><input class="input" name="plural" value={f.plural ?? ''} placeholder={t('e.g. tomatoes')} /></label>
-								<label class="field"><span>{t('Also called')}</span><input class="input" name="aliases" value={joined(f.aliases)} placeholder={t('Separate with ;')} /></label>
-								<label class="field wide"><span>{t('Substitutes')}</span><input class="input" name="substitutes" value={joined(f.substitutes)} placeholder={t('e.g. Greek yogurt; crème fraîche')} /></label>
+								<label class="field"><span>{t('Also called')}</span><input class="input" name="aliases" value={joined(f.aliases)} placeholder={t('Separate with ;')} /><input type="hidden" name="aliasesWas" value={joined(f.aliases)} /></label>
+								<label class="field wide"><span>{t('Substitutes')}</span><input class="input" name="substitutes" value={joined(f.substitutes)} placeholder={t('e.g. Greek yogurt; crème fraîche')} /><input type="hidden" name="substitutesWas" value={joined(f.substitutes)} /></label>
 								<label class="row small"><input type="checkbox" name="onHand" checked={f.onHand} /> {t('Always on hand: leave it off shopping lists')}</label>
 								<div class="row">
 									<button class="btn sm solid">{t('Save')}</button>
@@ -121,7 +121,7 @@
 								<input type="hidden" name="name" value={u.name} />
 								<label class="field"><span>{t('Plural')}</span><input class="input" name="plural" value={u.plural ?? ''} placeholder={t('e.g. cups')} /></label>
 								<label class="field"><span>{t('Abbreviation')}</span><input class="input" name="abbreviation" value={u.abbreviation ?? ''} placeholder={t('e.g. tbsp')} /></label>
-								<label class="field wide"><span>{t('Also called')}</span><input class="input" name="aliases" value={joined(u.aliases)} placeholder={t('Separate with ;')} /></label>
+								<label class="field wide"><span>{t('Also called')}</span><input class="input" name="aliases" value={joined(u.aliases)} placeholder={t('Separate with ;')} /><input type="hidden" name="aliasesWas" value={joined(u.aliases)} /></label>
 								<label class="row small"><input type="checkbox" name="useAbbreviation" checked={u.useAbbreviation} /> {t('Show the abbreviation')}</label>
 								<label class="row small"><input type="checkbox" name="fraction" checked={u.fraction} /> {t('Show amounts as fractions (½ rather than 0.5)')}</label>
 								<div class="row">

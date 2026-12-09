@@ -1,6 +1,6 @@
 import { all, run, tx } from './db';
 import { getRecipe } from './recipes';
-import { foodKey, unitKey } from './foods';
+import { foodKey, physicalUnit, unitKey } from './foods';
 import { convertTo } from '$lib/format';
 
 export interface PantryUse {
@@ -37,13 +37,13 @@ export function pantryUsage(recipeIdOrSlug: string, householdId: string, scale =
 		const candidates = byFood.get(foodKey(ing.food));
 		if (!candidates?.length) return;
 		const need = ing.quantity ? ing.quantity * scale : null;
-		const amount = (p: Item) => (need == null ? null : unitKey(p.unit) === unitKey(ing.unit) ? need : convertTo(need, ing.unit, p.unit));
+		const amount = (p: Item) => (need == null ? null : unitKey(p.unit) === unitKey(ing.unit) ? need : convertTo(need, physicalUnit(ing.unit), physicalUnit(p.unit)));
 		// Prefer stock in the same unit, then one we can convert to, then any.
 		const p = candidates.find((c) => unitKey(c.unit) === unitKey(ing.unit)) ?? candidates.find((c) => amount(c) != null) ?? candidates[0];
 		const use = p.quantity == null ? null : amount(p);
 		out.push({
 			index, food: ing.food, need, needUnit: ing.unit ?? null, pantryId: p.id, pantryFood: p.food,
-			have: p.quantity, haveUnit: p.unit, use: use == null ? null : Math.round(use * 1000) / 1000
+			have: p.quantity, haveUnit: p.unit, use: use == null ? null : Number(use.toPrecision(6))
 		});
 	});
 	return out;

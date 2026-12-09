@@ -1,6 +1,7 @@
 import { all, get, run, tx, uid } from './db';
 import { getRecipe } from './recipes';
-import { foodKey, foodRecord, unitKey } from './foods';
+import { builtinAisle, foodKey, foodRecord, physicalUnit, unitKey } from './foods';
+import { convertTo } from '$lib/format';
 
 /** Shopping lists, the meal plan and the pantry belong to a household; recipes are shared by everyone on the server. */
 export function lists(householdId: string) {
@@ -38,10 +39,9 @@ export function guessAisle(food: string | null): string | null {
 	if (!food) return null;
 	const own = foodRecord(food)?.label;
 	if (own) return own;
-	return AISLES.find(([re]) => re.test(food))?.[1] ?? null;
+	const guess = AISLES.find(([re]) => re.test(food))?.[1];
+	return guess ? builtinAisle(guess) : null;
 }
-
-export const DEFAULT_AISLES = ['Produce', 'Meat & fish', 'Dairy & eggs', 'Bakery', 'Pantry', 'Frozen', 'Drinks', 'Household'];
 
 /** Foods the household has: pantry stock, plus foods marked as always on hand. As food keys. */
 export function haveFoods(householdId: string): Set<string> {
@@ -88,7 +88,7 @@ export function addRecipeToList(listId: string, recipeId: string, scale = 1, opt
 				}
 			}
 			const id = uid();
-			run('INSERT INTO shopping_items (id, list_id, position, quantity, unit, food, note, aisle, recipe_id) VALUES (?,?,?,?,?,?,?,?,?)',
+			run('INSERT INTO shopping_items (id, list_id, position, quantity, unit, food, note, aisle, recipe_id, from_recipe) VALUES (?,?,?,?,?,?,?,?,?,1)',
 				id, listId, pos++, food ? qty : null, food ? i.unit : null, text, food ? i.note : null, guessAisle(text), r.id);
 			contributed(id, food ? qty : null);
 			if (food) open.push({ id, food, unit: i.unit ?? null, quantity: qty });
@@ -115,26 +115,27 @@ export function listRecipeRefs(listId: string) {
 }
 
 /**
- * Take a recipe back off a list: each row it added loses just the amount it added.
- * A row goes when nothing is left of it and no other recipe needs it.
+ * Take a recipe back off a list: each row it added loses just the amount it added. A row a recipe made
+ * goes once no other recipe needs it and nothing is left of it; a row you added yourself always stays.
  */
 export function removeRecipeFromList(listId: string, recipeId: string) {
 	let changed = 0;
 	tx(() => {
-		const rows = all<{ id: string; quantity: number | null; added: number | null; others: number; recipe_id: string | null }>(
-			`SELECT i.id, i.quantity, s.quantity AS added, i.recipe_id,
+		const rows = all<{ id: string; quantity: number | null; added: number | null; others: number; recipe_id: string | null; from_recipe: number }>(
+			`SELECT i.id, i.quantity, s.quantity AS added, i.recipe_id, i.from_recipe,
 			   (SELECT count(*) FROM shopping_item_sources o WHERE o.item_id = i.id AND o.recipe_id != s.recipe_id) AS others
 			 FROM shopping_item_sources s JOIN shopping_items i ON i.id = s.item_id WHERE i.list_id = ? AND s.recipe_id = ?`,
 			listId, recipeId
 		);
 		for (const row of rows) {
-			const left = row.quantity != null && row.added != null ? row.quantity - row.added : row.added == null ? row.quantity : null;
-			const gone = row.others === 0 && (left == null || left <= 1e-9 || row.added == null);
-			if (gone) run('DELETE FROM shopping_items WHERE id = ?', row.id);
+			// What's left once this recipe's share is gone. Unknown shares leave the amount as it is.
+			const left = row.quantity != null && row.added != null ? row.quantity - row.added : row.quantity;
+			const nothingLeft = left == null || left <= 1e-9;
+			if (row.from_recipe && row.others === 0 && (nothingLeft || row.added == null)) run('DELETE FROM shopping_items WHERE id = ?', row.id);
 			else {
 				const other = get<{ recipe_id: string }>('SELECT recipe_id FROM shopping_item_sources WHERE item_id = ? AND recipe_id != ? LIMIT 1', row.id, recipeId);
 				run('UPDATE shopping_items SET quantity = ?, recipe_id = ? WHERE id = ?',
-					left != null && left > 1e-9 ? left : row.added != null ? null : row.quantity, row.recipe_id === recipeId ? (other?.recipe_id ?? null) : row.recipe_id, row.id);
+					nothingLeft ? null : left, row.recipe_id === recipeId ? (other?.recipe_id ?? null) : row.recipe_id, row.id);
 				run('DELETE FROM shopping_item_sources WHERE item_id = ? AND recipe_id = ?', row.id, recipeId);
 			}
 			changed++;
@@ -142,6 +143,24 @@ export function removeRecipeFromList(listId: string, recipeId: string) {
 		run('DELETE FROM shopping_list_recipes WHERE list_id = ? AND recipe_id = ?', listId, recipeId);
 	});
 	return changed;
+}
+
+/**
+ * Keep what each recipe added in step with an edit to a row: amounts follow a change of unit when the
+ * two convert, and a row that becomes another food (or an unconvertible unit) stops belonging to its recipes.
+ */
+export function reconcileSources(itemId: string, before: { food: string | null; unit: string | null }, after: { food: string | null; unit: string | null }) {
+	if (foodKey(before.food) !== foodKey(after.food)) {
+		run('DELETE FROM shopping_item_sources WHERE item_id = ?', itemId);
+		run('UPDATE shopping_items SET from_recipe = 0 WHERE id = ?', itemId);
+		return;
+	}
+	if (unitKey(before.unit) === unitKey(after.unit)) return;
+	const factor = convertTo(1, physicalUnit(before.unit), physicalUnit(after.unit));
+	if (factor == null) {
+		run('DELETE FROM shopping_item_sources WHERE item_id = ?', itemId);
+		run('UPDATE shopping_items SET from_recipe = 0 WHERE id = ?', itemId);
+	} else run('UPDATE shopping_item_sources SET quantity = quantity * ? WHERE item_id = ? AND quantity IS NOT NULL', factor, itemId);
 }
 
 /** A list's store order: aisle names, first to last. */

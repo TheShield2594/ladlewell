@@ -1,7 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import { all, get, run, tx, uid } from '$lib/server/db';
-import { DEFAULT_AISLES, labelOrder, listRecipeRefs, ownList, removeRecipeFromList, setLabelOrder } from '$lib/server/shopping';
-import { labelColors, metaFor } from '$lib/server/foods';
+import { labelOrder, listRecipeRefs, ownList, removeRecipeFromList, setLabelOrder } from '$lib/server/shopping';
+import { builtinAisles, labelColors, metaFor } from '$lib/server/foods';
 import { aisleNames } from '$lib/server/organize';
 import { translate } from '$lib/i18n/core';
 
@@ -20,7 +20,7 @@ export const load = ({ params, locals }) => {
 	).map((i) => ({ ...i, meta: metaFor(i.food, i.unit) }) as Record<string, any>);
 	return {
 		list, items,
-		aisles: [...new Set([...DEFAULT_AISLES, ...aisleNames()])],
+		aisles: [...new Set([...builtinAisles(), ...aisleNames()])],
 		recipes: listRecipeRefs(params.id),
 		order: labelOrder(params.id),
 		colors: labelColors()

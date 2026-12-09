@@ -261,6 +261,8 @@ const MIGRATIONS: string[] = [
 	);
 	ALTER TABLE recipe_ingredients ADD COLUMN substitutes TEXT;
 	ALTER TABLE shopping_lists ADD COLUMN label_order TEXT NOT NULL DEFAULT '[]';
+	-- 1 when a recipe made the item; anything else (typed, restocked, imported) is the person's own and outlives its recipes.
+	ALTER TABLE shopping_items ADD COLUMN from_recipe INTEGER NOT NULL DEFAULT 0;
 	CREATE TABLE shopping_list_recipes (
 		list_id TEXT NOT NULL REFERENCES shopping_lists(id) ON DELETE CASCADE,
 		recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,

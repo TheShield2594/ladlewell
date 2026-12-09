@@ -1,7 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { all, get, run } from '$lib/server/db';
 import { parseIngredient } from '$lib/parse';
-import { guessAisle, labelOrder, listRecipeRefs, ownList, removeRecipeFromList } from '$lib/server/shopping';
+import { guessAisle, labelOrder, listRecipeRefs, ownList, reconcileSources, removeRecipeFromList } from '$lib/server/shopping';
 import { normalizeIngredient } from '$lib/server/foods';
 import { setAisle } from '$lib/server/organize';
 import { emit } from '$lib/server/webhooks';
@@ -30,8 +30,12 @@ export const POST = async ({ params, request, locals }) => {
 				run('INSERT INTO shopping_items (id, list_id, position, quantity, unit, food, note, aisle) VALUES (?,?,?,?,?,?,?,?)',
 					o.id, params.id, pos, p.food ? p.quantity : null, p.food ? p.unit : null, food, p.food ? p.note : null, guessAisle(food));
 			} else {
+				const before = get<{ food: string | null; unit: string | null }>('SELECT food, unit FROM shopping_items WHERE id = ? AND list_id = ?', o.id, params.id);
+				if (!before) continue;
+				const unit = p.food ? p.unit : null;
 				run('UPDATE shopping_items SET quantity = ?, unit = ?, food = ?, note = ? WHERE id = ? AND list_id = ?',
-					p.food ? p.quantity : null, p.food ? p.unit : null, food, p.food ? p.note : null, o.id, params.id);
+					p.food ? p.quantity : null, unit, food, p.food ? p.note : null, o.id, params.id);
+				reconcileSources(o.id, before, { food, unit: unit ?? null });
 			}
 		} else if (o.op === 'check') run('UPDATE shopping_items SET checked = ? WHERE id = ? AND list_id = ?', o.checked, o.id, params.id);
 		else if (o.op === 'delete') run('DELETE FROM shopping_items WHERE id = ? AND list_id = ?', o.id, params.id);

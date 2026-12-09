@@ -1,9 +1,8 @@
 import { fail } from '@sveltejs/kit';
 import { aisleNames, deleteTerm, foods, mergeTerms, renameTerm, renameText, setAisle, termsWithCounts, units, type TermKind } from '$lib/server/organize';
-import { deleteFoodRecord, deleteLabel, deleteUnitRecord, labels, renameLabel, saveFood, saveLabel, saveUnit } from '$lib/server/foods';
+import { builtinAisles, deleteFoodRecord, deleteLabel, deleteUnitRecord, labels, renameLabel, saveFood, saveLabel, saveUnit } from '$lib/server/foods';
 import { SEED_LANGUAGES, seedDefaults } from '$lib/server/seed';
 import { translate } from '$lib/i18n/core';
-import { DEFAULT_AISLES } from '$lib/server/shopping';
 
 const TABS = ['categories', 'tags', 'tools', 'foods', 'units', 'aisles'] as const;
 const KIND: Record<string, TermKind> = { categories: 'category', tags: 'tag', tools: 'tool' };
@@ -16,7 +15,7 @@ export const load = ({ url, locals }) => {
 		foods: tab === 'foods' ? foods() : [],
 		units: tab === 'units' ? units() : [],
 		labels: labels(),
-		aisles: [...new Set([...DEFAULT_AISLES, ...aisleNames()])],
+		aisles: [...new Set([...builtinAisles(), ...aisleNames()])],
 		seedLanguages: SEED_LANGUAGES,
 		locale: locals.locale ?? 'en'
 	};
@@ -54,13 +53,15 @@ export const actions = {
 	},
 	food: async ({ request, locals }) => {
 		const f = await request.formData();
-		saveFood(text(f, 'name'), { plural: f.get('plural'), aliases: f.get('aliases'), substitutes: f.get('substitutes'), onHand: f.get('onHand') === 'on' });
+		// A list field sent back unchanged keeps its entries as they were (one may contain a ";").
+		const changed = (k: string) => (f.get(k) !== f.get(`${k}Was`) ? { [k]: f.get(k) } : {});
+		saveFood(text(f, 'name'), { plural: f.get('plural'), ...changed('aliases'), ...changed('substitutes'), onHand: f.get('onHand') === 'on' });
 		return { done: translate(locals.locale, 'Saved.') };
 	},
 	unit: async ({ request, locals }) => {
 		const f = await request.formData();
 		saveUnit(text(f, 'name'), {
-			plural: f.get('plural'), abbreviation: f.get('abbreviation'), aliases: f.get('aliases'),
+			plural: f.get('plural'), abbreviation: f.get('abbreviation'), ...(f.get('aliases') !== f.get('aliasesWas') ? { aliases: f.get('aliases') } : {}),
 			useAbbreviation: f.get('useAbbreviation') === 'on', fraction: f.get('fraction') === 'on'
 		});
 		return { done: translate(locals.locale, 'Saved.') };

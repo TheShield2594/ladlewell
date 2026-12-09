@@ -9,7 +9,7 @@
 	let { data } = $props();
 	const r = data.recipe;
 
-	type Row = { section: string | null; quantity: string; unit: string; food: string; note: string; subs: string; originalText: string | null; refSlug?: string | null; refName?: string | null };
+	type Row = { section: string | null; quantity: string; unit: string; food: string; note: string; subs: string; subsWas: string[]; originalText: string | null; refSlug?: string | null; refName?: string | null };
 	const toRow = (i: Ingredient): Row => ({
 		section: i.section ?? null,
 		quantity: i.quantity ? formatQuantity(i.quantity) : '',
@@ -17,6 +17,7 @@
 		food: i.food ?? '',
 		note: i.note ?? '',
 		subs: (i.substitutes ?? []).join('; '),
+		subsWas: i.substitutes ?? [],
 		originalText: i.originalText ?? null,
 		refSlug: i.refSlug,
 		refName: i.refName
@@ -32,10 +33,13 @@
 	}
 	const source = (row: Row) => row.originalText || ingredientText({ quantity: qty(row.quantity), unit: row.unit || null, food: row.food || null, note: row.note || null });
 	const unparsed = (row: Row) => !row.food.trim();
+	/** Untouched, the list stays as it was (an entry may itself contain a ";"). */
+	const substitutesOfRow = (row: Row) =>
+		row.subs === row.subsWas.join('; ') ? row.subsWas : row.subs.split(';').map((x) => x.trim()).filter(Boolean);
 
 	function reparse(n: number) {
 		const p = parseIngredient(source(rows[n]));
-		rows[n] = { ...rows[n], ...toRow({ ...p, section: rows[n].section, originalText: rows[n].originalText }), subs: rows[n].subs, refSlug: rows[n].refSlug, refName: rows[n].refName };
+		rows[n] = { ...rows[n], ...toRow({ ...p, section: rows[n].section, originalText: rows[n].originalText }), subs: rows[n].subs, subsWas: rows[n].subsWas, refSlug: rows[n].refSlug, refName: rows[n].refName };
 	}
 	const reparseAll = () => rows.forEach((_, n) => reparse(n));
 
@@ -68,7 +72,7 @@
 			const res = deserialize(await (await fetch('?/ai', { method: 'POST', body: fd, headers: { 'x-sveltekit-action': 'true' } })).text());
 			if (res.type === 'success') {
 				const parsed = (res.data as { parsed: { quantity: number | null; unit: string | null; food: string | null; note: string | null }[] }).parsed;
-				rows = rows.map((row, n) => (parsed[n] ? { ...row, ...toRow({ ...parsed[n], section: row.section, originalText: row.originalText }), subs: row.subs, refSlug: row.refSlug, refName: row.refName } : row));
+				rows = rows.map((row, n) => (parsed[n] ? { ...row, ...toRow({ ...parsed[n], section: row.section, originalText: row.originalText }), subs: row.subs, subsWas: row.subsWas, refSlug: row.refSlug, refName: row.refName } : row));
 			} else if (res.type === 'failure') error = String((res.data as { error?: string })?.error ?? t('The AI couldn’t parse these.'));
 		} finally {
 			busy = '';
@@ -77,7 +81,7 @@
 
 	const payload = $derived(
 		JSON.stringify({
-			ingredients: rows.map((row) => ({ section: row.section, quantity: qty(row.quantity), unit: row.unit, food: row.food, note: row.note, substitutes: row.subs.split(';').map((x) => x.trim()).filter(Boolean), originalText: row.originalText })),
+			ingredients: rows.map((row) => ({ section: row.section, quantity: qty(row.quantity), unit: row.unit, food: row.food, note: row.note, substitutes: substitutesOfRow(row), originalText: row.originalText })),
 			links
 		})
 	);

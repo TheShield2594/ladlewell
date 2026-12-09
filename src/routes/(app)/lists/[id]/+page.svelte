@@ -68,6 +68,8 @@
 				localStorage.setItem(KEY, JSON.stringify(rest));
 				pending = rest.length;
 				online = true;
+				// Once everything is saved, reload so names, plurals and aisles come from the records.
+				if (!rest.length) await invalidateAll();
 			}
 		} catch {
 			online = false;
@@ -118,7 +120,8 @@
 		const txt = editText.trim();
 		if (txt && txt !== ingredientText({ quantity: i.quantity, unit: i.unit, food: i.food, note: i.note })) {
 			const p = parseIngredient(txt);
-			Object.assign(i, { quantity: p.food ? p.quantity : null, unit: p.food ? p.unit : null, food: p.food ?? txt, note: p.food ? p.note : null });
+			// The food or unit may have changed, so its display details wait for the server's copy.
+			Object.assign(i, { quantity: p.food ? p.quantity : null, unit: p.food ? p.unit : null, food: p.food ?? txt, note: p.food ? p.note : null, meta: undefined });
 			queue({ op: 'edit', id: i.id, text: txt });
 		}
 		if ((editAisle.trim() || null) !== (i.aisle ?? null)) {

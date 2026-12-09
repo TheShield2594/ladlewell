@@ -18,7 +18,7 @@
 	let units = $state<UnitSystem>('original');
 	onMount(() => { units = (localStorage.getItem('units') as UnitSystem) || 'original'; });
 	function setUnits(u: UnitSystem) { units = u; localStorage.setItem('units', u); }
-	const hasConvertible = $derived(r.ingredients.some((i) => convertible(i.unit)));
+	const hasConvertible = $derived(r.ingredients.some((i) => convertible(i.unit, i.meta?.unitAbbreviation)));
 	let madeOpen = $state(false);
 	let checked = $state<Record<number, boolean>>({});
 	let panel = $state<'' | 'plan' | 'list' | 'more' | 'settings'>('');
@@ -43,8 +43,8 @@
 	});
 	const inPantry = $derived(new Map(data.pantry.map((p) => [p.index, p])));
 	const pantryAmount = (q: number | null, unit: string | null) => (q == null ? '' : [formatQuantity(q), unit].filter(Boolean).join(' '));
-	/** Rounded to something a person would type. */
-	const typed = (q: number | null) => (q == null ? '' : String(Math.round(q * 100) / 100));
+	/** Four significant figures: 2 g of a kilo bag is 0.002, not 0. */
+	const typed = (q: number | null) => (q == null ? '' : String(Number(q.toPrecision(4))));
 	const minutes = $derived(r.totalMinutes || (r.prepMinutes ?? 0) + (r.cookMinutes ?? 0) || null);
 	const shareUrl = $derived(data.share ? `${page.url.origin}/share/${data.share}` : '');
 	const nutritionLabel = (k: string): string => ({ calories: t('Calories'), protein: t('Protein'), fat: t('Fat'), saturatedFat: t('Saturated fat'), carbohydrate: t('Carbs'), sugar: t('Sugar'), fiber: t('Fibre'), sodium: t('Sodium'), cholesterol: t('Cholesterol') } as Record<string, string>)[k] ?? k;

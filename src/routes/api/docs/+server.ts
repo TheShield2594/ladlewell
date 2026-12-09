@@ -14,7 +14,7 @@ const ENDPOINTS: [string, string, string][] = [
 	['GET', '/api/pantry', 'Pantry items'],
 	['POST', '/api/pantry', 'Add to the pantry: {"food", "quantity", "unit", "location", "expiresOn"}'],
 	['GET', '/api/pantry/usage/{slug}', 'Which of a recipe\'s ingredients the pantry covers, with the amount to take off. ?scale=2'],
-	['POST', '/api/pantry/use', 'Take amounts off pantry items: [{"id", "quantity"}] (in each item\'s own unit; never below zero)'],
+	['POST', '/api/pantry/use', 'Take amounts off pantry items: [{"id", "quantity"}] (in each item\'s own unit; never below zero; at most 500 per request)'],
 	['GET', '/api/export', 'Zip of every recipe and photo (?ids=a,b for some)'],
 	['GET', '/api/imports/{id}', 'Progress of an import']
 ];

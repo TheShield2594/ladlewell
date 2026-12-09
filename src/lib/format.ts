@@ -88,7 +88,7 @@ export function ingredientColumns(i: Ingredient, scale = 1, system: UnitSystem =
 		const text = i.note || i.originalText || '';
 		return { what: text, amount: '' };
 	}
-	const c = convertAmount(i.quantity ? i.quantity * scale : null, i.unit, system);
+	const c = convertAmount(i.quantity ? i.quantity * scale : null, i.unit, system, i.meta?.unitAbbreviation);
 	const q = c.quantity;
 	// The unit record only describes the unit as written, not one it was converted to.
 	const meta = c.unit === i.unit ? i.meta : undefined;
@@ -126,7 +126,9 @@ const ALIASES: Record<string, string> = {
 	teaspoon: 'tsp', teaspoons: 'tsp', t: 'tsp', tsps: 'tsp', tablespoon: 'tbsp', tablespoons: 'tbsp', tbs: 'tbsp', tbsps: 'tbsp', tbl: 'tbsp',
 	cups: 'cup', c: 'cup', 'fluid ounce': 'fl oz', 'fluid ounces': 'fl oz', 'fl. oz': 'fl oz', 'fl oz.': 'fl oz', pints: 'pint', pt: 'pint', quarts: 'quart', qt: 'quart',
 	gallons: 'gallon', gal: 'gallon', milliliter: 'ml', milliliters: 'ml', millilitre: 'ml', millilitres: 'ml', liter: 'l', liters: 'l', litre: 'l', litres: 'l',
-	ounce: 'oz', ounces: 'oz', pound: 'lb', pounds: 'lb', lbs: 'lb', gram: 'g', grams: 'g', gr: 'g', kilogram: 'kg', kilograms: 'kg', kgs: 'kg', milligram: 'mg', milligrams: 'mg'
+	ounce: 'oz', ounces: 'oz', pound: 'lb', pounds: 'lb', lbs: 'lb', gram: 'g', grams: 'g', gr: 'g', kilogram: 'kg', kilograms: 'kg', kgs: 'kg', milligram: 'mg', milligrams: 'mg',
+	// The spoon abbreviations of the other languages Ladlewell speaks
+	tl: 'tsp', el: 'tbsp', cdta: 'tsp', cda: 'tbsp', 'c. à c': 'tsp', 'c. à s': 'tbsp', cc: 'tsp', cs: 'tbsp', 'c. chá': 'tsp', 'c. sopa': 'tbsp'
 };
 
 export type UnitSystem = 'original' | 'metric' | 'us';
@@ -139,9 +141,10 @@ const canon = (u: string) => {
 const round = (n: number, step: number) => Math.round(n / step) * step;
 
 /** Convert an amount between metric and US units. Spoons stay spoons in metric; unknown units are left alone. */
-export function convertAmount(qty: number | null | undefined, unit: string | null | undefined, to: UnitSystem): { quantity: number | null; unit: string | null } {
+export function convertAmount(qty: number | null | undefined, unit: string | null | undefined, to: UnitSystem, abbreviation?: string | null): { quantity: number | null; unit: string | null } {
 	if (to === 'original' || qty == null || !unit) return { quantity: qty ?? null, unit: unit ?? null };
-	const u = canon(unit);
+	// A unit record's own name ("Gramm") converts through its abbreviation ("g").
+	const u = !known(unit) && abbreviation && known(abbreviation) ? canon(abbreviation) : canon(unit);
 	if (to === 'metric') {
 		if (u in MASS && (u === 'oz' || u === 'lb')) {
 			const g = qty * MASS[u];
@@ -166,7 +169,8 @@ export function convertAmount(qty: number | null | undefined, unit: string | nul
 	return { quantity: qty, unit };
 }
 
-export const convertible = (unit: string | null | undefined) => !!unit && (canon(unit) in VOLUME || canon(unit) in MASS);
+const known = (u: string) => canon(u) in VOLUME || canon(u) in MASS;
+export const convertible = (unit: string | null | undefined, abbreviation?: string | null) => !!unit && (known(unit) || (!!abbreviation && known(abbreviation)));
 
 /**
  * The same amount in another unit, if both are weights or both volumes ("1 kg" → 1000 "g").

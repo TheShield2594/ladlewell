@@ -34,26 +34,28 @@ export const deleteTerm = (id: string) => run('DELETE FROM terms WHERE id = ?', 
 /** Foods and units are text on ingredients, list items and the pantry; these edit them everywhere at once. */
 const FOOD_TABLES = ['recipe_ingredients', 'shopping_items', 'pantry_items'];
 
-/** Usage counts keyed by the record a spelling belongs to, so "tbsp" counts toward "tablespoon". */
-function byRecord(used: { name: string; recipes: number; uses: number }[], canon: (s: string) => string | null) {
-	const m = new Map<string, { name: string; recipes: number; uses: number }>();
+/** Usage keyed by the record a spelling belongs to, so "tbsp" counts toward "tablespoon". Recipes are counted once. */
+function byRecord(used: { name: string; recipe_id: string | null; uses: number }[], canon: (s: string) => string | null) {
+	const m = new Map<string, { name: string; ids: Set<string>; uses: number }>();
 	for (const u of used) {
 		const name = canon(u.name) ?? u.name;
 		const k = name.toLowerCase();
-		const cur = m.get(k);
-		m.set(k, cur ? { name: cur.name, recipes: cur.recipes + u.recipes, uses: cur.uses + u.uses } : { ...u, name });
+		const cur = m.get(k) ?? { name, ids: new Set<string>(), uses: 0 };
+		if (u.recipe_id) cur.ids.add(u.recipe_id);
+		cur.uses += u.uses;
+		m.set(k, cur);
 	}
-	return m;
+	return new Map([...m].map(([k, v]) => [k, { name: v.name, recipes: v.ids.size, uses: v.uses }]));
 }
 
 /** Every food in use or with a record, with its record's details. */
 export function foods() {
-	const used = all<{ name: string; recipes: number; uses: number }>(
+	const used = all<{ name: string; recipe_id: string | null; uses: number }>(
 		`WITH f AS (
 			SELECT food, recipe_id FROM recipe_ingredients WHERE food IS NOT NULL
 			UNION ALL SELECT food, NULL FROM shopping_items WHERE food IS NOT NULL
 			UNION ALL SELECT food, NULL FROM pantry_items)
-		 SELECT min(food) AS name, count(DISTINCT recipe_id) AS recipes, count(*) AS uses FROM f GROUP BY lower(food)`
+		 SELECT min(food) AS name, recipe_id, count(*) AS uses FROM f GROUP BY lower(food), recipe_id`
 	);
 	const byKey = byRecord(used, canonFood);
 	const out = foodRecords().map((r) => {
@@ -67,12 +69,12 @@ export function foods() {
 }
 
 export function units() {
-	const used = all<{ name: string; recipes: number; uses: number }>(
+	const used = all<{ name: string; recipe_id: string | null; uses: number }>(
 		`WITH u AS (
 			SELECT unit, recipe_id FROM recipe_ingredients WHERE unit IS NOT NULL
 			UNION ALL SELECT unit, NULL FROM shopping_items WHERE unit IS NOT NULL
 			UNION ALL SELECT unit, NULL FROM pantry_items WHERE unit IS NOT NULL)
-		 SELECT min(unit) AS name, count(DISTINCT recipe_id) AS recipes, count(*) AS uses FROM u GROUP BY lower(unit)`
+		 SELECT min(unit) AS name, recipe_id, count(*) AS uses FROM u GROUP BY lower(unit), recipe_id`
 	);
 	const byKey = byRecord(used, canonUnit);
 	const out = unitRecords().map((r) => {
@@ -90,8 +92,16 @@ export function renameText(column: 'food' | 'unit', from: string, to: string) {
 	const target = to.trim() || null;
 	if (column === 'food' && !target) return 0;
 	let n = 0;
+	// Every spelling that reads as this food or unit (its plural, other names, abbreviation) moves with it.
+	const canon = column === 'food' ? canonFood : canonUnit;
+	const k = (canon(from) ?? from).toLowerCase();
 	tx(() => {
-		for (const t of FOOD_TABLES) n += Number(run(`UPDATE ${t} SET ${column} = ? WHERE lower(${column}) = lower(?)`, target, from).changes);
+		for (const t of FOOD_TABLES) {
+			const spellings = all<{ v: string }>(`SELECT DISTINCT ${column} AS v FROM ${t} WHERE ${column} IS NOT NULL`, )
+				.map((r) => r.v)
+				.filter((v) => v.toLowerCase() === from.toLowerCase() || (canon(v) ?? v).toLowerCase() === k);
+			for (const v of spellings) n += Number(run(`UPDATE ${t} SET ${column} = ? WHERE ${column} = ?`, target, v).changes);
+		}
 		renameRecord(column === 'food' ? 'foods' : 'units', from, target);
 	});
 	return n;

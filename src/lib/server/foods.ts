@@ -8,6 +8,7 @@
  */
 import { all, get, run, tx } from './db';
 import type { Ingredient, IngredientMeta } from '$lib/types';
+import { convertible } from '$lib/format';
 
 export interface FoodRecord {
 	name: string;
@@ -89,6 +90,14 @@ export function unitRecord(name: string | null | undefined) {
 	return c.units.get(key(name)) ?? c.unitsExact.get(name.trim()) ?? c.unitsExact.get(name.trim().replace(/\.$/, '')) ?? null;
 }
 
+/** A spelling of a unit that weights-and-volumes conversion understands ("Kilogramm" → "kg"), or the unit as it was. */
+export function physicalUnit(u: string | null | undefined): string | null {
+	if (!u) return u ?? null;
+	if (convertible(u)) return u;
+	const r = unitRecord(u);
+	return [r?.abbreviation, r?.name, r?.plural, ...(r?.aliases ?? [])].find((x) => x && convertible(x)) ?? u;
+}
+
 /** The record's name for a food or unit, or the text as it was. */
 export const canonFood = (s: string | null | undefined) => (s ? (foodRecord(s)?.name ?? s.trim()) : (s ?? null));
 export const canonUnit = (s: string | null | undefined) => (s ? (unitRecord(s)?.name ?? s.trim()) : (s ?? null));
@@ -103,11 +112,14 @@ export const unitKey = (s: string | null | undefined) => (s ? key(canonUnit(s)!)
 export function normalizeIngredient<T extends Pick<Ingredient, 'quantity' | 'unit' | 'food'>>(i: T): T {
 	let { unit, food } = i;
 	if (!unit && food && i.quantity != null) {
-		const m = food.match(/^(\S+)\s+(?:of\s+)?(.+)$/);
-		const u = m ? unitRecord(m[1]) : null;
-		if (u && m) {
+		// The longest run of leading words that names a unit: "cuillères à soupe huile", "TL Salz".
+		const words = food.split(/\s+/);
+		for (let n = Math.min(4, words.length - 1); n >= 1; n--) {
+			const u = unitRecord(words.slice(0, n).join(' '));
+			if (!u) continue;
 			unit = u.name;
-			food = m[2];
+			food = words.slice(n).join(' ').replace(/^of\s+/i, '') || null;
+			break;
 		}
 	}
 	return { ...i, unit: unit ? canonUnit(unit) : (unit ?? null), food: food ? canonFood(food) : (food ?? null) };
@@ -161,9 +173,16 @@ export function saveFood(name: string, patch: Partial<Omit<FoodRecord, 'name'>> 
 			cur?.name ?? n, next.plural, JSON.stringify(next.aliases), next.label, next.onHand, JSON.stringify(next.substitutes)
 		);
 		if (next.label) run('INSERT OR IGNORE INTO labels (name) VALUES (?)', next.label);
-		if ('label' in p) run('UPDATE shopping_items SET aisle = ? WHERE lower(food) = lower(?) AND checked = 0', next.label, cur?.name ?? n);
 	});
 	invalidate();
+	// Open list items for this food, however they're spelled, move with it.
+	if ('label' in p) {
+		const k = foodKey(cur?.name ?? n);
+		tx(() => {
+			for (const it of all<{ id: string; food: string }>('SELECT id, food FROM shopping_items WHERE checked = 0 AND food IS NOT NULL'))
+				if (foodKey(it.food) === k) run('UPDATE shopping_items SET aisle = ? WHERE id = ?', next.label, it.id);
+		});
+	}
 }
 
 export function saveUnit(name: string, patch: Record<string, unknown>) {
@@ -208,6 +227,12 @@ export function saveLabel(name: string, color: string | null) {
 	run('INSERT INTO labels (name, color) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET color = excluded.color', n, c);
 }
 
+/** The aisles Ladlewell guesses on its own. A rename is remembered, so later guesses land in the renamed aisle. */
+export const BUILTIN_AISLES = ['Produce', 'Meat & fish', 'Dairy & eggs', 'Bakery', 'Pantry', 'Frozen', 'Drinks', 'Household'];
+const RENAMED = 'aisle-rename:';
+export const builtinAisle = (name: string) => get<{ value: string }>('SELECT value FROM settings WHERE key = ?', RENAMED + name)?.value ?? name;
+export const builtinAisles = () => BUILTIN_AISLES.map(builtinAisle);
+
 /** Rename a label everywhere: foods, list items and each list's store order. Renaming onto another merges them. */
 export function renameLabel(from: string, to: string) {
 	const n = clean(to);
@@ -219,6 +244,10 @@ export function renameLabel(from: string, to: string) {
 		run('UPDATE foods SET label = ? WHERE label = ? COLLATE NOCASE', n, from);
 		run('UPDATE shopping_items SET aisle = ? WHERE aisle = ? COLLATE NOCASE', n, from);
 		reorderLabels((o) => o.map((x) => (key(x) === key(from) ? n : x)));
+		run('UPDATE settings SET value = ? WHERE key LIKE ? AND value = ? COLLATE NOCASE', n, RENAMED + '%', from);
+		const builtin = BUILTIN_AISLES.find((b) => key(b) === key(from));
+		if (builtin && !get('SELECT 1 FROM settings WHERE key = ?', RENAMED + builtin)) run('INSERT INTO settings (key, value) VALUES (?, ?)', RENAMED + builtin, n);
+		run('DELETE FROM settings WHERE key LIKE ? AND substr(key, ?) = value', RENAMED + '%', RENAMED.length + 1);
 	});
 	invalidate();
 }
@@ -229,6 +258,7 @@ export function deleteLabel(name: string) {
 		run('UPDATE foods SET label = NULL WHERE label = ? COLLATE NOCASE', name);
 		run('UPDATE shopping_items SET aisle = NULL WHERE aisle = ? COLLATE NOCASE', name);
 		reorderLabels((o) => o.filter((x) => key(x) !== key(name)));
+		run('DELETE FROM settings WHERE key LIKE ? AND value = ? COLLATE NOCASE', RENAMED + '%', name);
 	});
 	invalidate();
 }

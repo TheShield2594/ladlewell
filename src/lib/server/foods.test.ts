@@ -165,3 +165,79 @@ describe('using the pantry when cooking', () => {
 		expect(convertTo(3, null, null)).toBe(3);
 	});
 });
+
+describe('review fixes', () => {
+	it('reads multi-word units and converts record names', () => {
+		seedDefaults('fr');
+		expect(foods.normalizeIngredient({ quantity: 2, unit: null, food: 'cuillères à soupe huile' })).toEqual({ quantity: 2, unit: 'cuillère à soupe', food: 'huile' });
+		expect(foods.physicalUnit('Kilogramm')).toBe('kg');
+		expect(foods.physicalUnit('cuillère à soupe')).toBe('c. à s.');
+		expect(convertTo(300, foods.physicalUnit('Gramm'), foods.physicalUnit('Kilogramm'))).toBeCloseTo(0.3);
+		expect(ingredientColumns({ quantity: 500, unit: 'Gramm', food: 'Mehl', meta: { unitAbbreviation: 'g', useAbbreviation: true } }, 1, 'us').amount).toBe('1 lb');
+	});
+
+	it('writes editor lines that read back as the same unit', async () => {
+		const { ingredientsToText, textToIngredients } = await import('$lib/editor');
+		const r = saveRecipe({ name: 'Vinaigrette', ingredients: [{ quantity: 2, unit: 'cuillère à soupe', food: 'huile' }], steps: [] });
+		const text = ingredientsToText(getRecipe(r.id)!.ingredients);
+		expect(text).not.toContain('c. à s.');
+		const again = saveRecipe({ name: 'Vinaigrette', ingredients: textToIngredients(text.replace(/^2/, '3')), steps: [] }, { id: r.id });
+		expect(getRecipe(again.id)!.ingredients[0]).toMatchObject({ quantity: 3, unit: 'cuillère à soupe', food: 'huile' });
+	});
+
+	it('moves open items in every spelling of a food to its aisle', async () => {
+		const { setAisle } = await import('./organize');
+		const l = list();
+		run('DELETE FROM shopping_items WHERE list_id = ?', l);
+		run('INSERT INTO shopping_items (id, list_id, food) VALUES (?,?,?)', uid(), l, 'tomatoes');
+		setAisle('tomatoes', 'Market');
+		expect(items(l)[0].aisle).toBe('Market');
+	});
+
+	it('counts a recipe once and renames every spelling with its record', async () => {
+		const { foods: foodList, renameText } = await import('./organize');
+		saveRecipe({ name: 'Hummus', ingredients: [{ quantity: 1, food: 'chickpeas zz' }, { quantity: 2, food: 'chickpea zz' }], steps: [] });
+		run("UPDATE recipe_ingredients SET food = 'chickpeas zz' WHERE food = 'chickpea zz' AND position = 0");
+		foods.saveFood('chickpea zz', { plural: 'chickpeas zz' });
+		expect(foodList().find((f) => f.name === 'chickpea zz')).toMatchObject({ recipes: 1, uses: 2 });
+		foods.saveFood('garbanzo zz', {});
+		renameText('food', 'chickpea zz', 'garbanzo zz');
+		expect(all('SELECT food FROM recipe_ingredients WHERE food LIKE ?', 'chick%')).toEqual([]);
+		expect(foods.foodRecord('chickpeas zz')).toBe(null);
+	});
+
+	it('remembers a renamed built-in aisle for later guesses', () => {
+		foods.renameLabel('Produce', 'Vegetables');
+		expect(shopping.guessAisle('carrot')).toBe('Vegetables');
+		expect(foods.builtinAisles()).toContain('Vegetables');
+		foods.renameLabel('Vegetables', 'Greens');
+		expect(shopping.guessAisle('carrot')).toBe('Greens');
+		foods.deleteLabel('Greens');
+		expect(shopping.guessAisle('carrot')).toBe('Produce');
+	});
+
+	it('keeps your own items when a recipe merged into them is removed', () => {
+		const l = list();
+		run('DELETE FROM shopping_items WHERE list_id = ?', l);
+		const plain = uid();
+		const two = uid();
+		run('INSERT INTO shopping_items (id, list_id, position, food) VALUES (?,?,?,?)', plain, l, 0, 'tomato');
+		run('INSERT INTO shopping_items (id, list_id, position, quantity, food) VALUES (?,?,?,?,?)', two, l, 1, 2, 'salt');
+		const r = getRecipe('salad')!; // 2 tomatoes, salt to taste
+		shopping.addRecipeToList(l, r.id, 1);
+		shopping.removeRecipeFromList(l, r.id);
+		expect(items(l).map((i) => [i.food, i.quantity])).toEqual([['tomato', null], ['salt', 2]]);
+	});
+
+	it('keeps a recipe share in step with a change of unit or food', () => {
+		const l = list();
+		run('DELETE FROM shopping_items WHERE list_id = ?', l);
+		const r = saveRecipe({ name: 'Bread', ingredients: [{ quantity: 1, unit: 'kg', food: 'flour' }], steps: [] });
+		shopping.addRecipeToList(l, r.id, 1);
+		const it = items(l)[0];
+		run("UPDATE shopping_items SET quantity = 1200, unit = 'g' WHERE id = ?", it.id); // 1 kg from the recipe + 200 g of your own
+		shopping.reconcileSources(it.id, { food: 'flour', unit: 'kilogram' }, { food: 'flour', unit: 'g' });
+		shopping.removeRecipeFromList(l, r.id);
+		expect(items(l).map((i) => [i.food, i.quantity, i.unit])).toEqual([['flour', 200, 'g']]);
+	});
+});
