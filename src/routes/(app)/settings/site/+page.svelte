@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
-	let { data, form } = $props();
+	let { data, form: raw } = $props();
+	const form = $derived(raw as { saved?: boolean; actionsSaved?: boolean; actionsError?: string; smtpSaved?: boolean; smtpTest?: string; smtpError?: string } | null);
 	let rows = $state(data.actions.length ? data.actions.map((a) => ({ ...a })) : [{ label: '', url: '' }]);
 </script>
 
@@ -15,6 +16,40 @@
 		<p class="small muted">Leave this off and use invite links from Household instead, unless Ladlewell is only reachable on your home network.</p>
 		<div class="row"><button class="btn sm solid">Save</button>{#if form?.saved}<span class="small muted">Saved.</span>{/if}</div>
 	</form>
+</section>
+
+<section class="card pane stack">
+	<h2>Email</h2>
+	<p class="muted">Used for “Forgot password” and emailed invites. Any SMTP provider works (Fastmail, Gmail app passwords, Postmark, a home relay…).</p>
+	{#if data.smtpFromEnv}
+		<p class="small">Set by the <code class="mono">SMTP_*</code> environment variables on this server; they win over anything saved here.</p>
+	{/if}
+	<form method="POST" action="?/smtp" use:enhance={() => ({ update }) => update({ reset: false })} class="stack">
+		<div class="row">
+			<label class="field" style="flex:3;min-width:200px"><span>Server</span><input class="input" name="host" value={data.smtp.host} placeholder="smtp.example.com" /></label>
+			<label class="field" style="flex:1;min-width:90px"><span>Port</span><input class="input" name="port" type="number" value={data.smtp.port} placeholder="587" /></label>
+			<label class="field" style="flex:2;min-width:150px"><span>Security</span>
+				<select class="select" name="security">
+					<option value="starttls" selected={data.smtp.security === 'starttls'}>STARTTLS (587)</option>
+					<option value="tls" selected={data.smtp.security === 'tls'}>TLS (465)</option>
+					<option value="none" selected={data.smtp.security === 'none'}>None (local relay)</option>
+				</select>
+			</label>
+		</div>
+		<div class="row">
+			<label class="field" style="flex:1;min-width:180px"><span>User name</span><input class="input" name="user" value={data.smtp.user} autocomplete="off" /></label>
+			<label class="field" style="flex:1;min-width:180px"><span>Password</span><input class="input" name="password" type="password" autocomplete="new-password" placeholder={data.smtp.hasPassword ? 'Saved; leave blank to keep' : ''} /></label>
+		</div>
+		{#if data.smtp.hasPassword}<label class="row small"><input type="checkbox" name="clearPassword" /> Forget the saved password</label>{/if}
+		<label class="field"><span>From</span><input class="input" name="from" value={data.smtp.from} placeholder="Ladlewell <recipes@example.com>" /></label>
+		<div class="row"><button class="btn sm solid">Save email settings</button>{#if form?.smtpSaved}<span class="small muted">Saved.</span>{/if}</div>
+	</form>
+	<form method="POST" action="?/testMail" use:enhance class="row">
+		<input class="input" style="flex:1;min-width:200px" name="to" type="email" placeholder="Send a test to {data.user?.email}" />
+		<button class="btn sm">Send test email</button>
+	</form>
+	{#if form?.smtpTest}<p class="ok small">{form.smtpTest}</p>{/if}
+	{#if form?.smtpError}<p class="err small">{form.smtpError}</p>{/if}
 </section>
 
 <section class="card pane stack">

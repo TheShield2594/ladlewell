@@ -1,8 +1,11 @@
 import { fail } from '@sveltejs/kit';
 import { all, get, run, tx } from '$lib/server/db';
+import { mailReady, trySend } from '$lib/server/mail';
+import { siteSettings } from '$lib/server/settings';
 import { createInvite, createReset, createUser } from '$lib/server/auth';
 
 export const load = () => ({
+	mail: mailReady(),
 	members: all<{ id: string; name: string; email: string; is_admin: number; created_at: string; household_id: string; auth_provider: string | null }>(
 		'SELECT id, name, email, is_admin, created_at, household_id, auth_provider FROM users ORDER BY created_at'
 	),
@@ -33,19 +36,37 @@ export const actions = {
 		createUser(email, name, temp, f.get('admin') === 'on', household(f));
 		return { added: { email, temp } };
 	},
-	invite: async ({ request, locals }) => {
+	invite: async ({ request, locals, url }) => {
 		const f = await request.formData();
 		const uses = Math.min(50, Math.max(1, Number(f.get('uses')) || 1));
-		return { inviteToken: createInvite(locals.user!.id, f.get('admin') === 'on', uses, 7, household(f)) };
+		const to = String(f.get('to') ?? '').trim();
+		const inviteToken = createInvite(locals.user!.id, f.get('admin') === 'on', uses, 7, household(f));
+		if (!to) return { inviteToken };
+		const site = siteSettings().name;
+		const problem = await trySend({
+			to,
+			subject: `${locals.user!.name} invited you to ${site}`,
+			text: `${locals.user!.name} invited you to their recipe box on ${site}.\n\nPick a name and password here (the link works for a week):\n\n${url.origin}/register/${inviteToken}\n`
+		});
+		return { inviteToken, invitedTo: problem ? undefined : to, mailError: problem ?? undefined };
 	},
 	revokeInvite: async ({ request }) => {
 		run('DELETE FROM invites WHERE token = ?', String((await request.formData()).get('token')));
 	},
-	reset: async ({ request }) => {
-		const id = String((await request.formData()).get('id'));
-		const u = get<{ name: string }>('SELECT name FROM users WHERE id = ?', id);
+	reset: async ({ request, url }) => {
+		const f = await request.formData();
+		const id = String(f.get('id'));
+		const u = get<{ name: string; email: string }>('SELECT name, email FROM users WHERE id = ?', id);
 		if (!u) return fail(404);
-		return { resetFor: u.name, resetToken: createReset(id) };
+		const resetToken = createReset(id);
+		if (f.get('email') !== '1') return { resetFor: u.name, resetToken };
+		const site = siteSettings().name;
+		const problem = await trySend({
+			to: u.email,
+			subject: `Reset your ${site} password`,
+			text: `Hi ${u.name},\n\nAn admin made you a link to choose a new ${site} password. It works once, for 48 hours:\n\n${url.origin}/reset/${resetToken}\n`
+		});
+		return { resetFor: u.name, resetToken, resetMailed: problem ? undefined : u.email, mailError: problem ?? undefined };
 	},
 	role: async ({ request, locals }) => {
 		const f = await request.formData();

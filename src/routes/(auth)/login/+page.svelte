@@ -10,7 +10,7 @@
 	<label class="field"><span>Password</span><input class="input" name="password" type="password" autocomplete="current-password" required /></label>
 	{#if form?.error}<p class="err" role="alert">{form.error}</p>{/if}
 	<button class="btn solid block caps">Sign in</button>
-	<p class="small muted" style="text-align:center">Forgot your password? Ask an admin for a reset link.{#if data.allowSignup} New here? <a href="/register">Create an account</a>{/if}</p>
+	<p class="small muted" style="text-align:center"><a href="/forgot">Forgot your password?</a>{#if data.allowSignup} New here? <a href="/register">Create an account</a>{/if}</p>
 </form>
 
 <style>

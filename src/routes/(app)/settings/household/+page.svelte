@@ -2,7 +2,9 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
-	let { data, form } = $props();
+	let { data, form: raw } = $props();
+	type F = { resetToken?: string; resetFor?: string; resetMailed?: string; inviteToken?: string; invitedTo?: string; mailError?: string; memberError?: string; householdError?: string; added?: { email: string; temp: string } };
+	const form = $derived(raw as F | null);
 	const link = (path: string) => `${page.url.origin}${path}`;
 	const copy = (s: string) => navigator.clipboard?.writeText(s);
 	const multi = $derived(data.households.length > 1);
@@ -27,7 +29,7 @@
 						<input type="hidden" name="id" value={m.id} />{@render pick(m.household_id)}<button class="btn sm ghost">Move</button>
 					</form>
 				{/if}
-				<form method="POST" action="?/reset" use:enhance><input type="hidden" name="id" value={m.id} /><button class="btn sm ghost" title="Make a password reset link">Reset link</button></form>
+				<form method="POST" action="?/reset" use:enhance><input type="hidden" name="id" value={m.id} /><button class="btn sm ghost" title="Make a password reset link">Reset link</button>{#if data.mail && !m.auth_provider}<button class="btn sm ghost" name="email" value="1" title="Email them a reset link">Email reset</button>{/if}</form>
 				<form method="POST" action="?/role" use:enhance>
 					<input type="hidden" name="id" value={m.id} /><input type="hidden" name="admin" value={m.is_admin ? '0' : '1'} />
 					<button class="btn sm ghost">{m.is_admin ? 'Make member' : 'Make admin'}</button>
@@ -42,11 +44,12 @@
 	</ul>
 	{#if form?.resetToken}
 		<div class="ok stack" style="gap:6px">
-			<span>Send this to {form.resetFor}. It works once, for 48 hours.</span>
+			<span>{form.resetMailed ? `Emailed to ${form.resetMailed}. You can also send this link yourself; it works once, for 48 hours.` : `Send this to ${form.resetFor}. It works once, for 48 hours.`}</span>
 			<code class="mono">{link(`/reset/${form.resetToken}`)}</code>
 			<button class="btn sm" style="justify-self:start" onclick={() => copy(link(`/reset/${form.resetToken}`))}><Icon name="link" size={16} /> Copy</button>
 		</div>
 	{/if}
+	{#if form?.mailError}<p class="err small">Couldn’t send the email: {form.mailError}</p>{/if}
 	{#if form?.memberError}<p class="err small">{form.memberError}</p>{/if}
 </section>
 
@@ -57,10 +60,12 @@
 		<label class="row small">Can be used <input class="input" style="width:72px" type="number" name="uses" min="1" max="50" value="1" /> time(s)</label>
 		<label class="row small"><input type="checkbox" name="admin" /> Join as admin</label>
 		{@render pick()}
+		{#if data.mail}<input class="input" style="flex:1;min-width:200px" name="to" type="email" placeholder="Email it to… (optional)" />{/if}
 		<button class="btn sm solid"><Icon name="link" size={16} /> Make invite link</button>
 	</form>
 	{#if form?.inviteToken}
 		<div class="ok stack" style="gap:6px">
+			{#if form.invitedTo}<span>Emailed to {form.invitedTo}.</span>{/if}
 			<code class="mono">{link(`/register/${form.inviteToken}`)}</code>
 			<button class="btn sm" style="justify-self:start" onclick={() => copy(link(`/register/${form.inviteToken}`))}><Icon name="link" size={16} /> Copy</button>
 		</div>

@@ -1,7 +1,16 @@
 import { fail } from '@sveltejs/kit';
 import { getSetting, setSetting, siteSettings } from '$lib/server/settings';
+import { mailConfig, mailFromEnv, sendMail, type MailConfig } from '$lib/server/mail';
 
-export const load = () => ({ site: siteSettings(), actions: getSetting<{ label: string; url: string }[]>('recipe_actions', []) });
+export const load = () => {
+	const saved = getSetting<Partial<MailConfig>>('smtp', {});
+	return {
+		site: siteSettings(),
+		actions: getSetting<{ label: string; url: string }[]>('recipe_actions', []),
+		smtp: { host: saved.host ?? '', port: saved.port ?? '', security: saved.security ?? 'starttls', user: saved.user ?? '', from: saved.from ?? '', hasPassword: !!saved.password },
+		smtpFromEnv: mailFromEnv()
+	};
+};
 
 export const actions = {
 	site: async ({ request }) => {
@@ -9,6 +18,30 @@ export const actions = {
 		setSetting('name', String(f.get('name') ?? '').trim().slice(0, 60) || 'Ladlewell');
 		setSetting('allowSignup', f.get('allowSignup') === 'on');
 		return { saved: true };
+	},
+	smtp: async ({ request }) => {
+		const f = await request.formData();
+		const old = getSetting<Partial<MailConfig>>('smtp', {});
+		const security = String(f.get('security'));
+		const password = String(f.get('password') ?? '');
+		setSetting('smtp', {
+			host: String(f.get('host') ?? '').trim(),
+			port: Number(f.get('port')) || undefined,
+			security: ['tls', 'starttls', 'none'].includes(security) ? security : 'starttls',
+			user: String(f.get('user') ?? '').trim(),
+			password: f.get('clearPassword') === 'on' ? '' : password || old.password || '',
+			from: String(f.get('from') ?? '').trim()
+		});
+		return { smtpSaved: true };
+	},
+	testMail: async ({ request, locals }) => {
+		const to = String((await request.formData()).get('to') || locals.user!.email);
+		try {
+			await sendMail({ to, subject: `${siteSettings().name} test email`, text: 'If you can read this, email from Ladlewell works.\n' }, mailConfig());
+			return { smtpTest: `Sent to ${to}.` };
+		} catch (e) {
+			return fail(400, { smtpError: (e as Error).message });
+		}
 	},
 	recipeActions: async ({ request }) => {
 		const f = await request.formData();
