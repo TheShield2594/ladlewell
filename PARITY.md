@@ -164,8 +164,9 @@ An audit of the fork's own pages and API routers (not this file) found these, ro
 | Sign-in from a trusted reverse-proxy header | ⬜ | |
 | AI: several providers, custom headers, prompt overrides | 🟡 | One OpenAI-compatible provider plus a vision model |
 | Recipe actions that POST JSON | ⬜ | Link actions only |
-| Custom recipe “extras” fields | 🟡 | Imported but not shown or editable |
+| Custom recipe “extras” fields | ⬜ | Not stored: the Mealie importer drops them |
 | View another person's favorites | ⬜ | |
 | Sign in by user name | 🟡 | Email (or LDAP user name) |
-| Meal-plan rules by food or household; per-household / public cookbooks | ⬜ | |
+| Meal-plan rules that filter by food or by source household | ⬜ | Rules already belong to a household; they filter by tag, category, day and meal only |
+| Per-household and public cookbooks | ⬜ | Cookbooks are shared site-wide |
 
