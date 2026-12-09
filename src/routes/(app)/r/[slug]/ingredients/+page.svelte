@@ -4,6 +4,7 @@
 	import { parseIngredient } from '$lib/parse';
 	import { formatQuantity, ingredientText } from '$lib/format';
 	import type { Ingredient } from '$lib/types';
+	import { t, tn } from '$lib/i18n';
 
 	let { data } = $props();
 	const r = data.recipe;
@@ -67,7 +68,7 @@
 			if (res.type === 'success') {
 				const parsed = (res.data as { parsed: { quantity: number | null; unit: string | null; food: string | null; note: string | null }[] }).parsed;
 				rows = rows.map((row, n) => (parsed[n] ? { ...row, ...toRow({ ...parsed[n], section: row.section, originalText: row.originalText }), refSlug: row.refSlug, refName: row.refName } : row));
-			} else if (res.type === 'failure') error = String((res.data as { error?: string })?.error ?? 'The AI couldn’t parse these.');
+			} else if (res.type === 'failure') error = String((res.data as { error?: string })?.error ?? t('The AI couldn’t parse these.'));
 		} finally {
 			busy = '';
 		}
@@ -82,37 +83,37 @@
 	const unparsedCount = $derived(rows.filter(unparsed).length);
 </script>
 
-<svelte:head><title>Parse ingredients · {r.name} · Ladlewell</title></svelte:head>
+<svelte:head><title>{t('Parse ingredients')} · {r.name} · Ladlewell</title></svelte:head>
 
 <div class="page stack" style="gap:22px;max-width:980px">
 	<header class="stack" style="gap:6px">
 		<a class="small muted" href="/r/{r.slug}">← {r.name}</a>
-		<h1>Ingredients &amp; steps</h1>
-		<p class="muted">Split each line into amount, unit, food and note so scaling, unit conversion, shopping lists and the pantry work well. Then pick which ingredients each step uses for cook mode.</p>
+		<h1>{t('Ingredients & steps')}</h1>
+		<p class="muted">{t('Split each line into amount, unit, food and note so scaling, unit conversion, shopping lists and the pantry work well. Then pick which ingredients each step uses for cook mode.')}</p>
 	</header>
 
 	<section class="card pane stack">
 		<div class="spread">
-			<h2>Ingredients</h2>
+			<h2>{t('Ingredients')}</h2>
 			<div class="row">
-				{#if unparsedCount}<span class="chip soft sm-chip warn">{unparsedCount} without a food</span>{/if}
-				<button class="btn sm ghost" type="button" onclick={reparseAll}><Icon name="list" size={16} /> Parse all again</button>
-				{#if data.ai}<button class="btn sm" type="button" onclick={aiParse} disabled={!!busy}>{busy === 'ai' ? 'Asking the AI…' : 'Parse with AI'}</button>{/if}
+				{#if unparsedCount}<span class="chip soft sm-chip warn">{tn('{n} without a food', '{n} without a food', unparsedCount)}</span>{/if}
+				<button class="btn sm ghost" type="button" onclick={reparseAll}><Icon name="list" size={16} /> {t('Parse all again')}</button>
+				{#if data.ai}<button class="btn sm" type="button" onclick={aiParse} disabled={!!busy}>{busy === 'ai' ? t('Asking the AI…') : t('Parse with AI')}</button>{/if}
 			</div>
 		</div>
 		{#if error}<p class="err small" role="alert">{error}</p>{/if}
-		<div class="grid-head small muted" aria-hidden="true"><span>Amount</span><span>Unit</span><span>Food</span><span>Note</span><span></span></div>
+		<div class="grid-head small muted" aria-hidden="true"><span>{t('Amount')}</span><span>{t('Unit')}</span><span>{t('Food')}</span><span>{t('Note')}</span><span></span></div>
 		<ol class="ings">
 			{#each rows as row, n (n)}
 				{#if row.section && row.section !== rows[n - 1]?.section}<li class="sec eyebrow">{row.section}</li>{/if}
 				<li class="ing" class:unparsed={unparsed(row)}>
 					{#if row.originalText}<span class="orig small muted">{row.originalText}</span>{/if}
 					<div class="fields">
-						<input class="input" aria-label="Amount" bind:value={row.quantity} inputmode="decimal" placeholder="—" />
-						<input class="input" aria-label="Unit" bind:value={row.unit} placeholder="—" />
-						<input class="input" aria-label="Food" bind:value={row.food} placeholder="Food" />
-						<input class="input" aria-label="Note" bind:value={row.note} placeholder="Note" />
-						<button class="icon-btn" type="button" title="Parse this line again" aria-label="Parse line {n + 1} again" onclick={() => reparse(n)}><Icon name="list" size={16} /></button>
+						<input class="input" aria-label={t('Amount')} bind:value={row.quantity} inputmode="decimal" placeholder="—" />
+						<input class="input" aria-label={t('Unit')} bind:value={row.unit} placeholder="—" />
+						<input class="input" aria-label={t('Food')} bind:value={row.food} placeholder={t('Food')} />
+						<input class="input" aria-label={t('Note')} bind:value={row.note} placeholder={t('Note')} />
+						<button class="icon-btn" type="button" title={t('Parse this line again')} aria-label={t('Parse line {n} again', { n: n + 1 })} onclick={() => reparse(n)}><Icon name="list" size={16} /></button>
 					</div>
 				</li>
 			{/each}
@@ -122,13 +123,13 @@
 	{#if r.steps.length}
 		<section class="card pane stack">
 			<div class="spread">
-				<h2>Which ingredients each step uses</h2>
+				<h2>{t('Which ingredients each step uses')}</h2>
 				<div class="row">
-					<button class="btn sm ghost" type="button" onclick={guessAll}>Guess from the text</button>
-					<button class="btn sm ghost" type="button" onclick={() => (links = r.steps.map(() => null))}>Clear</button>
+					<button class="btn sm ghost" type="button" onclick={guessAll}>{t('Guess from the text')}</button>
+					<button class="btn sm ghost" type="button" onclick={() => (links = r.steps.map(() => null))}>{t('Clear')}</button>
 				</div>
 			</div>
-			<p class="small muted">Dashed chips are a guess from the step’s words. Tap to set them yourself; cook mode then shows exactly these.</p>
+			<p class="small muted">{t('Dashed chips are a guess from the step’s words. Tap to set them yourself; cook mode then shows exactly these.')}</p>
 			<ol class="steps">
 				{#each r.steps as s, n}
 					{@const set = links[n]}
@@ -148,8 +149,8 @@
 
 	<form method="POST" action="?/save" class="row savebar">
 		<input type="hidden" name="payload" value={payload} />
-		<a class="btn ghost" href="/r/{r.slug}">Cancel</a>
-		<button class="btn solid">Save</button>
+		<a class="btn ghost" href="/r/{r.slug}">{t('Cancel')}</a>
+		<button class="btn solid">{t('Save')}</button>
 	</form>
 </div>
 

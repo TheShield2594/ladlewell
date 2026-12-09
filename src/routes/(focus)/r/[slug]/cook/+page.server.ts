@@ -1,10 +1,11 @@
 import { error } from '@sveltejs/kit';
 import { getRecipe } from '$lib/server/recipes';
 import { run, uid } from '$lib/server/db';
+import { translate } from '$lib/i18n/core';
 
 export const load = ({ params, locals, url }) => {
 	const recipe = getRecipe(params.slug, locals.user!.id);
-	if (!recipe) throw error(404, 'Recipe not found');
+	if (!recipe) throw error(404, translate(locals.locale, 'Recipe not found'));
 	return { recipe, startStep: Math.max(0, Number(url.searchParams.get('step') ?? 0) || 0) };
 };
 

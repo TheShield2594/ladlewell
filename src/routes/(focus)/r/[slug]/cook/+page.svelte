@@ -5,10 +5,11 @@
 	import Plate from '$lib/components/Plate.svelte';
 	import TimerSheet from '$lib/components/TimerSheet.svelte';
 	import { formatClock, formatMinutes, ingredientColumns } from '$lib/format';
+	import { t } from '$lib/i18n';
 
 	let { data, form } = $props();
 	const r = data.recipe;
-	const steps = r.steps.length ? r.steps : [{ text: 'This recipe has no written method yet.', timerSeconds: null, section: null }];
+	const steps = $derived(r.steps.length ? r.steps : [{ text: t('This recipe has no written method yet.'), timerSeconds: null, section: null }]);
 
 	let step = $state(Math.min(data.startStep, steps.length - 1));
 	let panel = $state<'' | 'ingredients' | 'steps'>('');
@@ -25,7 +26,7 @@
 	const progress = $derived(total ? 1 - shown / total : (step + 1) / steps.length);
 	const running = $derived(!!current?.endsAt);
 
-	function start(seconds: number, key = step, label = `Step ${step + 1}`) {
+	function start(seconds: number, key = step, label = t('Step {n}', { n: step + 1 })) {
 		const existing = timers.find((t) => t.key === key);
 		if (existing) {
 			existing.endsAt = Date.now() + existing.left * 1000;
@@ -98,13 +99,13 @@
 	onMount(() => {
 		const tick = setInterval(() => {
 			now = Date.now();
-			for (const t of timers) {
-				if (t.endsAt && !t.done && t.endsAt <= now) {
-					t.done = true;
-					t.left = 0;
-					t.endsAt = null;
+			for (const tm of timers) {
+				if (tm.endsAt && !tm.done && tm.endsAt <= now) {
+					tm.done = true;
+					tm.left = 0;
+					tm.endsAt = null;
 					chime();
-					if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification(`${r.name}`, { body: `${t.label} timer is done`, icon: '/favicon.svg' });
+					if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification(`${r.name}`, { body: t('{label} timer is done', { label: tm.label }), icon: '/favicon.svg' });
 				}
 			}
 		}, 250);
@@ -133,16 +134,16 @@
 	});
 </script>
 
-<svelte:head><title>Cooking · {r.name}</title></svelte:head>
+<svelte:head><title>{t('Cooking')} · {r.name}</title></svelte:head>
 
 <main class="cook" ontouchstart={(e) => (touchX = e.touches[0].clientX)} ontouchend={(e) => { const dx = e.changedTouches[0].clientX - touchX; if (Math.abs(dx) > 70) go(step + (dx < 0 ? 1 : -1)); }}>
 	<header class="bar">
-		<a class="icon-btn" href="/r/{r.slug}" aria-label="Leave cook mode"><Icon name="back" size={22} /></a>
+		<a class="icon-btn" href="/r/{r.slug}" aria-label={t('Leave cook mode')}><Icon name="back" size={22} /></a>
 		<h1 class="serif">{r.name}</h1>
-		<button class="icon-btn" onclick={() => (panel = panel === 'ingredients' ? '' : 'ingredients')} aria-label="Ingredients"><Icon name="list" size={22} /></button>
+		<button class="icon-btn" onclick={() => (panel = panel === 'ingredients' ? '' : 'ingredients')} aria-label={t('Ingredients')}><Icon name="list" size={22} /></button>
 	</header>
 
-	<section class="dial" aria-label="Timer">
+	<section class="dial" aria-label={t('Timer')}>
 		<svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
 			<defs>
 				<linearGradient id="heat" x1="0" y1="0" x2="1" y2="1">
@@ -161,51 +162,51 @@
 	<div class="chips">
 		{#if steps[step].timerSeconds}<span class="chip"><Icon name="clock" size={17} />{formatMinutes(Math.round(steps[step].timerSeconds! / 60)) || `${steps[step].timerSeconds}s`}</span>{/if}
 		{#if r.cookTemp}<span class="chip"><Icon name="thermo" size={17} />{r.cookTemp}</span>{/if}
-		{#if !steps[step].timerSeconds}<button class="chip" onclick={() => (sheet = true)}><Icon name="plus" size={16} /> Timer</button>{/if}
+		{#if !steps[step].timerSeconds}<button class="chip" onclick={() => (sheet = true)}><Icon name="plus" size={16} /> {t('Timer')}</button>{/if}
 	</div>
 
 	<div class="clock display" class:done={current?.done} aria-live="off">{formatClock(shown)}</div>
 
 	<section class="step" aria-live="polite">
-		<p class="eyebrow">Step {step + 1} of {steps.length}{#if steps[step].section} · {steps[step].section}{/if}</p>
+		<p class="eyebrow">{t('Step {n} of {total}', { n: step + 1, total: steps.length })}{#if steps[step].section} · {steps[step].section}{/if}</p>
 		<p class="text">{steps[step].text}</p>
 		{#if stepIngredients.length}
 			<ul class="uses">{#each stepIngredients as i}{@const c = ingredientColumns(i)}<li><span>{c.what}</span>{#if c.amount}<b>{c.amount}</b>{/if}</li>{/each}</ul>
 		{/if}
 	</section>
 
-	{#if timers.filter((t) => t !== current).length}
+	{#if timers.filter((tm) => tm !== current).length}
 		<div class="others">
-			{#each timers.filter((t) => t !== current) as t}
-				<button class="chip" class:ring-done={t.done} onclick={() => t.key >= 0 && go(t.key)}><Icon name="clock" size={14} /> {t.label} · {formatClock(remaining(t))}</button>
+			{#each timers.filter((tm) => tm !== current) as tm}
+				<button class="chip" class:ring-done={tm.done} onclick={() => tm.key >= 0 && go(tm.key)}><Icon name="clock" size={14} /> {tm.label} · {formatClock(remaining(tm))}</button>
 			{/each}
 		</div>
 	{/if}
 
 	<footer class="controls">
-		<button class="icon-btn nav" onclick={() => go(step - 1)} disabled={step === 0} aria-label="Previous step"><Icon name="back" size={24} /></button>
+		<button class="icon-btn nav" onclick={() => go(step - 1)} disabled={step === 0} aria-label={t('Previous step')}><Icon name="back" size={24} /></button>
 		<div class="main-btns">
 			{#if current || steps[step].timerSeconds}
-				<button class="btn caps big" onclick={toggle}>{current?.done ? 'Reset' : running ? 'Pause' : current ? 'Resume' : 'Start'}</button>
-				{#if current}<button class="btn sm ghost" onclick={() => addTime(current!, 60)}>+1 min</button>{/if}
+				<button class="btn caps big" onclick={toggle}>{current?.done ? t('Reset') : running ? t('Pause') : current ? t('Resume') : t('Start')}</button>
+				{#if current}<button class="btn sm ghost" onclick={() => addTime(current!, 60)}>{t('+1 min')}</button>{/if}
 			{:else if step === steps.length - 1}
-				{#if form?.made}<p class="serif">Enjoy it. Logged in your journal.</p>
-				{:else}<form method="POST" action="?/made" use:enhance style="display:contents"><button class="btn solid caps big">Done · I made this</button></form>{/if}
+				{#if form?.made}<p class="serif">{t('Enjoy it. Logged in your journal.')}</p>
+				{:else}<form method="POST" action="?/made" use:enhance style="display:contents"><button class="btn solid caps big">{t('Done · I made this')}</button></form>{/if}
 			{:else}
-				<button class="btn caps big" onclick={() => go(step + 1)}>Next step</button>
+				<button class="btn caps big" onclick={() => go(step + 1)}>{t('Next step')}</button>
 			{/if}
 		</div>
-		<button class="icon-btn nav" onclick={() => go(step + 1)} disabled={step === steps.length - 1} aria-label="Next step"><Icon name="next" size={24} /></button>
+		<button class="icon-btn nav" onclick={() => go(step + 1)} disabled={step === steps.length - 1} aria-label={t('Next step')}><Icon name="next" size={24} /></button>
 	</footer>
 
-	<nav class="dots" aria-label="Steps">
-		{#each steps as _, n}<button class:on={n === step} class:timer={timers.some((t) => t.key === n)} onclick={() => go(n)} aria-label="Step {n + 1}"></button>{/each}
+	<nav class="dots" aria-label={t('Steps')}>
+		{#each steps as _, n}<button class:on={n === step} class:timer={timers.some((tm) => tm.key === n)} onclick={() => go(n)} aria-label={t('Step {n}', { n: n + 1 })}></button>{/each}
 	</nav>
 
 	{#if panel === 'ingredients'}
 		<div class="veil" onclick={() => (panel = '')} role="presentation"></div>
-		<aside class="drawer" aria-label="Ingredients">
-			<div class="spread"><h2>Ingredients</h2><button class="icon-btn" onclick={() => (panel = '')} aria-label="Close"><Icon name="x" /></button></div>
+		<aside class="drawer" aria-label={t('Ingredients')}>
+			<div class="spread"><h2>{t('Ingredients')}</h2><button class="icon-btn" onclick={() => (panel = '')} aria-label={t('Close')}><Icon name="x" /></button></div>
 			<ul>
 				{#each r.ingredients as i, n}
 					{#if i.section && i.section !== r.ingredients[n - 1]?.section}<li class="sec eyebrow">{i.section}</li>{/if}
@@ -213,13 +214,13 @@
 					<li class="leader" class:hl={stepIngredients.includes(i)}><span>{c.what}</span>{#if c.amount}<span class="dots"></span><span class="amt">{c.amount}</span>{/if}</li>
 				{/each}
 			</ul>
-			<h2 style="margin-top:22px">Steps</h2>
+			<h2 style="margin-top:22px">{t('Steps')}</h2>
 			<ol class="steplist">{#each steps as s, n}<li><button class:on={n === step} onclick={() => { go(n); panel = ''; }}>{s.text}</button></li>{/each}</ol>
 		</aside>
 	{/if}
 
 	{#if sheet}
-		<TimerSheet onclose={() => (sheet = false)} onstart={(s) => { sheet = false; start(s, steps[step].timerSeconds ? -1 : step, steps[step].timerSeconds ? 'Timer' : `Step ${step + 1}`); }} temp={r.cookTemp} />
+		<TimerSheet onclose={() => (sheet = false)} onstart={(s) => { sheet = false; start(s, steps[step].timerSeconds ? -1 : step, steps[step].timerSeconds ? t('Timer') : t('Step {n}', { n: step + 1 })); }} temp={r.cookTemp} />
 	{/if}
 </main>
 

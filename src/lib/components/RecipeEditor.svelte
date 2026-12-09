@@ -4,6 +4,7 @@
 	import { ingredientsToText, relink, stepsToText, textToIngredients, textToSteps } from '$lib/editor';
 	import Plate from './Plate.svelte';
 	import Icon from './Icon.svelte';
+	import { t } from '$lib/i18n';
 
 	let { recipe, image = null, imageUrl = null, cancelHref = '/', error = '', action = '' }: { recipe: RecipeDraft; action?: string; image?: string | null; imageUrl?: string | null; cancelHref?: string; error?: string } = $props();
 
@@ -41,7 +42,7 @@
 		const f = (e.currentTarget as HTMLInputElement).files?.[0];
 		if (f) preview = URL.createObjectURL(f);
 	}
-	const NUT = [['calories', 'Calories'], ['protein', 'Protein'], ['fat', 'Fat'], ['carbohydrate', 'Carbs'], ['sugar', 'Sugar'], ['fiber', 'Fibre'], ['sodium', 'Sodium']];
+	const NUT = $derived([['calories', t('Calories')], ['protein', t('Protein')], ['fat', t('Fat')], ['carbohydrate', t('Carbs')], ['sugar', t('Sugar')], ['fiber', t('Fibre')], ['sodium', t('Sodium')]]);
 </script>
 
 <form method="POST" {action} enctype="multipart/form-data" class="editor" use:enhance={() => { saving = true; return async ({ update }) => { await update({ reset: false }); saving = false; }; }}>
@@ -49,56 +50,56 @@
 	{#if imageUrl}<input type="hidden" name="imageUrl" value={imageUrl} />{/if}
 
 	<div class="top">
-		<label class="photo" title="Change photo">
+		<label class="photo" title={t('Change photo')}>
 			<Plate src={preview} />
-			<span class="overlay"><Icon name="image" /> Photo</span>
+			<span class="overlay"><Icon name="image" /> {t('Photo')}</span>
 			<input type="file" name="image" accept="image/*" onchange={pickImage} class="visually-hidden" />
 		</label>
 		<div class="stack" style="flex:1">
-			<label class="field"><span>Name</span><input class="input title" bind:value={d.name} required placeholder="Filet mignon sous vide" /></label>
-			<label class="field"><span>Description</span><textarea class="textarea" bind:value={d.description} rows="3" placeholder="What makes it good?"></textarea></label>
+			<label class="field"><span>{t('Name')}</span><input class="input title" bind:value={d.name} required placeholder={t('Filet mignon sous vide')} /></label>
+			<label class="field"><span>{t('Description')}</span><textarea class="textarea" bind:value={d.description} rows="3" placeholder={t('What makes it good?')}></textarea></label>
 		</div>
 	</div>
 
 	<div class="grid4">
-		<label class="field"><span>Prep (min)</span><input class="input" type="number" min="0" bind:value={d.prepMinutes} /></label>
-		<label class="field"><span>Cook (min)</span><input class="input" type="number" min="0" bind:value={d.cookMinutes} /></label>
-		<label class="field"><span>Total (min)</span><input class="input" type="number" min="0" bind:value={d.totalMinutes} placeholder={String((d.prepMinutes ?? 0) + (d.cookMinutes ?? 0) || '')} /></label>
-		<label class="field"><span>Servings</span><input class="input" type="number" min="0" step="0.5" bind:value={d.servings} /></label>
-		<label class="field"><span>Yield (optional)</span><input class="input" bind:value={d.yieldText} placeholder="12 cookies" /></label>
-		<label class="field"><span>Temperature</span><input class="input" bind:value={d.cookTemp} placeholder="54°C" /></label>
+		<label class="field"><span>{t('Prep (min)')}</span><input class="input" type="number" min="0" bind:value={d.prepMinutes} /></label>
+		<label class="field"><span>{t('Cook (min)')}</span><input class="input" type="number" min="0" bind:value={d.cookMinutes} /></label>
+		<label class="field"><span>{t('Total (min)')}</span><input class="input" type="number" min="0" bind:value={d.totalMinutes} placeholder={String((d.prepMinutes ?? 0) + (d.cookMinutes ?? 0) || '')} /></label>
+		<label class="field"><span>{t('Servings')}</span><input class="input" type="number" min="0" step="0.5" bind:value={d.servings} /></label>
+		<label class="field"><span>{t('Yield (optional)')}</span><input class="input" bind:value={d.yieldText} placeholder={t('12 cookies')} /></label>
+		<label class="field"><span>{t('Temperature')}</span><input class="input" bind:value={d.cookTemp} placeholder="54°C" /></label>
 	</div>
 
 	<div class="cols">
 		<section class="stack" style="gap:8px">
-			<div class="spread"><h2>Ingredients</h2><span class="muted small">One per line · “## Sauce” starts a section · [[Recipe]] links one</span></div>
-			<textarea class="textarea mono" bind:value={ingText} rows="14" placeholder={'1 beef filet mignon\nsalt, to taste\n2 cloves garlic, crushed\n\n## For the sauce\n200 ml cream'}></textarea>
+			<div class="spread"><h2>{t('Ingredients')}</h2><span class="muted small">{t('One per line · “## Sauce” starts a section · [[Recipe]] links one')}</span></div>
+			<textarea class="textarea mono" bind:value={ingText} rows="14" placeholder={t('1 beef filet mignon\nsalt, to taste\n2 cloves garlic, crushed\n\n## For the sauce\n200 ml cream')}></textarea>
 			{#if parsed.length}
 				<details class="check">
-					<summary class="small muted">How Ladlewell reads these ({parsed.filter((p) => p.food && p.quantity).length}/{parsed.length} with amounts)</summary>
-					<ul>{#each parsed as p}<li class="small"><b>{p.quantity ?? ''} {p.unit ?? ''}</b> {p.food ?? p.note}{#if p.food && p.note}<span class="muted">, {p.note}</span>{/if}{#if p.refName}<span class="muted"> → recipe “{p.refName}”</span>{/if}</li>{/each}</ul>
+					<summary class="small muted">{t('How Ladlewell reads these ({n}/{total} with amounts)', { n: parsed.filter((p) => p.food && p.quantity).length, total: parsed.length })}</summary>
+					<ul>{#each parsed as p}<li class="small"><b>{p.quantity ?? ''} {p.unit ?? ''}</b> {p.food ?? p.note}{#if p.food && p.note}<span class="muted">, {p.note}</span>{/if}{#if p.refName}<span class="muted"> {t('→ recipe “{name}”', { name: p.refName })}</span>{/if}</li>{/each}</ul>
 				</details>
 			{/if}
 		</section>
 		<section class="stack" style="gap:8px">
-			<div class="spread"><h2>Method</h2><span class="muted small">Blank line between steps</span></div>
-			<textarea class="textarea" bind:value={stepText} rows="14" placeholder={'Season the steak and seal it in a bag.\n\nCook in the water bath at 54°C for 1 hour 30 minutes.\n\nSear in a smoking-hot pan, 45 seconds a side.'}></textarea>
-			<span class="muted small">Times like “simmer for 20 minutes” become timers in cook mode.</span>
+			<div class="spread"><h2>{t('Method')}</h2><span class="muted small">{t('Blank line between steps')}</span></div>
+			<textarea class="textarea" bind:value={stepText} rows="14" placeholder={t('Season the steak and seal it in a bag.\n\nCook in the water bath at 54°C for 1 hour 30 minutes.\n\nSear in a smoking-hot pan, 45 seconds a side.')}></textarea>
+			<span class="muted small">{t('Times like “simmer for 20 minutes” become timers in cook mode.')}</span>
 		</section>
 	</div>
 
 	<div class="grid3">
-		<label class="field"><span>Categories</span><input class="input" bind:value={categories} placeholder="Dinner, Beef" /></label>
-		<label class="field"><span>Tags</span><input class="input" bind:value={tags} placeholder="sous vide, date night" /></label>
-		<label class="field"><span>Source URL</span><input class="input" type="url" bind:value={d.sourceUrl} placeholder="https://" /></label>
+		<label class="field"><span>{t('Categories')}</span><input class="input" bind:value={categories} placeholder={t('Dinner, Beef')} /></label>
+		<label class="field"><span>{t('Tags')}</span><input class="input" bind:value={tags} placeholder={t('sous vide, date night')} /></label>
+		<label class="field"><span>{t('Source URL')}</span><input class="input" type="url" bind:value={d.sourceUrl} placeholder="https://" /></label>
 	</div>
 
-	<button type="button" class="btn ghost sm more" onclick={() => (showMore = !showMore)}>{showMore ? 'Fewer details' : 'Notes, tools & nutrition'}</button>
+	<button type="button" class="btn ghost sm more" onclick={() => (showMore = !showMore)}>{showMore ? t('Fewer details') : t('Notes, tools & nutrition')}</button>
 	{#if showMore}
 		<div class="cols">
-			<label class="field"><span>Notes</span><textarea class="textarea" bind:value={notesText} rows="5" placeholder="Make-ahead tips, swaps…"></textarea></label>
+			<label class="field"><span>{t('Notes')}</span><textarea class="textarea" bind:value={notesText} rows="5" placeholder={t('Make-ahead tips, swaps…')}></textarea></label>
 			<div class="stack">
-				<label class="field"><span>Tools</span><input class="input" bind:value={tools} placeholder="Immersion circulator, cast-iron pan" /></label>
+				<label class="field"><span>{t('Tools')}</span><input class="input" bind:value={tools} placeholder={t('Immersion circulator, cast-iron pan')} /></label>
 				<div class="grid4 nut">{#each NUT as [k, label]}<label class="field"><span>{label}</span><input class="input" bind:value={nut[k]} /></label>{/each}</div>
 			</div>
 		</div>
@@ -106,8 +107,8 @@
 
 	{#if error}<p class="err" role="alert">{error}</p>{/if}
 	<div class="savebar">
-		<a class="btn" href={cancelHref}>Cancel</a>
-		<button class="btn solid caps" disabled={saving}>{saving ? 'Saving…' : 'Save recipe'}</button>
+		<a class="btn" href={cancelHref}>{t('Cancel')}</a>
+		<button class="btn solid caps" disabled={saving}>{saving ? t('Saving…') : t('Save recipe')}</button>
 	</div>
 </form>
 

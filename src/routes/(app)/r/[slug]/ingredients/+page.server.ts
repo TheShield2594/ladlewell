@@ -3,26 +3,27 @@ import { canEdit, getRecipe, saveRecipe } from '$lib/server/recipes';
 import { aiEnabled, parseIngredientsAi } from '$lib/server/ai';
 import { emit } from '$lib/server/webhooks';
 import type { Ingredient } from '$lib/types';
+import { translate } from '$lib/i18n/core';
 
-function editable(slug: string, user: App.Locals['user']) {
+function editable(slug: string, user: App.Locals['user'], locale: App.Locals['locale']) {
 	const r = getRecipe(slug, user!.id);
-	if (!r) throw error(404, 'Recipe not found');
-	if (!canEdit(r, user!)) throw error(403, 'This recipe is locked by its owner.');
+	if (!r) throw error(404, translate(locale, 'Recipe not found'));
+	if (!canEdit(r, user!)) throw error(403, translate(locale, 'This recipe is locked by its owner.'));
 	return r;
 }
 
-export const load = ({ params, locals }) => ({ recipe: editable(params.slug, locals.user), ai: aiEnabled() });
+export const load = ({ params, locals }) => ({ recipe: editable(params.slug, locals.user, locals.locale), ai: aiEnabled() });
 
 export const actions = {
 	save: async ({ request, params, locals }) => {
-		const r = editable(params.slug, locals.user);
+		const r = editable(params.slug, locals.user, locals.locale);
 		let body: { ingredients: Ingredient[]; links: (number[] | null)[] };
 		try {
 			body = JSON.parse(String((await request.formData()).get('payload')));
 		} catch {
-			return fail(400, { error: 'Something went wrong reading the form. Try again.' });
+			return fail(400, { error: translate(locals.locale, 'Something went wrong reading the form. Try again.') });
 		}
-		if (!Array.isArray(body.ingredients) || !Array.isArray(body.links)) return fail(400, { error: 'Something went wrong reading the form.' });
+		if (!Array.isArray(body.ingredients) || !Array.isArray(body.links)) return fail(400, { error: translate(locals.locale, 'Something went wrong reading the form.') });
 		const ingredients = body.ingredients.map((i, n) => ({
 			...r.ingredients[n],
 			section: i.section ?? null,
@@ -41,9 +42,9 @@ export const actions = {
 		throw redirect(303, `/r/${slug}`);
 	},
 	ai: async ({ request, params, locals }) => {
-		editable(params.slug, locals.user);
+		editable(params.slug, locals.user, locals.locale);
 		const lines = JSON.parse(String((await request.formData()).get('lines') ?? '[]')) as string[];
-		if (!Array.isArray(lines) || !lines.length) return fail(400, { error: 'Nothing to parse.' });
+		if (!Array.isArray(lines) || !lines.length) return fail(400, { error: translate(locals.locale, 'Nothing to parse.') });
 		try {
 			return { parsed: await parseIngredientsAi(lines.slice(0, 200).map(String)) };
 		} catch (e) {

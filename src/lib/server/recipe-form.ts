@@ -4,16 +4,17 @@ import { saveRecipe, setRecipeImage } from './recipes';
 import { fetchImage, removeImage, storeImage } from './images';
 import { get } from './db';
 import { emit } from './webhooks';
+import { translate } from '$lib/i18n/core';
 
-export async function handleRecipeForm(request: Request, opts: { id?: string; userId: string }) {
+export async function handleRecipeForm(request: Request, opts: { id?: string; userId: string; locale?: string | null }) {
 	const f = await request.formData();
 	let draft: RecipeDraft;
 	try {
 		draft = JSON.parse(String(f.get('recipe') ?? ''));
 	} catch {
-		return fail(400, { error: 'Something went wrong reading the form. Try again.' });
+		return fail(400, { error: translate(opts.locale, 'Something went wrong reading the form. Try again.') });
 	}
-	if (!draft.name?.trim()) return fail(400, { error: 'Give the recipe a name.' });
+	if (!draft.name?.trim()) return fail(400, { error: translate(opts.locale, 'Give the recipe a name.') });
 	const { id, slug } = saveRecipe(draft, { id: opts.id, userId: opts.userId, importSource: opts.id ? undefined : String(f.get('source') || '') || null });
 
 	const file = f.get('image');

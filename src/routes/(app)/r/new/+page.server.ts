@@ -8,6 +8,7 @@ import { handleRecipeForm } from '$lib/server/recipe-form';
 import { startImport } from '$lib/server/importers';
 import { get } from '$lib/server/db';
 import { parseRecipeText } from '$lib/server/text-recipe';
+import { translate } from '$lib/i18n/core';
 
 const validUrl = (s: string) => {
 	try {
@@ -47,9 +48,9 @@ export const actions = {
 	url: async ({ request, locals }) => {
 		const f = await request.formData();
 		const url = validUrl(String(f.get('url') ?? ''));
-		if (!url) return fail(400, { tab: 'link', error: 'That doesn’t look like a web address.' });
+		if (!url) return fail(400, { tab: 'link', error: translate(locals.locale, 'That doesn’t look like a web address.') });
 		const dupe = get<{ slug: string }>('SELECT slug FROM recipes WHERE source_url = ?', url);
-		if (dupe && f.get('force') !== '1') return fail(409, { tab: 'link', url, dupe: dupe.slug, error: 'You already have this one.' });
+		if (dupe && f.get('force') !== '1') return fail(409, { tab: 'link', url, dupe: dupe.slug, error: translate(locals.locale, 'You already have this one.') });
 		let scraped;
 		try {
 			scraped = await scrapeUrl(url);
@@ -67,7 +68,7 @@ export const actions = {
 	bulk: async ({ request, locals }) => {
 		const f = await request.formData();
 		const urls = [...new Set(String(f.get('urls') ?? '').split(/\s+/).map(validUrl).filter(Boolean) as string[])];
-		if (!urls.length) return fail(400, { tab: 'bulk', error: 'Paste at least one link.' });
+		if (!urls.length) return fail(400, { tab: 'bulk', error: translate(locals.locale, 'Paste at least one link.') });
 		const id = startImport(
 			() => ({
 				source: 'url',
@@ -88,10 +89,10 @@ export const actions = {
 		);
 		throw redirect(303, `/import/${id}`);
 	},
-	text: async ({ request }) => {
+	text: async ({ request, locals }) => {
 		const f = await request.formData();
 		const text = String(f.get('text') ?? '');
-		if (!text.trim()) return fail(400, { tab: 'text', error: 'Paste a recipe first.' });
+		if (!text.trim()) return fail(400, { tab: 'text', error: translate(locals.locale, 'Paste a recipe first.') });
 		if (f.get('ai') === '1') {
 			try {
 				return { tab: 'manual', draft: await recipeFromText(text) };
@@ -101,7 +102,7 @@ export const actions = {
 		}
 		return { tab: 'manual', draft: fromPaste(text) };
 	},
-	photo: async ({ request }) => {
+	photo: async ({ request, locals }) => {
 		const f = await request.formData();
 		const images: { bytes: Uint8Array; mime: string }[] = [];
 		for (const file of f.getAll('photos')) {
@@ -110,21 +111,21 @@ export const actions = {
 			const ext = sniffImage(bytes);
 			if (ext) images.push({ bytes, mime: MIME[ext] });
 		}
-		if (!images.length) return fail(400, { tab: 'photo', error: 'Add a photo (JPEG, PNG or WebP).' });
+		if (!images.length) return fail(400, { tab: 'photo', error: translate(locals.locale, 'Add a photo (JPEG, PNG or WebP).') });
 		try {
 			return { tab: 'manual', draft: await recipeFromImages(images.slice(0, 6)) };
 		} catch (e) {
 			return fail(400, { tab: 'photo', error: (e as Error).message });
 		}
 	},
-	ask: async ({ request }) => {
+	ask: async ({ request, locals }) => {
 		const prompt = String((await request.formData()).get('prompt') ?? '').trim();
-		if (!prompt) return fail(400, { tab: 'ask', error: 'Say what you’d like to cook.' });
+		if (!prompt) return fail(400, { tab: 'ask', error: translate(locals.locale, 'Say what you’d like to cook.') });
 		try {
 			return { tab: 'manual', draft: { ...(await recipeFromPrompt(prompt)), tags: ['ai'] } };
 		} catch (e) {
 			return fail(400, { tab: 'ask', prompt, error: (e as Error).message });
 		}
 	},
-	save: async ({ request, locals }) => handleRecipeForm(request, { userId: locals.user!.id })
+	save: async ({ request, locals }) => handleRecipeForm(request, { userId: locals.user!.id, locale: locals.locale })
 };

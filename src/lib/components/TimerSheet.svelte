@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
+	import { t } from '$lib/i18n';
 	let { onclose, onstart, temp = null }: { onclose: () => void; onstart: (seconds: number) => void; temp?: string | null } = $props();
 
 	const H = Array.from({ length: 13 }, (_, i) => i);
@@ -21,21 +22,21 @@
 </script>
 
 <div class="veil" onclick={onclose} role="presentation"></div>
-<div class="sheet" role="dialog" aria-modal="true" aria-label="Set a timer">
+<div class="sheet" role="dialog" aria-modal="true" aria-label={t('Set a timer')}>
 	<div class="grab"></div>
-	<div class="spread"><h2 class="row"><Icon name="clock" /> Time</h2>{#if temp}<span class="chip"><Icon name="thermo" size={16} />{temp}</span>{/if}</div>
+	<div class="spread"><h2 class="row"><Icon name="clock" /> {t('Time')}</h2>{#if temp}<span class="chip"><Icon name="thermo" size={16} />{temp}</span>{/if}</div>
 	<div class="wheels">
 		<div class="band"></div>
 		{#each [H, M, M] as list, i}
 			<div class="col" bind:this={cols[i]} onscroll={(e) => sync(i, e.currentTarget)}>
 				<div class="pad"></div>
-				{#each list as v}<div class="item" class:sel={[h, m, s][i] === v}>{v}<small>{['h', 'm', 's'][i]}</small></div>{/each}
+				{#each list as v}<div class="item" class:sel={[h, m, s][i] === v}>{v}<small>{[t('h'), t('m'), t('s')][i]}</small></div>{/each}
 				<div class="pad"></div>
 			</div>
 		{/each}
 	</div>
-	<div class="row presets">{#each presets as p}<button class="chip" onclick={() => set(p)}>{p >= 60 ? `${p / 60}h` : `${p}m`}</button>{/each}</div>
-	<button class="btn solid caps block big" disabled={!h && !m && !s} onclick={() => onstart(h * 3600 + m * 60 + s)}>Start</button>
+	<div class="row presets">{#each presets as p}<button class="chip" onclick={() => set(p)}>{p >= 60 ? t('{n}h', { n: p / 60 }) : t('{n}m', { n: p })}</button>{/each}</div>
+	<button class="btn solid caps block big" disabled={!h && !m && !s} onclick={() => onstart(h * 3600 + m * 60 + s)}>{t('Start')}</button>
 </div>
 
 <style>

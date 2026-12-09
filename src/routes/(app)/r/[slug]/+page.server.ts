@@ -7,10 +7,11 @@ import { emit } from '$lib/server/webhooks';
 import { addRecipeToList, ensureList, lists } from '$lib/server/shopping';
 import { isoDate } from '$lib/format';
 import { MEALS } from '$lib/types';
+import { translate } from '$lib/i18n/core';
 
 export const load = ({ params, locals }) => {
 	const recipe = getRecipe(params.slug, locals.user!.id);
-	if (!recipe) throw error(404, 'Recipe not found');
+	if (!recipe) throw error(404, translate(locals.locale, 'Recipe not found'));
 	const journal = all<Record<string, any>>(
 		`SELECT j.id, j.kind, j.subject, j.body, j.at, j.image, u.name AS who FROM journal j LEFT JOIN users u ON u.id = j.user_id
 		 WHERE j.recipe_id = ? ORDER BY j.at DESC LIMIT 50`, recipe.id
@@ -34,10 +35,10 @@ export const load = ({ params, locals }) => {
 	};
 };
 
-function guard(slug: string, user: App.Locals['user']) {
+function guard(slug: string, user: App.Locals['user'], locale: App.Locals['locale']) {
 	const r = getRecipe(slug);
 	if (!r) throw error(404);
-	if (!canEdit(r, user!)) throw error(403, 'This recipe is locked by its owner.');
+	if (!canEdit(r, user!)) throw error(403, translate(locale, 'This recipe is locked by its owner.'));
 	return r;
 }
 
@@ -73,25 +74,25 @@ export const actions = {
 		throw redirect(303, `/r/${copy.slug}/edit`);
 	},
 	settings: async ({ params, locals, request }) => {
-		const r = guard(params.slug, locals.user);
+		const r = guard(params.slug, locals.user, locals.locale);
 		const f = await request.formData();
 		const settings = { locked: f.get('locked') === 'on', disableAmounts: f.get('disableAmounts') === 'on', hideNutrition: f.get('hideNutrition') === 'on' };
 		run('UPDATE recipes SET settings = ? WHERE id = ?', JSON.stringify(settings), r.id);
 		return { settingsSaved: true };
 	},
 	asset: async ({ params, locals, request }) => {
-		const r = guard(params.slug, locals.user);
+		const r = guard(params.slug, locals.user, locals.locale);
 		const f = await request.formData();
 		const file = f.get('file');
-		if (!(file instanceof File) || !file.size) return fail(400, { assetError: 'Choose a file.' });
+		if (!(file instanceof File) || !file.size) return fail(400, { assetError: translate(locals.locale, 'Choose a file.') });
 		const stored = storeAsset(new Uint8Array(await file.arrayBuffer()));
-		if (!stored) return fail(400, { assetError: 'Files can be up to 50 MB.' });
+		if (!stored) return fail(400, { assetError: translate(locals.locale, 'Files can be up to 50 MB.') });
 		const name = String(f.get('name') || '').trim() || file.name || 'Attachment';
 		run('INSERT INTO recipe_assets (id, recipe_id, name, file, mime, size) VALUES (?,?,?,?,?,?)', uid(), r.id, name.slice(0, 200), stored, file.type || 'application/octet-stream', file.size);
 		return { assetAdded: true };
 	},
 	removeAsset: async ({ params, locals, request }) => {
-		const r = guard(params.slug, locals.user);
+		const r = guard(params.slug, locals.user, locals.locale);
 		const id = String((await request.formData()).get('id'));
 		const a = get<{ file: string }>('SELECT file FROM recipe_assets WHERE id = ? AND recipe_id = ?', id, r.id);
 		if (!a) return fail(404);
@@ -136,7 +137,7 @@ export const actions = {
 		if (t) run('DELETE FROM settings WHERE key IN (?, ?)', `share:${id}`, `sharetoken:${t.value}`);
 	},
 	delete: async ({ params, locals }) => {
-		const r = guard(params.slug, locals.user);
+		const r = guard(params.slug, locals.user, locals.locale);
 		const files = all<{ file: string }>('SELECT file FROM recipe_assets WHERE recipe_id = ?', r.id);
 		removeImage(deleteRecipe(r.id));
 		for (const a of files) removeAsset(a.file);
