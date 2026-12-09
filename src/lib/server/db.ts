@@ -1,0 +1,221 @@
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+export const DATA_DIR = process.env.LADLEWELL_DATA ?? join(process.cwd(), 'data');
+export const IMAGE_DIR = join(DATA_DIR, 'images');
+mkdirSync(IMAGE_DIR, { recursive: true });
+
+const MIGRATIONS: string[] = [
+	/* 1: initial schema */ `
+	CREATE TABLE users (
+		id TEXT PRIMARY KEY,
+		email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+		name TEXT NOT NULL,
+		password_hash TEXT NOT NULL,
+		is_admin INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL DEFAULT (datetime('now'))
+	);
+	CREATE TABLE sessions (
+		id TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		expires_at INTEGER NOT NULL
+	);
+	CREATE TABLE recipes (
+		id TEXT PRIMARY KEY,
+		slug TEXT NOT NULL UNIQUE,
+		name TEXT NOT NULL,
+		description TEXT NOT NULL DEFAULT '',
+		image TEXT,
+		source_url TEXT,
+		prep_minutes INTEGER,
+		cook_minutes INTEGER,
+		total_minutes INTEGER,
+		servings REAL,
+		yield_text TEXT,
+		cook_temp TEXT,
+		nutrition TEXT,
+		created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+		import_source TEXT,
+		external_id TEXT,
+		created_at TEXT NOT NULL DEFAULT (datetime('now')),
+		updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+	);
+	CREATE INDEX recipes_external ON recipes(import_source, external_id);
+	CREATE TABLE recipe_ingredients (
+		id INTEGER PRIMARY KEY,
+		recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+		position INTEGER NOT NULL,
+		section TEXT,
+		quantity REAL,
+		unit TEXT,
+		food TEXT,
+		note TEXT,
+		original_text TEXT
+	);
+	CREATE INDEX ri_recipe ON recipe_ingredients(recipe_id, position);
+	CREATE TABLE recipe_steps (
+		id INTEGER PRIMARY KEY,
+		recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+		position INTEGER NOT NULL,
+		section TEXT,
+		text TEXT NOT NULL,
+		timer_seconds INTEGER
+	);
+	CREATE INDEX rs_recipe ON recipe_steps(recipe_id, position);
+	CREATE TABLE recipe_notes (
+		id INTEGER PRIMARY KEY,
+		recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+		position INTEGER NOT NULL,
+		title TEXT NOT NULL DEFAULT '',
+		text TEXT NOT NULL DEFAULT ''
+	);
+	CREATE TABLE terms (
+		id TEXT PRIMARY KEY,
+		kind TEXT NOT NULL CHECK (kind IN ('tag','category','tool')),
+		name TEXT NOT NULL,
+		slug TEXT NOT NULL,
+		UNIQUE(kind, slug)
+	);
+	CREATE TABLE recipe_terms (
+		recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+		term_id TEXT NOT NULL REFERENCES terms(id) ON DELETE CASCADE,
+		PRIMARY KEY (recipe_id, term_id)
+	);
+	CREATE TABLE user_recipes (
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+		rating REAL,
+		favorite INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (user_id, recipe_id)
+	);
+	CREATE TABLE journal (
+		id TEXT PRIMARY KEY,
+		recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+		user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+		kind TEXT NOT NULL DEFAULT 'made' CHECK (kind IN ('made','comment','note')),
+		subject TEXT NOT NULL DEFAULT '',
+		body TEXT NOT NULL DEFAULT '',
+		at TEXT NOT NULL DEFAULT (datetime('now'))
+	);
+	CREATE INDEX journal_recipe ON journal(recipe_id, at);
+	CREATE TABLE meal_plan (
+		id TEXT PRIMARY KEY,
+		date TEXT NOT NULL,
+		meal TEXT NOT NULL DEFAULT 'dinner',
+		recipe_id TEXT REFERENCES recipes(id) ON DELETE CASCADE,
+		title TEXT NOT NULL DEFAULT '',
+		note TEXT NOT NULL DEFAULT '',
+		scale REAL NOT NULL DEFAULT 1,
+		created_by TEXT REFERENCES users(id) ON DELETE SET NULL
+	);
+	CREATE INDEX meal_plan_date ON meal_plan(date);
+	CREATE TABLE shopping_lists (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		created_at TEXT NOT NULL DEFAULT (datetime('now'))
+	);
+	CREATE TABLE shopping_items (
+		id TEXT PRIMARY KEY,
+		list_id TEXT NOT NULL REFERENCES shopping_lists(id) ON DELETE CASCADE,
+		position INTEGER NOT NULL DEFAULT 0,
+		checked INTEGER NOT NULL DEFAULT 0,
+		quantity REAL,
+		unit TEXT,
+		food TEXT,
+		note TEXT,
+		aisle TEXT,
+		recipe_id TEXT REFERENCES recipes(id) ON DELETE SET NULL
+	);
+	CREATE INDEX shopping_items_list ON shopping_items(list_id, position);
+	CREATE TABLE pantry_items (
+		id TEXT PRIMARY KEY,
+		food TEXT NOT NULL,
+		quantity REAL,
+		unit TEXT,
+		minimum_quantity REAL,
+		location TEXT,
+		expires_on TEXT,
+		note TEXT,
+		updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+	);
+	CREATE TABLE imports (
+		id TEXT PRIMARY KEY,
+		source TEXT NOT NULL,
+		status TEXT NOT NULL DEFAULT 'running',
+		summary TEXT,
+		log TEXT NOT NULL DEFAULT '[]',
+		created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+		created_at TEXT NOT NULL DEFAULT (datetime('now')),
+		finished_at TEXT
+	);
+	`,
+	/* 2: key/value settings (share tokens, preferences), API tokens, cookbooks */ `
+	CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+	CREATE TABLE api_tokens (
+		id TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		name TEXT NOT NULL,
+		token_hash TEXT NOT NULL UNIQUE,
+		created_at TEXT NOT NULL DEFAULT (datetime('now')),
+		last_used_at TEXT
+	);
+	CREATE TABLE cookbooks (
+		id TEXT PRIMARY KEY,
+		slug TEXT NOT NULL UNIQUE,
+		name TEXT NOT NULL,
+		description TEXT NOT NULL DEFAULT '',
+		position INTEGER NOT NULL DEFAULT 0,
+		filter TEXT NOT NULL DEFAULT '{}'
+	);
+	`
+];
+
+function open() {
+	const db = new DatabaseSync(process.env.LADLEWELL_DB ?? join(DATA_DIR, 'ladlewell.db'));
+	db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+	const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+	for (let v = version; v < MIGRATIONS.length; v++) {
+		db.exec('BEGIN');
+		try {
+			db.exec(MIGRATIONS[v]);
+			db.exec(`PRAGMA user_version = ${v + 1}`);
+			db.exec('COMMIT');
+		} catch (e) {
+			db.exec('ROLLBACK');
+			throw e;
+		}
+	}
+	return db;
+}
+
+const g = globalThis as unknown as { __ladlewellDb?: DatabaseSync };
+export const db: DatabaseSync = (g.__ladlewellDb ??= open());
+
+type Params = SQLInputValue[];
+const norm = (p: unknown[]): Params => p.map((v) => (v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v)) as Params;
+
+export const all = <T = Record<string, unknown>>(sql: string, ...p: unknown[]) =>
+	db.prepare(sql).all(...norm(p)) as T[];
+export const get = <T = Record<string, unknown>>(sql: string, ...p: unknown[]) =>
+	db.prepare(sql).get(...norm(p)) as T | undefined;
+export const run = (sql: string, ...p: unknown[]) => db.prepare(sql).run(...norm(p));
+
+let depth = 0;
+export function tx<T>(fn: () => T): T {
+	if (depth > 0) return fn();
+	depth++;
+	db.exec('BEGIN');
+	try {
+		const r = fn();
+		db.exec('COMMIT');
+		return r;
+	} catch (e) {
+		db.exec('ROLLBACK');
+		throw e;
+	} finally {
+		depth--;
+	}
+}
+
+export const uid = () => crypto.randomUUID();

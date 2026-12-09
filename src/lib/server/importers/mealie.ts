@@ -1,0 +1,526 @@
+/**
+ * Mealie → Ladlewell.
+ *
+ * Three ways in, all funnelled through `normalizeMealieRecipe` so they behave identically:
+ *  1. Live API (server URL + API token): the most complete — recipes, images, your ratings and
+ *     favorites, timeline + comments, meal plans, shopping lists and pantry (fork feature).
+ *  2. Admin backup zip (`mealie_*.zip` with database.json + data/): everything, offline.
+ *  3. Recipe export zip (`recipes/<slug>/<slug>.json`) or a single recipe JSON file.
+ *
+ * Handles both camelCase (API) and snake_case (DB / model dumps) field names, Mealie v1–v3.
+ */
+import { parseDuration, parseIngredient, parseServings, findTimer, cleanText } from '$lib/parse';
+import type { Ingredient, Meal, Nutrition, RecipeDraft, Step } from '$lib/types';
+import { MEALS } from '$lib/types';
+import type {
+	ImportBundle, ImportedMealPlanEntry, ImportedPantryItem, ImportedRecipe, ImportedShoppingList
+} from './types';
+import { json, type Files } from './zip';
+
+type O = Record<string, any>;
+
+/** Read the first present key among camel/snake spellings. */
+function pick(o: O | null | undefined, ...keys: string[]): any {
+	if (!o) return undefined;
+	for (const k of keys) if (o[k] !== undefined && o[k] !== null) return o[k];
+	return undefined;
+}
+
+const nameOf = (x: any): string | null =>
+	x == null ? null : typeof x === 'string' ? x : (x.name ?? x.title ?? null);
+
+export const normId = (id: unknown) => String(id ?? '').replace(/-/g, '').toLowerCase();
+
+function unitName(u: O | null | undefined, qty: number | null): string | null {
+	if (!u) return null;
+	const useAbbr = pick(u, 'useAbbreviation', 'use_abbreviation');
+	const abbr = pick(u, 'abbreviation');
+	const plural = pick(u, 'pluralName', 'plural_name');
+	if (useAbbr && abbr) return abbr;
+	if (qty != null && qty > 1 && plural) return plural;
+	return pick(u, 'name') ?? abbr ?? null;
+}
+
+function foodName(f: O | null | undefined, qty: number | null): string | null {
+	if (!f) return null;
+	const plural = pick(f, 'pluralName', 'plural_name');
+	if (qty != null && qty > 1 && plural) return plural;
+	return pick(f, 'name') ?? null;
+}
+
+export function normalizeMealieIngredients(list: O[], disableAmount = false): Ingredient[] {
+	let section: string | null = null;
+	return (list ?? []).map((i): Ingredient => {
+		const title = pick(i, 'title');
+		if (title) section = String(title);
+		const rawQty = Number(pick(i, 'quantity') ?? 0);
+		const qty = rawQty > 0 ? rawQty : null;
+		const unit = pick(i, 'unit');
+		const food = pick(i, 'food');
+		const note = pick(i, 'note');
+		const original = pick(i, 'originalText', 'original_text');
+		const referenced = nameOf(pick(i, 'referencedRecipe', 'referenced_recipe'));
+
+		if (food || unit || referenced) {
+			const f = foodName(food, qty) ?? referenced;
+			return {
+				section,
+				quantity: disableAmount && !food ? null : qty,
+				unit: unitName(unit, qty),
+				food: f,
+				note: note ? String(note) : null,
+				originalText: original ?? pick(i, 'display') ?? null
+			};
+		}
+		// Unparsed Mealie ingredient: the whole line lives in `note` (quantity is often a bogus 1).
+		const line = String(note || pick(i, 'display') || original || '').trim();
+		if (!line) return { section, note: '' };
+		const parsed = parseIngredient(line);
+		return { ...parsed, section, originalText: original ?? line };
+	});
+}
+
+export function normalizeMealieSteps(list: O[]): Step[] {
+	let section: string | null = null;
+	const steps: Step[] = [];
+	for (const s of list ?? []) {
+		const title = pick(s, 'title');
+		if (title) section = String(title);
+		const text = String(pick(s, 'text') ?? '').trim();
+		if (!text) continue;
+		const secs = Number(pick(s, 'durationSeconds', 'duration_seconds', 'timerSeconds') ?? 0);
+		steps.push({ section, text, timerSeconds: secs > 0 ? secs : findTimer(cleanText(text)) });
+	}
+	return steps;
+}
+
+const NUTRITION_KEYS: [keyof Nutrition, string, string][] = [
+	['calories', 'calories', 'calories'],
+	['protein', 'proteinContent', 'protein_content'],
+	['fat', 'fatContent', 'fat_content'],
+	['saturatedFat', 'saturatedFatContent', 'saturated_fat_content'],
+	['carbohydrate', 'carbohydrateContent', 'carbohydrate_content'],
+	['sugar', 'sugarContent', 'sugar_content'],
+	['fiber', 'fiberContent', 'fiber_content'],
+	['sodium', 'sodiumContent', 'sodium_content'],
+	['cholesterol', 'cholesterolContent', 'cholesterol_content']
+];
+
+export function normalizeNutrition(n: O | null | undefined): Nutrition | null {
+	if (!n) return null;
+	const out: Nutrition = {};
+	for (const [k, camel, snake] of NUTRITION_KEYS) {
+		const v = pick(n, camel, snake);
+		if (v != null && String(v).trim()) out[k] = String(v).trim();
+	}
+	return Object.keys(out).length ? out : null;
+}
+
+function minutes(o: O, secondsKeys: string[], ...textKeys: string[]): number | null {
+	const secs = Number(pick(o, ...secondsKeys) ?? 0);
+	if (secs > 0) return Math.round(secs / 60);
+	return parseDuration(pick(o, ...textKeys));
+}
+
+/** A Mealie recipe object (API or snake_case dump) → our draft. */
+export function normalizeMealieRecipe(r: O): RecipeDraft {
+	const settings = pick(r, 'settings') ?? {};
+	const disableAmount = !!pick(settings, 'disableAmount', 'disable_amount');
+	const servingsQty = Number(pick(r, 'recipeServings', 'recipe_servings') ?? 0);
+	const yieldQty = Number(pick(r, 'recipeYieldQuantity', 'recipe_yield_quantity') ?? 0);
+	const yieldText = pick(r, 'recipeYield', 'recipe_yield');
+	const fmtYield = yieldQty > 0 ? `${yieldQty}${yieldText ? ' ' + yieldText : ''}` : yieldText ? String(yieldText) : null;
+
+	return {
+		name: String(pick(r, 'name') ?? 'Untitled recipe'),
+		description: String(pick(r, 'description') ?? ''),
+		sourceUrl: pick(r, 'orgURL', 'orgUrl', 'org_url') ?? null,
+		prepMinutes: minutes(r, ['prepTimeSeconds', 'prep_time_seconds'], 'prepTime', 'prep_time'),
+		cookMinutes: minutes(r, ['performTimeSeconds', 'perform_time_seconds'], 'performTime', 'perform_time', 'cookTime', 'cook_time'),
+		totalMinutes: minutes(r, ['totalTimeSeconds', 'total_time_seconds'], 'totalTime', 'total_time'),
+		servings: servingsQty > 0 ? servingsQty : yieldQty > 0 && !yieldText ? yieldQty : parseServings(yieldText) ?? (yieldQty || null),
+		yieldText: servingsQty > 0 || yieldText ? fmtYield : null,
+		nutrition: normalizeNutrition(pick(r, 'nutrition')),
+		ingredients: normalizeMealieIngredients(pick(r, 'recipeIngredient', 'recipe_ingredient') ?? [], disableAmount),
+		steps: normalizeMealieSteps(pick(r, 'recipeInstructions', 'recipe_instructions') ?? []),
+		notes: (pick(r, 'notes') ?? []).map((n: O) => ({ title: String(n.title ?? ''), text: String(n.text ?? '') })),
+		tags: (pick(r, 'tags') ?? []).map(nameOf).filter(Boolean),
+		categories: (pick(r, 'recipeCategory', 'recipe_category') ?? []).map(nameOf).filter(Boolean),
+		tools: (pick(r, 'tools') ?? []).map(nameOf).filter(Boolean),
+		createdAt: pick(r, 'dateAdded', 'date_added', 'createdAt', 'created_at') ?? null
+	};
+}
+
+function mealOf(entryType: unknown): Meal {
+	const t = String(entryType ?? 'dinner').toLowerCase();
+	return (MEALS as readonly string[]).includes(t) ? (t as Meal) : 'dinner';
+}
+
+function journalFromTimeline(e: O) {
+	const type = String(pick(e, 'eventType', 'event_type') ?? 'info');
+	if (type === 'system') return null;
+	return {
+		kind: type === 'comment' ? ('comment' as const) : ('made' as const),
+		subject: String(pick(e, 'subject') ?? ''),
+		body: String(pick(e, 'eventMessage', 'message') ?? ''),
+		at: pick(e, 'timestamp', 'createdAt', 'created_at') ?? null
+	};
+}
+
+/* ───────────────────────────── 1. Live API ───────────────────────────── */
+
+export interface MealieApiOptions {
+	baseUrl: string;
+	token: string;
+	fetchImpl?: typeof fetch;
+}
+
+export async function mealieApi(opts: MealieApiOptions): Promise<ImportBundle> {
+	const base = opts.baseUrl.trim().replace(/\/+$/, '').replace(/\/api$/, '');
+	if (!/^https?:\/\//i.test(base)) throw new Error('Mealie URL must start with http:// or https://');
+	const f = opts.fetchImpl ?? fetch;
+	const headers = { Authorization: `Bearer ${opts.token.trim()}`, Accept: 'application/json' };
+	const warnings: string[] = [];
+
+	async function getJson(path: string): Promise<any> {
+		const res = await f(`${base}/api${path}`, { headers, signal: AbortSignal.timeout(60000) });
+		if (res.status === 401 || res.status === 403) throw new Error('Mealie rejected the API token (401/403). Create one under Profile → API Tokens.');
+		if (!res.ok) throw new Error(`Mealie ${path} answered ${res.status}`);
+		return res.json();
+	}
+
+	async function paged(path: string): Promise<O[]> {
+		const out: O[] = [];
+		const sep = path.includes('?') ? '&' : '?';
+		for (let page = 1; page < 10000; page++) {
+			const data = await getJson(`${path}${sep}page=${page}&perPage=200`);
+			const items = Array.isArray(data) ? data : (data.items ?? []);
+			out.push(...items);
+			const totalPages = data.total_pages ?? data.totalPages ?? 1;
+			if (Array.isArray(data) || page >= totalPages || items.length === 0) break;
+		}
+		return out;
+	}
+
+	async function optional<T>(label: string, fn: () => Promise<T>, fallback: T): Promise<T> {
+		try {
+			return await fn();
+		} catch (e) {
+			warnings.push(`${label}: ${(e as Error).message}`);
+			return fallback;
+		}
+	}
+
+	// Fail fast with a clear message if URL/token are wrong.
+	const about = await getJson('/app/about').catch(() => null);
+	await getJson('/users/self');
+	if (about?.version) warnings.push(`Connected to Mealie ${about.version}`);
+
+	const summaries = await paged('/recipes?orderBy=created_at&orderDirection=asc');
+	const ratings = await optional('Ratings', async () => {
+		const d = await getJson('/users/self/ratings');
+		return (d.ratings ?? []) as O[];
+	}, []);
+	const ratingBy = new Map(ratings.map((r) => [normId(r.recipeId ?? r.recipe_id), r]));
+	const timeline = await optional('Timeline', () => paged('/recipes/timeline/events'), [] as O[]);
+	const comments = await optional('Comments', () => paged('/comments'), [] as O[]);
+	const journalBy = new Map<string, ImportedRecipe['journal']>();
+	const pushJ = (rid: string, j: NonNullable<ImportedRecipe['journal']>[number] | null) => {
+		if (!j) return;
+		const k = normId(rid);
+		journalBy.set(k, [...(journalBy.get(k) ?? []), j]);
+	};
+	for (const e of timeline) pushJ(e.recipeId ?? e.recipe_id, journalFromTimeline(e));
+	for (const c of comments)
+		pushJ(c.recipeId ?? c.recipe_id, { kind: 'comment', subject: c.user?.fullName ?? c.user?.username ?? '', body: String(c.text ?? ''), at: c.createdAt ?? c.created_at ?? null });
+
+	async function* recipes(): AsyncGenerator<ImportedRecipe> {
+		for (const s of summaries) {
+			let full: O;
+			try {
+				full = await getJson(`/recipes/${encodeURIComponent(s.slug)}`);
+			} catch (e) {
+				warnings.push(`Skipped "${s.name}": ${(e as Error).message}`);
+				continue;
+			}
+			const id = String(full.id ?? s.id);
+			const mine = ratingBy.get(normId(id));
+			yield {
+				externalId: id,
+				slug: full.slug,
+				draft: normalizeMealieRecipe(full),
+				image: full.image
+					? async () => {
+							const res = await f(`${base}/api/media/recipes/${id}/images/original.webp`, { headers, signal: AbortSignal.timeout(60000) }).catch(() => null);
+							return res?.ok ? new Uint8Array(await res.arrayBuffer()) : null;
+						}
+					: null,
+				rating: mine?.rating ?? null,
+				favorite: !!(mine?.isFavorite ?? mine?.is_favorite),
+				journal: journalBy.get(normId(id)) ?? []
+			};
+		}
+	}
+
+	return {
+		source: 'mealie-api',
+		recipes: recipes(),
+		warnings,
+		extras: async () => ({
+			mealPlan: (await optional('Meal plans', () => paged('/households/mealplans'), [] as O[])).map(
+				(m): ImportedMealPlanEntry => ({
+					date: String(m.date),
+					meal: mealOf(m.entryType ?? m.entry_type),
+					recipeExternalId: m.recipeId ?? m.recipe_id ?? null,
+					title: String(m.title ?? ''),
+					note: String(m.text ?? ''),
+					scale: Number(m.recipeScale ?? m.recipe_scale ?? 1) || 1
+				})
+			),
+			shoppingLists: await optional('Shopping lists', async () => {
+				const lists = await paged('/households/shopping/lists');
+				const out: ImportedShoppingList[] = [];
+				for (const l of lists) {
+					const full = await getJson(`/households/shopping/lists/${l.id}`);
+					out.push(shoppingFromMealie(full.name ?? l.name, full.listItems ?? full.list_items ?? []));
+				}
+				return out;
+			}, []),
+			pantry: (await optional('Pantry', () => paged('/households/pantry'), [] as O[])).map(pantryFromMealie)
+		})
+	};
+}
+
+function shoppingFromMealie(name: string, items: O[]): ImportedShoppingList {
+	return {
+		name: name || 'Shopping list',
+		items: items
+			.slice()
+			.sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+			.map((i) => {
+				const qty = Number(i.quantity ?? 0) || null;
+				const food = foodName(i.food, qty);
+				const unit = unitName(i.unit, qty);
+				const note = i.note ? String(i.note) : null;
+				const isFood = food || unit;
+				return {
+					quantity: isFood ? qty : null,
+					unit,
+					food: food ?? (isFood ? null : note),
+					note: isFood ? note : null,
+					checked: !!i.checked,
+					aisle: nameOf(i.label) ?? null
+				};
+			})
+	};
+}
+
+function pantryFromMealie(p: O): ImportedPantryItem {
+	const qty = p.quantity != null ? Number(p.quantity) : null;
+	return {
+		food: foodName(p.food, qty) ?? String(p.foodName ?? p.note ?? 'Unknown'),
+		quantity: qty,
+		unit: unitName(p.unit, qty),
+		minimumQuantity: pick(p, 'minimumQuantity', 'minimum_quantity') ?? null,
+		location: p.location ?? null,
+		expiresOn: pick(p, 'expiresOn', 'expires_on') ?? null,
+		note: p.note ?? null
+	};
+}
+
+/* ──────────────────────── 2. Admin backup zip ──────────────────────── */
+
+export function isMealieBackup(files: Files): boolean {
+	return Object.keys(files).some((k) => k === 'database.json' || k.endsWith('/database.json'));
+}
+
+export function mealieBackup(files: Files, opts: { preferUserEmail?: string | null } = {}): ImportBundle {
+	const dbKey = Object.keys(files).find((k) => k === 'database.json' || k.endsWith('/database.json'))!;
+	const root = dbKey.slice(0, -'database.json'.length);
+	const db: Record<string, O[]> = json(files[dbKey]);
+	const T = (name: string): O[] => db[name] ?? [];
+	const warnings: string[] = [];
+	const ver = T('alembic_version')[0]?.version_num;
+	if (ver) warnings.push(`Mealie backup schema ${ver}`);
+
+	const byId = (rows: O[]) => new Map(rows.map((r) => [normId(r.id), r]));
+	const groupBy = (rows: O[], key: string) => {
+		const m = new Map<string, O[]>();
+		for (const r of rows) {
+			const k = normId(r[key]);
+			m.set(k, [...(m.get(k) ?? []), r]);
+		}
+		return m;
+	};
+	const units = byId(T('ingredient_units'));
+	const foods = byId(T('ingredient_foods'));
+	const labels = byId(T('multi_purpose_labels'));
+	const ingredients = groupBy(T('recipes_ingredients'), 'recipe_id');
+	const instructions = groupBy(T('recipe_instructions'), 'recipe_id');
+	const notes = groupBy(T('notes'), 'recipe_id');
+	const nutrition = new Map(T('recipe_nutrition').map((n) => [normId(n.recipe_id), n]));
+	const settings = new Map(T('recipe_settings').map((n) => [normId(n.recipe_id), n]));
+	const recipesById = byId(T('recipes'));
+
+	const terms = (table: string, join: string, col: string) => {
+		const t = byId(T(table));
+		const m = new Map<string, string[]>();
+		for (const j of T(join)) {
+			const name = t.get(normId(j[col]))?.name;
+			if (!name) continue;
+			const k = normId(j.recipe_id);
+			m.set(k, [...(m.get(k) ?? []), name]);
+		}
+		return m;
+	};
+	const tags = terms('tags', 'recipes_to_tags', 'tag_id');
+	const cats = terms('categories', 'recipes_to_categories', 'category_id');
+	const tools = terms('tools', 'recipes_to_tools', 'tool_id');
+
+	// Whose ratings/favorites become yours: matching email, else the most active rater.
+	const users = T('users');
+	const ur = T('users_to_recipes');
+	let userId: string | null = null;
+	if (opts.preferUserEmail) {
+		const u = users.find((u) => String(u.email ?? '').toLowerCase() === opts.preferUserEmail!.toLowerCase());
+		if (u) userId = normId(u.id);
+	}
+	if (!userId && ur.length) {
+		const counts = new Map<string, number>();
+		for (const r of ur) counts.set(normId(r.user_id), (counts.get(normId(r.user_id)) ?? 0) + 1);
+		userId = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+	}
+	if (userId) {
+		const u = users.find((u) => normId(u.id) === userId);
+		if (u) warnings.push(`Ratings & favorites taken from Mealie user ${u.email ?? u.username}`);
+	}
+	const mine = new Map(ur.filter((r) => normId(r.user_id) === userId).map((r) => [normId(r.recipe_id), r]));
+
+	const journal = new Map<string, NonNullable<ImportedRecipe['journal']>>();
+	const addJ = (rid: unknown, j: ReturnType<typeof journalFromTimeline>) => {
+		if (!j) return;
+		const k = normId(rid);
+		journal.set(k, [...(journal.get(k) ?? []), j]);
+	};
+	for (const e of T('recipe_timeline_events')) addJ(e.recipe_id, journalFromTimeline(e));
+	const userName = (id: unknown) => {
+		const u = users.find((u) => normId(u.id) === normId(id));
+		return u?.full_name ?? u?.username ?? '';
+	};
+	for (const c of T('recipe_comments')) addJ(c.recipe_id, { kind: 'comment', subject: userName(c.user_id), body: String(c.text ?? ''), at: c.created_at ?? null });
+
+	// Image index: data/recipes/<id>/images/original.*
+	const imageIndex = new Map<string, string>();
+	for (const k of Object.keys(files)) {
+		const m = k.match(/recipes\/([0-9a-fA-F-]{32,36})\/images\/original\.(webp|jpe?g|png)$/);
+		if (m && (!imageIndex.has(normId(m[1])) || k.endsWith('.webp'))) imageIndex.set(normId(m[1]), k);
+	}
+	void root;
+
+	function hydrate(ing: O): O {
+		return { ...ing, unit: ing.unit_id ? units.get(normId(ing.unit_id)) : null, food: ing.food_id ? foods.get(normId(ing.food_id)) : null };
+	}
+
+	function* recipes(): Generator<ImportedRecipe> {
+		for (const r of recipesById.values()) {
+			const k = normId(r.id);
+			const sorted = (rows: O[] | undefined) => (rows ?? []).slice().sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+			const draft = normalizeMealieRecipe({
+				...r,
+				settings: settings.get(k),
+				nutrition: nutrition.get(k),
+				recipe_ingredient: sorted(ingredients.get(k)).map(hydrate),
+				recipe_instructions: sorted(instructions.get(k)),
+				notes: (notes.get(k) ?? []).slice().sort((a, b) => (a.id ?? 0) - (b.id ?? 0)),
+				tags: tags.get(k) ?? [],
+				recipe_category: cats.get(k) ?? [],
+				tools: tools.get(k) ?? []
+			});
+			const imgKey = imageIndex.get(k);
+			const m = mine.get(k);
+			yield {
+				externalId: String(r.id),
+				slug: r.slug,
+				draft,
+				image: imgKey ? files[imgKey] : null,
+				rating: m?.rating ?? null,
+				favorite: !!m?.is_favorite,
+				journal: journal.get(k) ?? []
+			};
+		}
+	}
+
+	return {
+		source: 'mealie-backup',
+		recipes: recipes(),
+		warnings,
+		extras: async () => {
+			const listItems = groupBy(T('shopping_list_items'), 'shopping_list_id');
+			return {
+				mealPlan: T('group_meal_plans').map((m) => ({
+					date: String(m.date).slice(0, 10),
+					meal: mealOf(m.entry_type),
+					recipeExternalId: m.recipe_id ?? null,
+					title: String(m.title ?? ''),
+					note: String(m.text ?? ''),
+					scale: Number(m.recipe_scale ?? 1) || 1
+				})),
+				shoppingLists: T('shopping_lists').map((l) =>
+					shoppingFromMealie(
+						l.name,
+						(listItems.get(normId(l.id)) ?? []).map((i) => ({
+							...i,
+							unit: i.unit_id ? units.get(normId(i.unit_id)) : null,
+							food: i.food_id ? foods.get(normId(i.food_id)) : null,
+							label: i.label_id ? labels.get(normId(i.label_id)) : null
+						}))
+					)
+				),
+				pantry: T('household_pantry_items').map((p) =>
+					pantryFromMealie({ ...p, food: foods.get(normId(p.food_id)), unit: p.unit_id ? units.get(normId(p.unit_id)) : null })
+				)
+			};
+		}
+	};
+}
+
+/* ───────────────────── 3. Recipe export zip / JSON ───────────────────── */
+
+export function looksLikeMealieRecipe(o: unknown): o is O {
+	return !!o && typeof o === 'object' && 'name' in (o as O) &&
+		('recipeIngredient' in (o as O) || 'recipe_ingredient' in (o as O) || 'recipeInstructions' in (o as O) || 'recipe_instructions' in (o as O)) &&
+		!('@type' in (o as O)) && !('@context' in (o as O));
+}
+
+export function mealieExport(files: Files): ImportBundle {
+	const jsonKeys = Object.keys(files).filter((k) => k.endsWith('.json'));
+	function* recipes(): Generator<ImportedRecipe> {
+		for (const k of jsonKeys) {
+			let obj: O;
+			try {
+				obj = json(files[k]);
+			} catch {
+				continue;
+			}
+			if (!looksLikeMealieRecipe(obj)) continue;
+			const dir = k.slice(0, k.lastIndexOf('/') + 1);
+			const imgKey = ['images/original.webp', 'images/original.jpg', 'images/original.png'].map((p) => dir + p).find((p) => files[p]);
+			yield {
+				externalId: String(obj.id ?? obj.slug ?? k),
+				slug: obj.slug,
+				draft: normalizeMealieRecipe(obj),
+				image: imgKey ? files[imgKey] : null,
+				rating: obj.rating ?? null
+			};
+		}
+	}
+	return { source: 'mealie-export', recipes: recipes() };
+}
+
+export function mealieJson(data: unknown): ImportBundle {
+	const list = (Array.isArray(data) ? data : [data]).filter(looksLikeMealieRecipe);
+	return {
+		source: 'mealie-json',
+		recipes: list.map((obj) => ({ externalId: String(obj.id ?? obj.slug ?? obj.name), slug: obj.slug, draft: normalizeMealieRecipe(obj), rating: obj.rating ?? null }))
+	};
+}

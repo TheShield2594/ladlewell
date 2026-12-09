@@ -1,0 +1,38 @@
+{
+  "name": "ladlewell",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A calm, self-hosted recipe keeper, cook-along timer, meal planner and shopping list.",
+  "license": "AGPL-3.0-or-later",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "vite preview",
+    "start": "BODY_SIZE_LIMIT=Infinity node build",
+    "demo:mealie": "node scripts/make-demo-mealie-backup.mjs mealie_demo_backup.zip",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-node": "^5.5.8",
+    "@sveltejs/kit": "^2.70.4",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@types/node": "^22.20.7",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.7.9",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource/italiana": "^5.3.1",
+    "@fontsource/playfair-display": "^5.3.1",
+    "fflate": "^0.8.4",
+    "node-html-parser": "^9.0.17"
+  }
+}

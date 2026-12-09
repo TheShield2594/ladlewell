@@ -1,0 +1,164 @@
+@import '@fontsource/playfair-display/400.css';
+@import '@fontsource/playfair-display/500.css';
+@import '@fontsource/playfair-display/700.css';
+@import '@fontsource/playfair-display/400-italic.css';
+@import '@fontsource/italiana/400.css';
+@import '@fontsource-variable/inter';
+
+:root {
+	/* Palette from the brief: ink, cream, blush */
+	--ink: #111010;
+	--ink-2: #3a3532;
+	--ink-3: #6e645d;
+	--ink-4: #a39589;
+	--cream: #fffaef;
+	--blush: #f5e2d4;
+	--blush-2: #efd5c3;
+	--paper: #fbf1e6;
+	--line: rgba(17, 16, 16, 0.14);
+	--line-strong: rgba(17, 16, 16, 0.55);
+	--ember: #e0683c; /* progress / heat accent, used sparingly */
+	--ember-soft: #f2b38a;
+	--sage: #6f7d5c;
+	--danger: #a63a2b;
+
+	--bg: var(--blush);
+	--surface: var(--cream);
+	--text: var(--ink);
+	--muted: var(--ink-3);
+
+	--serif: 'Playfair Display', 'Iowan Old Style', Georgia, serif;
+	--display: 'Italiana', 'Playfair Display', Georgia, serif;
+	--sans: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+	--r-sm: 8px;
+	--r: 14px;
+	--r-lg: 26px;
+	--shadow: 0 1px 2px rgba(60, 35, 20, 0.06), 0 8px 30px rgba(60, 35, 20, 0.08);
+	--shadow-plate: 0 18px 40px rgba(40, 22, 10, 0.28), 0 4px 10px rgba(40, 22, 10, 0.18);
+	--ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+	color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+	--bg: #171311;
+	--surface: #211b18;
+	--paper: #1c1714;
+	--text: #f6ead9;
+	--muted: #b9a998;
+	--ink: #f6ead9;
+	--ink-2: #e3d3c0;
+	--ink-3: #b9a998;
+	--ink-4: #85776a;
+	--cream: #211b18;
+	--blush: #171311;
+	--blush-2: #2b231f;
+	--line: rgba(246, 234, 217, 0.14);
+	--line-strong: rgba(246, 234, 217, 0.5);
+	--shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 30px rgba(0, 0, 0, 0.3);
+	color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--text);
+	font-family: var(--sans);
+	font-size: 15px;
+	line-height: 1.5;
+	-webkit-font-smoothing: antialiased;
+	min-height: 100dvh;
+}
+h1, h2, h3, h4 { font-family: var(--serif); font-weight: 500; line-height: 1.15; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: clamp(28px, 4vw, 40px); }
+h2 { font-size: 24px; }
+h3 { font-size: 19px; }
+p { margin: 0; }
+a { color: inherit; }
+img { max-width: 100%; display: block; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; border-radius: 4px; }
+::selection { background: var(--ember-soft); color: #111; }
+
+.serif { font-family: var(--serif); }
+.display { font-family: var(--display); font-weight: 400; letter-spacing: 0.02em; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.eyebrow { font-family: var(--sans); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Buttons — outlined serif "PAUSE" style from the brief, plus a solid ink variant */
+.btn {
+	display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+	min-height: 44px; padding: 0 18px;
+	border: 1px solid var(--line-strong); border-radius: 10px;
+	background: transparent; color: var(--text);
+	font-family: var(--serif); font-size: 16px; letter-spacing: 0.04em;
+	text-decoration: none; cursor: pointer;
+	transition: background 0.2s var(--ease), transform 0.1s, border-color 0.2s;
+}
+.btn:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.btn:active { transform: translateY(1px); }
+.btn.solid { background: var(--text); color: var(--surface); border-color: var(--text); }
+.btn.solid:hover { background: color-mix(in srgb, var(--text) 86%, var(--ember)); }
+.btn.caps { text-transform: uppercase; }
+.btn.block { width: 100%; }
+.btn.sm { min-height: 34px; padding: 0 12px; font-size: 14px; border-radius: 8px; }
+.btn.ghost { border-color: transparent; }
+.btn.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, transparent); }
+.btn[disabled] { opacity: 0.45; pointer-events: none; }
+
+.icon-btn {
+	display: inline-grid; place-items: center; width: 40px; height: 40px;
+	border-radius: 50%; border: 0; background: transparent; cursor: pointer; color: inherit; text-decoration: none;
+}
+.icon-btn:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+
+/* Chips — the "1h 30m" / "54°C" outlined pills */
+.chip {
+	display: inline-flex; align-items: center; gap: 6px;
+	height: 34px; padding: 0 12px;
+	border: 1px solid var(--line-strong); border-radius: 8px;
+	font-size: 14px; white-space: nowrap; background: transparent; color: inherit; text-decoration: none;
+}
+.chip.soft { border-color: var(--line); }
+button.chip, a.chip { cursor: pointer; }
+.chip[aria-pressed='true'], .chip.on { background: var(--surface); border-color: var(--text); box-shadow: var(--shadow); }
+
+/* Inputs */
+.field { display: grid; gap: 6px; }
+.field > span { font-size: 13px; color: var(--muted); }
+.input, .select, .textarea {
+	width: 100%; min-height: 44px; padding: 10px 14px;
+	border: 1px solid var(--line); border-radius: 10px;
+	background: var(--surface); color: var(--text);
+	transition: border-color 0.15s, box-shadow 0.15s;
+}
+.textarea { min-height: 96px; resize: vertical; line-height: 1.5; }
+.input:focus, .select:focus, .textarea:focus { outline: none; border-color: var(--text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ember) 20%, transparent); }
+
+.card { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow); }
+.rule { border: 0; border-top: 1px solid var(--line); margin: 0; }
+
+/* Dotted leader rows — the ingredients list from the brief */
+.leader { display: flex; align-items: baseline; gap: 8px; padding: 9px 0; }
+.leader .dots { flex: 1; border-bottom: 1px dotted var(--line-strong); transform: translateY(-4px); min-width: 12px; }
+.leader .amt { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Plate — circular food photo with a deep shadow */
+.plate {
+	aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 35% 30%, #3b302a, #14100e 70%);
+	box-shadow: var(--shadow-plate);
+}
+.plate img { width: 100%; height: 100%; object-fit: cover; }
+
+.page { width: min(1180px, 100%); margin: 0 auto; padding: 24px clamp(16px, 4vw, 40px) 120px; }
+.stack { display: grid; gap: 16px; }
+.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.spread { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+	*, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

@@ -1,0 +1,176 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import RecipeCard from '$lib/components/RecipeCard.svelte';
+	import Plate from '$lib/components/Plate.svelte';
+	import Icon from '$lib/components/Icon.svelte';
+	import { formatMinutes } from '$lib/format';
+	import type { RecipeSummary } from '$lib/types';
+
+	let { data } = $props();
+	let q = $state(data.filters.q);
+	let more = $state<RecipeSummary[]>([]);
+	let loadingMore = $state(false);
+	$effect(() => { void data.results; more = []; });
+
+	const tonight = $derived(data.plan.filter((p) => p.date === data.today));
+	const hero = $derived(tonight.find((p) => p.meal === 'dinner') ?? tonight[0]);
+	const days = $derived.by(() => {
+		const out: { date: string; label: string; items: typeof data.plan }[] = [];
+		const d = new Date(data.today + 'T12:00:00');
+		for (let i = 0; i < 7; i++) {
+			const iso = d.toISOString().slice(0, 10);
+			out.push({ date: iso, label: i === 0 ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'short' }), items: data.plan.filter((p) => p.date === iso) });
+			d.setDate(d.getDate() + 1);
+		}
+		return out;
+	});
+	const greeting = $derived.by(() => {
+		const h = new Date().getHours();
+		return h < 11 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+	});
+
+	function setParam(k: string, v: string | null) {
+		const u = new URL(location.href);
+		if (v) u.searchParams.set(k, v); else u.searchParams.delete(k);
+		goto(u.pathname + u.search, { keepFocus: true, noScroll: true, replaceState: k === 'q' });
+	}
+	let t: ReturnType<typeof setTimeout>;
+	function onSearch() { clearTimeout(t); t = setTimeout(() => setParam('q', q.trim() || null), 220); }
+
+	async function loadMore() {
+		loadingMore = true;
+		const u = new URLSearchParams(location.search);
+		u.set('offset', String(data.results.items.length + more.length));
+		u.set('limit', '48');
+		const res = await fetch(`/api/recipes?${u}`);
+		more = [...more, ...(await res.json()).items];
+		loadingMore = false;
+	}
+</script>
+
+<svelte:head><title>Recipes · Ladlewell</title></svelte:head>
+
+<div class="page stack" style="gap:34px">
+	{#if !data.filtered}
+		<section class="hello">
+			<div class="stack" style="gap:10px">
+				<p class="eyebrow">{greeting}</p>
+				{#if hero}
+					<h1>Tonight: <em>{hero.name ?? hero.title}</em></h1>
+					<div class="row">
+						{#if hero.minutes}<span class="chip"><Icon name="clock" size={16} />{formatMinutes(hero.minutes)}</span>{/if}
+						{#if hero.slug}
+							<a class="btn solid sm" href="/r/{hero.slug}/cook"><Icon name="play" size={14} /> Start cooking</a>
+							<a class="btn sm" href="/r/{hero.slug}">View recipe</a>
+						{/if}
+					</div>
+				{:else}
+					<h1>What’s cooking tonight?</h1>
+					<div class="row">
+						<a class="btn sm" href="/plan"><Icon name="calendar" size={16} /> Plan the week</a>
+						<a class="btn sm ghost" href="/?sort=random"><Icon name="shuffle" size={16} /> Surprise me</a>
+					</div>
+				{/if}
+			</div>
+			{#if hero?.slug}<a class="hero-plate" href="/r/{hero.slug}" aria-label={hero.name}><Plate src={hero.image} /></a>{/if}
+		</section>
+
+		<section class="week" aria-label="This week">
+			{#each days as d}
+				<a class="day" class:today={d.date === data.today} href="/plan?week={d.date}">
+					<span class="eyebrow">{d.label}</span>
+					{#if d.items.length}
+						{#each d.items.slice(0, 2) as it}<span class="dish serif">{it.name ?? it.title}</span>{/each}
+						{#if d.items.length > 2}<span class="muted small">+{d.items.length - 2} more</span>{/if}
+					{:else}
+						<span class="muted small">—</span>
+					{/if}
+				</a>
+			{/each}
+		</section>
+	{/if}
+
+	<section class="stack" style="gap:16px">
+		<div class="spread">
+			<h2>{data.filtered ? 'Results' : 'Your recipes'} <span class="muted small sans">{data.results.total}</span></h2>
+			<select class="select sort" value={data.filters.sort} onchange={(e) => setParam('sort', e.currentTarget.value)} aria-label="Sort">
+				<option value="recent">Newest</option>
+				<option value="name">A–Z</option>
+				<option value="rating">Top rated</option>
+				<option value="quick">Quickest</option>
+				<option value="random">Shuffle</option>
+			</select>
+		</div>
+		<div class="searchbar">
+			<Icon name="search" />
+			<input bind:value={q} oninput={onSearch} placeholder="Search by name, ingredient or tag" aria-label="Search recipes" />
+		</div>
+		<div class="chips">
+			<button class="chip" aria-pressed={!data.filters.category && !data.filters.favorites && !data.filters.tag} onclick={() => goto('/')}>All</button>
+			<button class="chip" aria-pressed={data.filters.favorites} onclick={() => setParam('favorites', data.filters.favorites ? null : '1')}><Icon name="heart" size={14} /> Favorites</button>
+			{#each data.categories as c}
+				<button class="chip" aria-pressed={data.filters.category === c.slug} onclick={() => setParam('category', data.filters.category === c.slug ? null : c.slug)}>{c.name}</button>
+			{/each}
+			{#if data.filters.tag}
+				<button class="chip on" onclick={() => setParam('tag', null)}>#{data.tags.find((t) => t.slug === data.filters.tag)?.name ?? data.filters.tag} <Icon name="x" size={14} /></button>
+			{/if}
+		</div>
+	</section>
+
+	{#if data.recent.length && data.results.total > 8}
+		<section class="stack">
+			<h3 class="eyebrow">Recently added</h3>
+			<div class="strip">
+				{#each data.recent as r (r.id)}<RecipeCard {r} />{/each}
+			</div>
+		</section>
+	{/if}
+
+	{#if data.results.total === 0}
+		<div class="empty card">
+			{#if data.filtered}
+				<h2>Nothing found</h2>
+				<p class="muted">Try another word, or clear the filters.</p>
+				<a class="btn" href="/">Clear filters</a>
+			{:else}
+				<h2>Your cookbook is empty</h2>
+				<p class="muted">Bring your recipes over from Mealie or another app, paste a link, or write one down.</p>
+				<div class="row" style="justify-content:center">
+					<a class="btn solid" href="/import"><Icon name="upload" size={18} /> Import from Mealie</a>
+					<a class="btn" href="/r/new"><Icon name="plus" size={18} /> New recipe</a>
+				</div>
+			{/if}
+		</div>
+	{:else}
+		<section class="grid">
+			{#each [...data.results.items, ...more] as r (r.id)}<RecipeCard {r} />{/each}
+		</section>
+		{#if data.results.items.length + more.length < data.results.total}
+			<div style="display:flex;justify-content:center"><button class="btn" onclick={loadMore} disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Show more'}</button></div>
+		{/if}
+	{/if}
+</div>
+
+<style>
+	.hello { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 24px; padding-top: 12px; }
+	.hello h1 em { font-style: italic; }
+	.hero-plate { width: clamp(120px, 20vw, 210px); display: block; animation: spin-in 1.2s var(--ease); }
+	@keyframes spin-in { from { transform: rotate(-40deg) scale(0.9); opacity: 0; } }
+	.week { display: grid; grid-template-columns: repeat(7, minmax(110px, 1fr)); gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+	.day { display: grid; align-content: start; gap: 4px; padding: 12px; border-radius: var(--r); border: 1px solid var(--line); text-decoration: none; min-height: 92px; }
+	.day.today { background: var(--surface); border-color: var(--text); }
+	.dish { font-size: 14px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	.sans { font-family: var(--sans); }
+	.sort { width: auto; min-height: 38px; padding: 6px 12px; }
+	.searchbar { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 50px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); }
+	.searchbar input { flex: 1; border: 0; background: transparent; outline: none; font-size: 16px; }
+	.chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+	.strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 230px); gap: 16px; overflow-x: auto; padding: 4px 2px 12px; scrollbar-width: thin; }
+	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; }
+	.empty { padding: 48px 24px; display: grid; gap: 14px; justify-items: center; text-align: center; }
+	@media (max-width: 600px) {
+		.hello { grid-template-columns: 1fr; }
+		.hero-plate { display: none; }
+		.grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+	}
+</style>

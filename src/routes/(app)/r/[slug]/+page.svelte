@@ -1,0 +1,272 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import Icon from '$lib/components/Icon.svelte';
+	import Plate from '$lib/components/Plate.svelte';
+	import Stars from '$lib/components/Stars.svelte';
+	import { formatMinutes, ingredientColumns, formatQuantity } from '$lib/format';
+	import { MEALS } from '$lib/types';
+	import { page } from '$app/state';
+
+	let { data, form } = $props();
+	const r = $derived(data.recipe);
+
+	let servings = $state(0);
+	$effect(() => { servings = r.servings || 0; });
+	const scale = $derived(r.servings && servings ? servings / r.servings : 1);
+	let checked = $state<Record<number, boolean>>({});
+	let panel = $state<'' | 'plan' | 'list' | 'more'>('');
+	let toast = $state('');
+	$effect(() => {
+		if (form?.listed != null) flash(`Added ${form.listed} item${form.listed === 1 ? '' : 's'} to your list`);
+		else if (form?.planned) flash(`Planned for ${new Date(form.planned + 'T12:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}`);
+		else if (form?.made) flash('Logged. Nice cooking!');
+	});
+	function flash(m: string) { toast = m; panel = ''; setTimeout(() => (toast = ''), 2600); }
+
+	const groups = $derived.by(() => {
+		const out: { section: string | null; items: { i: (typeof r.ingredients)[number]; n: number }[] }[] = [];
+		r.ingredients.forEach((i, n) => {
+			const last = out[out.length - 1];
+			if (!last || (i.section ?? null) !== last.section) out.push({ section: i.section ?? null, items: [] });
+			out[out.length - 1].items.push({ i, n });
+		});
+		return out.map((g) => ({ ...g, items: g.items.filter(({ i }) => i.food || i.note || i.originalText) }));
+	});
+	const minutes = $derived(r.totalMinutes || (r.prepMinutes ?? 0) + (r.cookMinutes ?? 0) || null);
+	const shareUrl = $derived(data.share ? `${page.url.origin}/share/${data.share}` : '');
+	const nutritionLabels: Record<string, string> = { calories: 'Calories', protein: 'Protein', fat: 'Fat', saturatedFat: 'Saturated fat', carbohydrate: 'Carbs', sugar: 'Sugar', fiber: 'Fibre', sodium: 'Sodium', cholesterol: 'Cholesterol' };
+</script>
+
+<svelte:head><title>{r.name} · Ladlewell</title></svelte:head>
+
+<article class="page recipe">
+	<div class="bar">
+		<a class="icon-btn" href="/" aria-label="Back to recipes"><Icon name="back" size={22} /></a>
+		<div class="row" style="gap:2px">
+			<form method="POST" action="?/favorite" use:enhance>
+				<input type="hidden" name="on" value={r.favorite ? '0' : '1'} />
+				<button class="icon-btn" aria-label={r.favorite ? 'Remove from favorites' : 'Add to favorites'} aria-pressed={r.favorite}><Icon name="heart" size={22} fill={r.favorite} /></button>
+			</form>
+			<a class="icon-btn" href="/r/{r.slug}/export" download aria-label="Download recipe"><Icon name="download" size={22} /></a>
+			<button class="icon-btn" onclick={() => (panel = panel === 'more' ? '' : 'more')} aria-label="More" aria-expanded={panel === 'more'}>
+				<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
+			</button>
+		</div>
+		{#if panel === 'more'}
+			<div class="menu card">
+				<a href="/r/{r.slug}/edit"><Icon name="edit" size={18} /> Edit</a>
+				<button onclick={() => print()}><Icon name="book" size={18} /> Print</button>
+				{#if data.share}
+					<button onclick={() => { navigator.clipboard?.writeText(shareUrl); flash('Share link copied'); }}><Icon name="link" size={18} /> Copy share link</button>
+					<form method="POST" action="?/unshare" use:enhance><button><Icon name="x" size={18} /> Stop sharing</button></form>
+				{:else}
+					<form method="POST" action="?/share" use:enhance><button><Icon name="share" size={18} /> Create share link</button></form>
+				{/if}
+				<form method="POST" action="?/delete" use:enhance={({ cancel }) => { if (!confirm(`Delete “${r.name}”? This can’t be undone.`)) cancel(); }}>
+					<button class="danger"><Icon name="trash" size={18} /> Delete</button>
+				</form>
+			</div>
+		{/if}
+	</div>
+
+	<div class="layout">
+		<div class="visual">
+			<div class="plate-big"><Plate src={r.image} alt={r.name} /></div>
+			<div class="chips">
+				{#if minutes}<span class="chip"><Icon name="clock" size={17} />{formatMinutes(minutes)}</span>{/if}
+				{#if r.cookTemp}<span class="chip"><Icon name="thermo" size={17} />{r.cookTemp}</span>{/if}
+				<a class="chip cook" href="/r/{r.slug}/cook">Cook</a>
+			</div>
+			<div class="actions">
+				<button class="btn sm" onclick={() => (panel = panel === 'plan' ? '' : 'plan')}><Icon name="calendar" size={16} /> Add to plan</button>
+				<button class="btn sm" onclick={() => (panel = panel === 'list' ? '' : 'list')}><Icon name="cart" size={16} /> Add to list</button>
+			</div>
+			{#if panel === 'plan'}
+				<form class="pop card stack" method="POST" action="?/plan" use:enhance>
+					<label class="field"><span>Day</span><input class="input" type="date" name="date" value={data.today} required /></label>
+					<label class="field"><span>Meal</span>
+						<select class="select" name="meal">{#each MEALS as m}<option value={m} selected={m === 'dinner'}>{m[0].toUpperCase() + m.slice(1)}</option>{/each}</select>
+					</label>
+					<input type="hidden" name="scale" value={scale} />
+					<button class="btn solid">Plan it</button>
+				</form>
+			{:else if panel === 'list'}
+				<form class="pop card stack" method="POST" action="?/list" use:enhance>
+					{#if data.lists.length > 1}
+						<label class="field"><span>List</span><select class="select" name="list">{#each data.lists as l}<option value={l.id}>{l.name}</option>{/each}</select></label>
+					{:else if data.lists.length === 1}<input type="hidden" name="list" value={data.lists[0].id} />{/if}
+					<label class="row small"><input type="checkbox" name="skipPantry" value="1" checked /> Skip what’s in my pantry</label>
+					<input type="hidden" name="scale" value={scale} />
+					<button class="btn solid">Add {servings ? `for ${formatQuantity(servings)}` : 'ingredients'}</button>
+				</form>
+			{/if}
+		</div>
+
+		<div class="content stack" style="gap:28px">
+			<header class="stack" style="gap:12px">
+				<h1>{r.name}</h1>
+				<div class="row muted small" style="gap:14px">
+					<form method="POST" action="?/rate" use:enhance class="row"><Stars value={r.rating} name="rating" /></form>
+					{#if r.prepMinutes}<span>Prep {formatMinutes(r.prepMinutes)}</span>{/if}
+					{#if r.cookMinutes}<span>Cook {formatMinutes(r.cookMinutes)}</span>{/if}
+					{#if r.lastMade}<span>Last made {new Date(r.lastMade + 'Z').toLocaleDateString()}</span>{/if}
+				</div>
+				{#if r.description}<p class="desc">{r.description}</p>{/if}
+				{#if r.tags.length || r.categories.length}
+					<div class="row" style="gap:6px">
+						{#each r.categories as c}<a class="chip soft sm-chip" href="/?category={encodeURIComponent(c.toLowerCase().replace(/[^a-z0-9]+/g, '-'))}">{c}</a>{/each}
+						{#each r.tags as t}<a class="chip soft sm-chip" href="/?tag={encodeURIComponent(t.toLowerCase().replace(/[^a-z0-9]+/g, '-'))}">#{t}</a>{/each}
+					</div>
+				{/if}
+			</header>
+
+			{#if r.ingredients.length}
+				<section class="stack" style="gap:6px">
+					<div class="spread">
+						<h2>Ingredients</h2>
+						{#if r.servings}
+							<div class="stepper" aria-label="Servings">
+								<button onclick={() => (servings = Math.max(1, servings - 1))} aria-label="Fewer servings"><Icon name="minus" size={16} /></button>
+								<span><b>{formatQuantity(servings)}</b> {r.yieldText && !/^\d+(\.\d+)?$/.test(r.yieldText) ? r.yieldText.replace(/^[\d.\s]+/, '') || 'servings' : 'servings'}</span>
+								<button onclick={() => (servings = servings + 1)} aria-label="More servings"><Icon name="plus" size={16} /></button>
+							</div>
+						{/if}
+					</div>
+					{#each groups as g}
+						{#if g.section}<h3 class="section">{g.section}</h3>{/if}
+						<ul class="ings">
+							{#each g.items as { i, n }}
+								{@const c = ingredientColumns(i, scale)}
+								<li>
+									<label class="leader" class:done={checked[n]}>
+										<input type="checkbox" bind:checked={checked[n]} />
+										<span class="what">{c.what}</span>
+										{#if c.amount}<span class="dots"></span><span class="amt">{c.amount}</span>{/if}
+									</label>
+								</li>
+							{/each}
+						</ul>
+					{/each}
+				</section>
+			{/if}
+
+			{#if r.steps.length}
+				<section class="stack" style="gap:10px">
+					<div class="spread"><h2>Method</h2><a class="btn sm" href="/r/{r.slug}/cook"><Icon name="play" size={14} /> Cook mode</a></div>
+					<ol class="steps">
+						{#each r.steps as s, n}
+							{#if s.section && s.section !== r.steps[n - 1]?.section}<li class="section-li"><h3 class="section">{s.section}</h3></li>{/if}
+							<li class="step">
+								<span class="num display">{n + 1}</span>
+								<div class="stack" style="gap:8px">
+									<p>{s.text}</p>
+									{#if s.timerSeconds}<a class="chip soft timer" href="/r/{r.slug}/cook?step={n}"><Icon name="clock" size={15} /> {formatMinutes(Math.round(s.timerSeconds / 60)) || `${s.timerSeconds}s`} timer</a>{/if}
+								</div>
+							</li>
+						{/each}
+					</ol>
+				</section>
+			{/if}
+
+			{#if r.notes.length}
+				<section class="stack" style="gap:10px">
+					<h2>Notes</h2>
+					{#each r.notes as n}<div class="note">{#if n.title}<h3>{n.title}</h3>{/if}<p>{n.text}</p></div>{/each}
+				</section>
+			{/if}
+
+			{#if r.nutrition}
+				<section class="stack" style="gap:6px">
+					<h2>Nutrition <span class="muted small" style="font-family:var(--sans)">per serving</span></h2>
+					<ul class="ings">
+						{#each Object.entries(r.nutrition) as [k, v]}{#if v}<li class="leader"><span>{nutritionLabels[k] ?? k}</span><span class="dots"></span><span class="amt">{v}</span></li>{/if}{/each}
+					</ul>
+				</section>
+			{/if}
+
+			{#if r.tools.length}
+				<section class="stack" style="gap:8px"><h2>Tools</h2><div class="row">{#each r.tools as t}<span class="chip soft">{t}</span>{/each}</div></section>
+			{/if}
+
+			{#if r.sourceUrl}<p class="small muted">Source: <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer">{(() => { try { return new URL(r.sourceUrl).hostname.replace(/^www\./, ''); } catch { return r.sourceUrl; } })()}</a></p>{/if}
+
+			<section class="stack journal" style="gap:12px">
+				<div class="spread">
+					<h2>Kitchen journal</h2>
+					<form method="POST" action="?/made" use:enhance><button class="btn sm solid"><Icon name="check" size={16} /> I made this</button></form>
+				</div>
+				<form method="POST" action="?/comment" use:enhance class="row" style="flex-wrap:nowrap">
+					<input class="input" name="body" placeholder="Add a note or tweak for next time…" aria-label="Journal note" />
+					<button class="btn sm">Add</button>
+				</form>
+				{#each data.journal as j (j.id)}
+					<div class="entry">
+						<span class="dot" class:made={j.kind === 'made'}></span>
+						<div class="stack" style="gap:2px;flex:1">
+							<span class="small muted">{j.kind === 'made' ? 'Made it' : j.who || j.subject} · {new Date(j.at + 'Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+							{#if j.body}<p>{j.body}</p>{:else if j.subject && j.kind !== 'made'}<p>{j.subject}</p>{/if}
+						</div>
+						<form method="POST" action="?/unjournal" use:enhance><input type="hidden" name="id" value={j.id} /><button class="icon-btn" aria-label="Remove entry"><Icon name="x" size={14} /></button></form>
+					</div>
+				{:else}
+					<p class="muted small">Nothing yet. Log when you cook it, and what you’d change.</p>
+				{/each}
+			</section>
+		</div>
+	</div>
+	{#if toast}<div class="toast" role="status">{toast}</div>{/if}
+</article>
+
+<style>
+	.recipe { padding-top: 12px; }
+	.bar { display: flex; justify-content: space-between; align-items: center; position: relative; margin-bottom: 8px; }
+	.menu { position: absolute; right: 0; top: 46px; z-index: 30; display: grid; padding: 6px; min-width: 210px; }
+	.menu a, .menu button { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; background: none; border-radius: 8px; text-decoration: none; cursor: pointer; width: 100%; text-align: left; font-size: 15px; }
+	.menu a:hover, .menu button:hover { background: var(--blush); }
+	.menu .danger { color: var(--danger); }
+	.layout { display: grid; grid-template-columns: minmax(280px, 400px) 1fr; gap: clamp(24px, 5vw, 64px); align-items: start; }
+	.visual { position: sticky; top: 24px; display: grid; gap: 22px; justify-items: center; }
+	.plate-big { width: min(100%, 360px); animation: settle 1.1s var(--ease); }
+	@keyframes settle { from { transform: rotate(-25deg) scale(0.92); opacity: 0; } }
+	.chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+	.chip.cook { background: var(--text); color: var(--surface); border-color: var(--text); padding: 0 26px; font-family: var(--serif); }
+	.actions { display: flex; gap: 8px; }
+	.pop { padding: 16px; width: min(320px, 100%); }
+	h1 { font-size: clamp(30px, 4.4vw, 46px); }
+	.desc { font-family: var(--serif); font-size: 17px; line-height: 1.55; color: var(--ink-2); }
+	.sm-chip { height: 28px; font-size: 13px; }
+	.stepper { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line-strong); border-radius: 10px; padding: 2px; }
+	.stepper button { width: 32px; height: 32px; display: grid; place-items: center; border: 0; background: none; border-radius: 8px; cursor: pointer; }
+	.stepper button:hover { background: var(--blush); }
+	.stepper span { font-size: 14px; padding: 0 6px; }
+	.section { font-size: 15px; font-family: var(--sans); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-top: 14px; }
+	.ings { list-style: none; margin: 0; padding: 0; }
+	.ings li { border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+	.leader { cursor: pointer; font-family: var(--serif); font-size: 16px; }
+	.leader input { appearance: none; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line-strong); flex: none; margin: 0 4px 0 0; cursor: pointer; transform: translateY(3px); display: grid; place-items: center; }
+	.leader input:checked { background: var(--text); border-color: var(--text); }
+	.leader input:checked::after { content: ''; width: 6px; height: 10px; border: solid var(--surface); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+	.leader.done .what, .leader.done .amt { text-decoration: line-through; color: var(--ink-4); }
+	.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; }
+	.step { display: grid; grid-template-columns: 44px 1fr; gap: 12px; }
+	.step p { font-family: var(--serif); font-size: 17px; line-height: 1.6; }
+	.num { font-size: 38px; line-height: 1; color: var(--ink-3); }
+	.timer { height: 30px; font-size: 13px; justify-self: start; }
+	.note { padding: 14px 16px; border-left: 2px solid var(--ember); background: color-mix(in srgb, var(--surface) 60%, transparent); border-radius: 0 10px 10px 0; }
+	.note p { white-space: pre-wrap; }
+	.journal { border-top: 1px solid var(--line); padding-top: 24px; }
+	.entry { display: flex; gap: 12px; align-items: flex-start; }
+	.dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--ink-3); margin-top: 6px; flex: none; }
+	.dot.made { background: var(--ember); border-color: var(--ember); }
+	.toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--text); color: var(--surface); padding: 12px 18px; border-radius: 12px; box-shadow: var(--shadow); z-index: 40; animation: up 0.3s var(--ease); }
+	@keyframes up { from { transform: translate(-50%, 10px); opacity: 0; } }
+	@media (max-width: 900px) {
+		.layout { grid-template-columns: 1fr; }
+		.visual { position: static; }
+		.plate-big { width: min(74vw, 320px); }
+	}
+	@media print {
+		.bar, .actions, .chips, .journal, .pop { display: none !important; }
+		.layout { grid-template-columns: 200px 1fr; }
+	}
+</style>

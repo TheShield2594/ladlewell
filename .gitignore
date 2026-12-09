@@ -1,0 +1,9 @@
+node_modules
+.svelte-kit
+build
+/data
+.env
+*.log
+.DS_Store
+test-results
+mealie_demo_backup.zip
