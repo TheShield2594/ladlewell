@@ -26,7 +26,7 @@ const boss = auth.createUser('boss@x.test', 'Boss', 'password1', true, 'away', u
 /** The signed-in user as the app sees it, read fresh from the database. */
 const me = (id: string) => {
 	const r = get<Record<string, any>>('SELECT * FROM users WHERE id = ?', id)!;
-	return { id, name: r.name, email: r.email, username: r.username, isAdmin: !!r.is_admin, householdId: r.household_id, locale: null, can: auth.permissionsOf(r as never) };
+	return { id, name: r.name, email: r.email, username: r.username, isAdmin: !!r.is_admin, householdId: r.household_id, locale: null, avatar: null, can: auth.permissionsOf(r as never) };
 };
 
 describe('permissions', () => {

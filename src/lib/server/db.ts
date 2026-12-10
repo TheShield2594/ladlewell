@@ -300,6 +300,20 @@ const MIGRATIONS: string[] = [
 	-- NULL: every household sees the cookbook (as all of them did before).
 	ALTER TABLE cookbooks ADD COLUMN household_id TEXT REFERENCES households(id) ON DELETE CASCADE;
 	ALTER TABLE cookbooks ADD COLUMN public INTEGER NOT NULL DEFAULT 0;
+	`,
+	/* 9: profile pictures; AI providers and prompt overrides */ `
+	ALTER TABLE users ADD COLUMN avatar TEXT;
+	CREATE TABLE ai_providers (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		base_url TEXT NOT NULL,
+		api_key TEXT,
+		model TEXT NOT NULL,
+		headers TEXT NOT NULL DEFAULT '{}',
+		params TEXT NOT NULL DEFAULT '{}',
+		timeout_seconds INTEGER NOT NULL DEFAULT 60,
+		position INTEGER NOT NULL DEFAULT 0
+	);
 	`
 ];
 

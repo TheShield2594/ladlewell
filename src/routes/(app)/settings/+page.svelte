@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
 	import Logo from '$lib/components/Logo.svelte';
+	import AvatarEditor from '$lib/components/AvatarEditor.svelte';
 	import { LOCALES, t, locale } from '$lib/i18n';
 	let { data, form } = $props();
 	const icalUrl = $derived(data.ical ? `${page.url.origin}/ical/${data.ical}.ics` : '');
@@ -13,6 +14,8 @@
 
 <section class="card pane stack">
 	<h2>{t('You')}</h2>
+	{#if data.user}<AvatarEditor name={data.user.name} image={data.user.avatar} username={data.user.username || data.user.id} />{/if}
+	<hr class="rule" />
 	<form method="POST" action="?/profile" use:enhance class="grid2">
 		<label class="field"><span>{t('Name')}</span><input class="input" name="name" value={data.user?.name} required /></label>
 		<label class="field"><span>{t('Email')}</span><input class="input" name="email" type="email" value={data.user?.email} required /></label>

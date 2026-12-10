@@ -5,6 +5,7 @@
 	import Logo from '$lib/components/Logo.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Search from '$lib/components/Search.svelte';
+	import Avatar from '$lib/components/Avatar.svelte';
 	import { onMount } from 'svelte';
 
 	let { data, children } = $props();
@@ -71,7 +72,7 @@
 			<a href="/settings" class:on={page.url.pathname.startsWith('/settings')}><Icon name="settings" /> {t('Settings')}</a>
 		</nav>
 		<div class="me">
-			<span class="avatar">{data.user?.name?.[0] ?? '?'}</span>
+			<a href="/settings" aria-label={t('Settings')}><Avatar name={data.user?.name} image={data.user?.avatar} size={32} /></a>
 			<span class="who">{data.user?.name}</span>
 			<button class="icon-btn" onclick={cycleTheme} title={t('Theme: {theme}', { theme: themeLabel(theme) })} aria-label={t('Switch theme (now {theme})', { theme: themeLabel(theme) })}><Icon name={theme === 'dark' ? 'moon' : theme === 'light' ? 'sun' : 'sparkle'} size={18} /></button>
 		</div>
@@ -135,7 +136,6 @@
 	.books a.on { color: var(--text); background: var(--surface); }
 	.books .books-head { font-size: 11px; color: var(--muted); padding-top: 8px; }
 	.me { display: flex; align-items: center; gap: 10px; padding: 10px 6px 0; border-top: 1px solid var(--line); }
-	.avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: var(--surface); font-family: var(--serif); }
 	.who { flex: 1; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.main { margin-left: 248px; }
 	.top, .tabs { display: none; }

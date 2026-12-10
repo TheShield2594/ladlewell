@@ -13,6 +13,7 @@ export interface TimelineEntry {
 	at: string;
 	image: string | null;
 	who: string | null;
+	avatar: string | null;
 	userId: string | null;
 	recipe: { slug: string; name: string; image: string | null };
 	canChange: boolean;
@@ -107,12 +108,12 @@ export function householdTimeline(householdId: string, user: Who, query: Timelin
 	const from = `FROM journal j JOIN recipes r ON r.id = j.recipe_id LEFT JOIN users u ON u.id = j.user_id WHERE ${where.join(' AND ')}`;
 	const total = get<{ n: number }>(`SELECT count(*) AS n ${from}`, ...params)?.n ?? 0;
 	const rows = all<Record<string, any>>(
-		`SELECT j.id, j.kind, j.subject, j.body, j.at, j.image, j.user_id, u.name AS who, r.slug, r.name, r.image AS recipe_image
+		`SELECT j.id, j.kind, j.subject, j.body, j.at, j.image, j.user_id, u.name AS who, u.avatar, r.slug, r.name, r.image AS recipe_image
 		 ${from} ORDER BY j.at DESC, j.rowid DESC LIMIT ? OFFSET ?`,
 		...params, Math.min(query.limit ?? 50, 200), query.offset ?? 0
 	);
 	const items: TimelineEntry[] = rows.map((r) => ({
-		id: r.id, kind: r.kind, subject: r.subject, body: r.body, at: r.at, image: r.image, who: r.who, userId: r.user_id,
+		id: r.id, kind: r.kind, subject: r.subject, body: r.body, at: r.at, image: r.image, who: r.who, avatar: r.avatar ?? null, userId: r.user_id,
 		recipe: { slug: r.slug, name: r.name, image: r.recipe_image },
 		canChange: canChangeEntry(r as { user_id: string | null }, user)
 	}));

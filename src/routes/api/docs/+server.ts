@@ -6,6 +6,8 @@ const ENDPOINTS: [string, string, string][] = [
 	['PUT', '/api/recipes/{slug}', 'Update. Fields you leave out keep their values'],
 	['DELETE', '/api/recipes/{slug}', 'Delete'],
 	['GET', '/api/users/{user name}/favorites', 'A household member’s favorite recipes, showing their ratings (admins: anyone’s). &limit= &offset='],
+	['POST', '/api/users/{user name}/image', 'Upload a profile picture (yours; admins: anyone’s): multipart with an "image" field, or the image as the body. Up to 2 MB; crop it square first.'],
+	['DELETE', '/api/users/{user name}/image', 'Remove a profile picture.'],
 	['GET', '/api/users/{user name}/ratings', 'A household member’s ratings and favorites: [{recipeId, slug, name, rating, favorite}]'],
 	['GET', '/api/mealplans', 'Planned meals. ?start=YYYY-MM-DD &end=YYYY-MM-DD (default: the next 7 days)'],
 	['POST', '/api/mealplans', 'Plan a meal: {"date", "meal": "dinner", "recipe": "slug"} or {"date", "meal", "title"}'],
