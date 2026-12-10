@@ -104,6 +104,22 @@ These use the same names as Mealie's, so an existing Mealie setup can be copied 
 
 Existing accounts are matched by email, so people keep their ratings and favorites when you switch them to single sign-on.
 
+#### Reverse proxy sign-in
+
+If a proxy in front of Ladlewell already signs people in (Authelia, Authentik's proxy outpost, oauth2-proxy…), Ladlewell can trust the user header it sets. The header is only believed on connections that come straight from an address in `REVERSE_PROXY_TRUSTED_PROXIES`; from anywhere else it is ignored. Accounts are made or linked (by email) as with OpenID Connect. Signing in happens on any page; `/auth/reverse-proxy?next=/plan` does it explicitly.
+
+| Env var | Default | |
+| --- | --- | --- |
+| `REVERSE_PROXY_TRUSTED_PROXIES` | | Required. The proxy's addresses or ranges, comma-separated, e.g. `172.18.0.0/16, 10.0.0.5` |
+| `REVERSE_PROXY_AUTH_ENABLED` | on when trusted proxies are set | |
+| `REVERSE_PROXY_USER_HEADER` | `Remote-User` | The user name; also the email if it looks like one |
+| `REVERSE_PROXY_EMAIL_HEADER`, `REVERSE_PROXY_NAME_HEADER`, `REVERSE_PROXY_GROUPS_HEADER` | `Remote-Email`, `Remote-Name`, `Remote-Groups` | Groups are comma-separated |
+| `REVERSE_PROXY_USER_GROUP`, `REVERSE_PROXY_ADMIN_GROUP` | | Only let a group in / make a group admins |
+| `REVERSE_PROXY_SIGNUP_ENABLED` | `true` | Make accounts for new people on first sign-in |
+| `REVERSE_PROXY_LOGOUT_URL` | | Where **Sign out** goes, e.g. your proxy's own logout page (otherwise its header signs you straight back in) |
+
+Make sure the proxy removes these headers from what clients send, and that nothing but the proxy can reach Ladlewell from a trusted address.
+
 To upgrade, `docker compose pull && docker compose up -d`; the database is migrated on start. Releases and their notes are on the [Releases page](https://github.com/TheShield2594/ladlewell/releases).
 
 Backups go to `/data/backups`. **Restore** in Settings → Backups is applied when Ladlewell next starts; with Docker's `restart: unless-stopped` the **Restart now** button does that for you.

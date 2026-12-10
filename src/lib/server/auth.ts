@@ -116,6 +116,7 @@ export function startSession(userId: string, cookies: Cookies, secure: boolean) 
 	const expires = Date.now() + SESSION_DAYS * 86400_000;
 	run('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)', id, userId, expires);
 	cookies.set(SESSION_COOKIE, id, { path: '/', httpOnly: true, sameSite: 'lax', secure, maxAge: SESSION_DAYS * 86400 });
+	return id;
 }
 
 export function endSession(cookies: Cookies) {

@@ -13,7 +13,7 @@ const flag = (k: string, d = false) => (env(k) ? /^(1|true|yes|on)$/i.test(env(k
 // ---------- shared ----------
 
 export interface ExternalIdentity {
-	provider: 'oidc' | 'ldap';
+	provider: 'oidc' | 'ldap' | 'proxy';
 	subject: string;
 	email: string | null;
 	name: string | null;
