@@ -88,7 +88,7 @@ export function ingredientColumns(i: Ingredient, scale = 1, system: UnitSystem =
 		const text = i.note || i.originalText || '';
 		return { what: text, amount: '' };
 	}
-	const c = convertAmount(i.quantity ? i.quantity * scale : null, i.unit, system, i.meta?.unitAbbreviation);
+	const c = convertAmount(i.quantity ? i.quantity * scale : null, i.unit, system, physicalOf(i.meta));
 	const q = c.quantity;
 	// The unit record only describes the unit as written, not one it was converted to.
 	const meta = c.unit === i.unit ? i.meta : undefined;
@@ -141,10 +141,11 @@ const canon = (u: string) => {
 const round = (n: number, step: number) => Math.round(n / step) * step;
 
 /** Convert an amount between metric and US units. Spoons stay spoons in metric; unknown units are left alone. */
-export function convertAmount(qty: number | null | undefined, unit: string | null | undefined, to: UnitSystem, abbreviation?: string | null): { quantity: number | null; unit: string | null } {
+export function convertAmount(qty: number | null | undefined, unit: string | null | undefined, to: UnitSystem, physical?: string | null): { quantity: number | null; unit: string | null } {
 	if (to === 'original' || qty == null || !unit) return { quantity: qty ?? null, unit: unit ?? null };
-	// A unit record's own name ("Gramm") converts through its abbreviation ("g").
-	const u = !known(unit) && abbreviation && known(abbreviation) ? canon(abbreviation) : canon(unit);
+	// A unit record's own name ("Gramm") converts through the spelling the converter knows ("g"):
+	// its abbreviation, plural or one of its aliases.
+	const u = !known(unit) && physical && known(physical) ? canon(physical) : canon(unit);
 	if (to === 'metric') {
 		if (u in MASS && (u === 'oz' || u === 'lb')) {
 			const g = qty * MASS[u];
@@ -170,7 +171,11 @@ export function convertAmount(qty: number | null | undefined, unit: string | nul
 }
 
 const known = (u: string) => canon(u) in VOLUME || canon(u) in MASS;
-export const convertible = (unit: string | null | undefined, abbreviation?: string | null) => !!unit && (known(unit) || (!!abbreviation && known(abbreviation)));
+/** The converter's own name for a unit ("tablespoons", "EL" → "tbsp"), or null if it can't convert it. */
+export const converterUnit = (u: string | null | undefined) => (u && known(u) ? canon(u) : null);
+export const convertible = (unit: string | null | undefined, physical?: string | null) => !!unit && (known(unit) || (!!physical && known(physical)));
+/** The spelling of an ingredient's unit the converter knows, from its unit record. */
+export const physicalOf = (meta?: IngredientMeta | null) => meta?.physicalUnit ?? meta?.unitAbbreviation;
 
 /**
  * The same amount in another unit, if both are weights or both volumes ("1 kg" → 1000 "g").

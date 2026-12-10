@@ -8,7 +8,7 @@
  */
 import { all, get, run, tx } from './db';
 import type { Ingredient, IngredientMeta } from '$lib/types';
-import { convertible } from '$lib/format';
+import { convertible, converterUnit } from '$lib/format';
 
 export interface FoodRecord {
 	name: string;
@@ -54,7 +54,7 @@ const toUnit = (r: Row): UnitRecord => ({
 
 /* ---------- lookup cache: every name a record goes by → the record ---------- */
 
-let cache: { foods: Map<string, FoodRecord>; units: Map<string, UnitRecord>; unitsExact: Map<string, UnitRecord> } | null = null;
+let cache: { foods: Map<string, FoodRecord>; units: Map<string, UnitRecord>; unitsExact: Map<string, UnitRecord>; unitsPhysical: Map<string, UnitRecord>; abbrevKeys: Set<string> } | null = null;
 export const invalidate = () => (cache = null);
 
 function lookup() {
@@ -62,6 +62,8 @@ function lookup() {
 	const foods = new Map<string, FoodRecord>();
 	const units = new Map<string, UnitRecord>();
 	const unitsExact = new Map<string, UnitRecord>();
+	const unitsPhysical = new Map<string, UnitRecord>();
+	const abbrevKeys = new Set<string>();
 	const foodRows = all<Row>('SELECT * FROM foods').map(toFood);
 	// Names win over plurals, plurals over aliases, so one record's alias can't steal another's name.
 	for (const pass of [0, 1, 2])
@@ -76,18 +78,28 @@ function lookup() {
 			for (const n of names) {
 				if (!n) continue;
 				// Abbreviations are case-sensitive ("T" is not "t"); everything else isn't.
-				if (pass === 2) { if (!unitsExact.has(n.trim())) unitsExact.set(n.trim(), u); }
+				if (pass === 2) { abbrevKeys.add(key(n)); if (!unitsExact.has(n.trim())) unitsExact.set(n.trim(), u); }
 				else if (!units.has(key(n))) units.set(key(n), u);
+				// Every spelling the converter knows, so "tbsp" still finds the tablespoon record after
+				// its abbreviation became "c. à s." (a record whose name converts wins).
+				const phys = converterUnit(n);
+				if (phys && !unitsPhysical.has(phys)) unitsPhysical.set(phys, u);
 			}
 		}
-	return (cache = { foods, units, unitsExact });
+	return (cache = { foods, units, unitsExact, unitsPhysical, abbrevKeys });
 }
 
 export const foodRecord = (name: string | null | undefined) => (name ? (lookup().foods.get(key(name)) ?? null) : null);
-export function unitRecord(name: string | null | undefined) {
+export function unitRecord(name: string | null | undefined, byPhysical = true) {
 	if (!name) return null;
 	const c = lookup();
-	return c.units.get(key(name)) ?? c.unitsExact.get(name.trim()) ?? c.unitsExact.get(name.trim().replace(/\.$/, '')) ?? null;
+	const exact = c.units.get(key(name)) ?? c.unitsExact.get(name.trim()) ?? c.unitsExact.get(name.trim().replace(/\.$/, ''));
+	if (exact || !byPhysical) return exact ?? null;
+	// No spelling matches: the record for the same weight or volume, if one is. Not for another
+	// case of an abbreviation ("tl" when a record is "TL"), which stays case-sensitive.
+	if (c.abbrevKeys.has(key(name.trim().replace(/\.$/, '')))) return null;
+	const phys = converterUnit(name);
+	return (phys && c.unitsPhysical.get(phys)) || null;
 }
 
 /** A spelling of a unit that weights-and-volumes conversion understands ("Kilogramm" → "kg"), or the unit as it was. */
@@ -115,7 +127,7 @@ export function normalizeIngredient<T extends Pick<Ingredient, 'quantity' | 'uni
 		// The longest run of leading words that names a unit: "cuillères à soupe huile", "TL Salz".
 		const words = food.split(/\s+/);
 		for (let n = Math.min(longestUnit(), words.length - 1); n >= 1; n--) {
-			const u = unitRecord(words.slice(0, n).join(' '));
+			const u = unitRecord(words.slice(0, n).join(' '), false);
 			if (!u) continue;
 			unit = u.name;
 			food = words.slice(n).join(' ').replace(/^of\s+/i, '') || null;
@@ -146,6 +158,8 @@ export function metaFor(food: string | null | undefined, unit: string | null | u
 		if (u.abbreviation) meta.unitAbbreviation = u.abbreviation;
 		if (u.useAbbreviation) meta.useAbbreviation = true;
 		if (!u.fraction) meta.fraction = false;
+		const phys = physicalUnit(u.name);
+		if (phys && phys !== u.name && phys !== u.abbreviation && convertible(phys)) meta.physicalUnit = phys;
 	}
 	return meta;
 }

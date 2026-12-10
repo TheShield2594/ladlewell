@@ -4,7 +4,7 @@
 	import Plate from '$lib/components/Plate.svelte';
 	import Stars from '$lib/components/Stars.svelte';
 	import RecipeSwitches from '$lib/components/RecipeSwitches.svelte';
-	import { formatMinutes, ingredientColumns, formatQuantity, convertible, substitutesOf, type UnitSystem } from '$lib/format';
+	import { formatMinutes, ingredientColumns, formatQuantity, convertible, physicalOf, substitutesOf, type UnitSystem } from '$lib/format';
 	import { onMount } from 'svelte';
 	import { MEALS } from '$lib/types';
 	import { page } from '$app/state';
@@ -19,7 +19,7 @@
 	let units = $state<UnitSystem>('original');
 	onMount(() => { units = (localStorage.getItem('units') as UnitSystem) || 'original'; });
 	function setUnits(u: UnitSystem) { units = u; localStorage.setItem('units', u); }
-	const hasConvertible = $derived(r.ingredients.some((i) => convertible(i.unit, i.meta?.unitAbbreviation)));
+	const hasConvertible = $derived(r.ingredients.some((i) => convertible(i.unit, physicalOf(i.meta))));
 	let madeOpen = $state(false);
 	let editingEntry = $state<string | null>(null);
 	const landscape = $derived(!!r.settings.landscapeView && !!r.image);

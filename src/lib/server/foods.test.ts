@@ -243,3 +243,31 @@ describe('review fixes', () => {
 		expect(items(l).map((i) => [i.food, i.quantity, i.unit])).toEqual([['flour', 200, 'g']]);
 	});
 });
+
+describe('units the converter knows by another spelling', () => {
+	it('keeps an edited line on its record after the abbreviation changed (#28)', async () => {
+		const { ingredientsToText, textToIngredients } = await import('$lib/editor');
+		const { id } = saveRecipe({ name: 'Dressing', ingredients: [{ quantity: 2, unit: 'tablespoon', food: 'vinegar' }], steps: [] });
+		foods.saveUnit('tablespoon', { abbreviation: 'c. à s.' });
+		try {
+			const before = getRecipe(id)!.ingredients;
+			const text = ingredientsToText(before).replace(/^2 /, '3 ');
+			saveRecipe({ ...getRecipe(id)!, ingredients: textToIngredients(text, before) }, { id });
+			const line = getRecipe(id)!.ingredients[0];
+			expect([line.quantity, line.unit, line.food]).toEqual([3, 'tablespoon', 'vinegar']);
+			expect(line.meta?.unitAbbreviation).toBe('c. à s.');
+			expect(foods.canonUnit('tbsp')).toBe('tablespoon');
+		} finally {
+			foods.saveUnit('tablespoon', { abbreviation: 'tbsp' });
+		}
+	});
+
+	it('converts a unit known only by an alias on the recipe page (#29)', () => {
+		foods.saveUnit('custom gram', { aliases: 'g' });
+		const meta = foods.metaFor('butter', 'custom gram');
+		expect(meta?.physicalUnit).toBe('g');
+		const line = { quantity: 500, unit: 'custom gram', food: 'butter', meta };
+		expect(ingredientColumns(line, 1, 'us').amount).toBe('1 lb');
+		foods.deleteUnitRecord('custom gram');
+	});
+});

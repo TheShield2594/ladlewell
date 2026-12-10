@@ -23,6 +23,8 @@ export interface IngredientMeta {
 	unitPlural?: string | null;
 	unitAbbreviation?: string | null;
 	useAbbreviation?: boolean;
+	/** A spelling of the unit the metric/US converter knows ("g" for a record "Gramm" with alias "g"). */
+	physicalUnit?: string | null;
 	/** Show amounts as fractions (½) rather than decimals (0.5). */
 	fraction?: boolean;
 }
