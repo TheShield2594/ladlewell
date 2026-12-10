@@ -42,7 +42,47 @@
 	function setParam(k: string, v: string | null) {
 		const u = new URL(location.href);
 		if (v) u.searchParams.set(k, v); else u.searchParams.delete(k);
+		if (k === 'sort') { if (v === 'random') u.searchParams.set('seed', String(1 + Math.floor(Math.random() * 999_999))); else u.searchParams.delete('seed'); }
 		goto(u.pathname + u.search, { keepFocus: true, noScroll: true, replaceState: k === 'q' });
+	}
+
+	type Kind = 'category' | 'tag' | 'tool' | 'food';
+	const KINDS: Kind[] = ['category', 'tag', 'tool', 'food'];
+	const LIST = { category: 'categories', tag: 'tags', tool: 'tools', food: 'foods' } as const;
+	const ALL = { category: 'categoriesAll', tag: 'tagsAll', tool: 'toolsAll', food: 'foodsAll' } as const;
+	const kindLabel = (k: Kind): string => ({ category: t('Categories'), tag: t('Tags'), tool: t('Tools'), food: t('Ingredients') })[k];
+	/** What each kind can be picked from: the value in the URL (a slug, or a food's name) and what to show. */
+	const options = $derived({
+		category: data.categories.map((c) => ({ value: c.slug, name: c.name, count: c.count })),
+		tag: data.tags.map((c) => ({ value: c.slug, name: c.name, count: c.count })),
+		tool: data.tools.map((c) => ({ value: c.slug, name: c.name, count: c.count })),
+		food: data.foods.map((f) => ({ value: f.name, name: f.name, count: f.count }))
+	});
+	const picked = (k: Kind) => data.filters[LIST[k]];
+	const nameOf = (k: Kind, v: string) => options[k].find((o) => o.value.toLowerCase() === v.toLowerCase())?.name ?? v;
+	const activeCount = $derived(KINDS.reduce((n, k) => n + picked(k).length, 0));
+	let showFilters = $state(false);
+	let adding = $state<Record<Kind, string>>({ category: '', tag: '', tool: '', food: '' });
+
+	function setList(k: Kind, values: string[]) {
+		const u = new URL(location.href);
+		u.searchParams.delete(k);
+		for (const v of values) u.searchParams.append(k, v);
+		if (values.length < 2) u.searchParams.delete(`${k}Mode`);
+		goto(u.pathname + u.search, { keepFocus: true, noScroll: true });
+	}
+	const toggle = (k: Kind, v: string) => setList(k, picked(k).includes(v) ? picked(k).filter((x) => x !== v) : [...picked(k), v]);
+	function add(k: Kind) {
+		const typed = adding[k].trim().toLowerCase();
+		const hit = options[k].find((o) => o.name.toLowerCase() === typed || o.value.toLowerCase() === typed);
+		adding[k] = '';
+		if (hit && !picked(k).includes(hit.value)) setList(k, [...picked(k), hit.value]);
+	}
+	function clearFilters() {
+		const u = new URL(location.href);
+		for (const k of ['q', 'favorites', ...KINDS, ...KINDS.map((k) => `${k}Mode`)]) u.searchParams.delete(k);
+		q = '';
+		goto(u.pathname + u.search, { keepFocus: true, noScroll: true });
 	}
 	let timer: ReturnType<typeof setTimeout>;
 	function onSearch() { clearTimeout(timer); timer = setTimeout(() => setParam('q', q.trim() || null), 220); }
@@ -52,6 +92,7 @@
 		const u = new URLSearchParams(location.search);
 		u.set('offset', String(data.results.items.length + more.length));
 		u.set('limit', '48');
+		if (data.filters.seed) u.set('seed', String(data.filters.seed));
 		const res = await fetch(`/api/recipes?${u}`);
 		more = [...more, ...(await res.json()).items];
 		loadingMore = false;
@@ -107,6 +148,8 @@
 			<button class="btn sm ghost" onclick={() => { selecting = !selecting; selected = []; }} aria-pressed={selecting}>{selecting ? t('Done') : t('Select')}</button>
 			<select class="select sort" value={data.filters.sort} onchange={(e) => setParam('sort', e.currentTarget.value)} aria-label={t('Sort')}>
 				<option value="recent">{t('Newest')}</option>
+				<option value="updated">{t('Recently edited')}</option>
+				<option value="made">{t('Last made')}</option>
 				<option value="name">{t('A–Z')}</option>
 				<option value="rating">{t('Top rated')}</option>
 				<option value="quick">{t('Quickest')}</option>
@@ -119,15 +162,48 @@
 			<input bind:value={q} oninput={onSearch} placeholder={t('Search by name, ingredient or tag')} aria-label={t('Search recipes')} />
 		</div>
 		<div class="chips">
-			<button class="chip" aria-pressed={!data.filters.category && !data.filters.favorites && !data.filters.tag} onclick={() => goto('/')}>{t('All')}</button>
+			<button class="chip" aria-pressed={!data.filtered} onclick={clearFilters}>{t('All')}</button>
 			<button class="chip" aria-pressed={data.filters.favorites} onclick={() => setParam('favorites', data.filters.favorites ? null : '1')}><Icon name="heart" size={14} /> {t('Favorites')}</button>
+			<button class="chip" aria-pressed={showFilters} aria-expanded={showFilters} aria-controls="filters" onclick={() => (showFilters = !showFilters)}><Icon name="list" size={14} /> {activeCount ? t('Filters ({n})', { n: activeCount }) : t('Filters')}</button>
 			{#each data.categories as c}
-				<button class="chip" aria-pressed={data.filters.category === c.slug} onclick={() => setParam('category', data.filters.category === c.slug ? null : c.slug)}>{c.name}</button>
+				<button class="chip" aria-pressed={data.filters.categories.includes(c.slug)} onclick={() => toggle('category', c.slug)}>{c.name}</button>
 			{/each}
-			{#if data.filters.tag}
-				<button class="chip on" onclick={() => setParam('tag', null)}>#{data.tags.find((tg) => tg.slug === data.filters.tag)?.name ?? data.filters.tag} <Icon name="x" size={14} /></button>
-			{/if}
+			{#each (['tag', 'tool', 'food'] as const) as k}
+				{#each picked(k) as v (v)}
+					<button class="chip on" onclick={() => toggle(k, v)} aria-label={t('Remove filter {name}', { name: nameOf(k, v) })}>{k === 'tag' ? '#' : ''}{nameOf(k, v)} <Icon name="x" size={14} /></button>
+				{/each}
+			{/each}
 		</div>
+		{#if showFilters}
+			<div class="filters card" id="filters">
+				{#each KINDS as k (k)}
+					{@const chosen = picked(k)}
+					<fieldset class="fgroup stack">
+						<div class="spread">
+							<legend class="eyebrow">{kindLabel(k)}</legend>
+							{#if chosen.length > 1}
+								<div class="seg" role="group" aria-label={t('Match')}>
+									<button type="button" aria-pressed={!data.filters[ALL[k]]} onclick={() => setParam(`${k}Mode`, null)}>{t('Any')}</button>
+									<button type="button" aria-pressed={data.filters[ALL[k]]} onclick={() => setParam(`${k}Mode`, 'all')}>{t('All')}</button>
+								</div>
+							{/if}
+						</div>
+						{#if chosen.length}
+							<div class="row" style="gap:6px">
+								{#each chosen as v (v)}<button type="button" class="chip on sm-chip" onclick={() => toggle(k, v)} aria-label={t('Remove filter {name}', { name: nameOf(k, v) })}>{nameOf(k, v)} <Icon name="x" size={12} /></button>{/each}
+							</div>
+						{/if}
+						{#if options[k].length}
+							<form class="row addf" onsubmit={(e) => { e.preventDefault(); add(k); }}>
+								<input class="input" list="opts-{k}" bind:value={adding[k]} onchange={() => add(k)} placeholder={t('Add…')} aria-label={t('Add a filter: {kind}', { kind: kindLabel(k) })} />
+								<datalist id="opts-{k}">{#each options[k] as o (o.value)}{#if !chosen.includes(o.value)}<option value={o.name}>{o.count}</option>{/if}{/each}</datalist>
+							</form>
+						{:else}<span class="muted small">—</span>{/if}
+					</fieldset>
+				{/each}
+				{#if activeCount}<button type="button" class="btn sm ghost clearall" onclick={clearFilters}>{t('Clear filters')}</button>{/if}
+			</div>
+		{/if}
 	</section>
 
 	{#if data.recent.length && data.results.total > 8}
@@ -219,6 +295,15 @@
 	.sort { width: auto; min-height: 38px; padding: 6px 12px; }
 	.searchbar { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 50px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); }
 	.searchbar input { flex: 1; border: 0; background: transparent; outline: none; font-size: 16px; }
+	.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; padding: 16px; }
+	.fgroup { border: 0; margin: 0; padding: 0; gap: 8px; min-width: 0; }
+	.fgroup legend { float: left; padding: 0; }
+	.addf .input { min-height: 36px; padding: 4px 10px; }
+	.sm-chip { height: 28px; font-size: 13px; }
+	.clearall { justify-self: start; align-self: end; }
+	.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 999px; overflow: hidden; }
+	.seg button { border: 0; background: none; padding: 2px 10px; font-size: 12px; cursor: pointer; color: var(--muted); }
+	.seg button[aria-pressed='true'] { background: var(--text); color: var(--surface); }
 	.chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
 	.strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 230px); gap: 16px; overflow-x: auto; padding: 4px 2px 12px; scrollbar-width: thin; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; }

@@ -37,9 +37,13 @@
 		else if (form?.made) { madeOpen = false; flash(form.used ? tn('Logged, and {n} pantry item updated.', 'Logged, and {n} pantry items updated.', form.used) : t('Logged. Nice cooking!')); }
 		else if (form?.settingsSaved) flash(t('Recipe settings saved'));
 		else if (form?.assetAdded) flash(t('Attached'));
+		else if (form?.actionDone) flash(t('Sent to “{label}”', { label: form.actionDone }));
+		else if (form?.actionError) flash(form.actionError, true);
 		else if (form?.journalSaved) { editingEntry = null; flash(t('Entry saved')); }
 	});
-	function flash(m: string) { toast = m; panel = ''; setTimeout(() => (toast = ''), 2600); }
+	let toastError = $state(false);
+	let toastTimer: ReturnType<typeof setTimeout>;
+	function flash(m: string, isError = false) { toast = m; toastError = isError; panel = ''; clearTimeout(toastTimer); toastTimer = setTimeout(() => (toast = ''), isError ? 6000 : 2600); }
 
 	const groups = $derived.by(() => {
 		const out: { section: string | null; items: { i: (typeof r.ingredients)[number]; n: number }[] }[] = [];
@@ -81,6 +85,7 @@
 				{#if data.canEdit && r.ingredients.length}<a href="/r/{r.slug}/ingredients"><Icon name="list" size={18} /> {t('Parse & link ingredients')}</a>{/if}
 				<form method="POST" action="?/duplicate" use:enhance><button><Icon name="plus" size={18} /> {t('Duplicate')}</button></form>
 				<button onclick={() => print()}><Icon name="book" size={18} /> {t('Print')}</button>
+				<a href="/r/{r.slug}/pdf" download data-sveltekit-reload><Icon name="download" size={18} /> {t('Download PDF')}</a>
 				{#if data.canEdit}<button onclick={() => (panel = 'settings')}><Icon name="settings" size={18} /> {t('Recipe settings')}</button>{/if}
 				{#if data.share}
 					<button onclick={() => { navigator.clipboard?.writeText(shareUrl); flash(t('Share link copied')); }}><Icon name="link" size={18} /> {t('Copy share link')}</button>
@@ -88,7 +93,14 @@
 				{:else}
 					<form method="POST" action="?/share" use:enhance><button><Icon name="share" size={18} /> {t('Create share link')}</button></form>
 				{/if}
-				{#each data.actions as a}<a href={a.url} target="_blank" rel="noopener noreferrer"><Icon name="link" size={18} /> {a.label}</a>{/each}
+				{#each data.actions as a (a.index)}
+					{#if a.type === 'post'}
+						<form method="POST" action="?/runAction" use:enhance={() => { panel = ''; flash(t('Sending to “{label}”…', { label: a.label })); return async ({ update }) => update({ reset: false }); }}>
+							<input type="hidden" name="index" value={a.index} /><input type="hidden" name="scale" value={scale} />
+							<button><Icon name="share" size={18} /> {a.label}</button>
+						</form>
+					{:else}<a href={a.url} target="_blank" rel="noopener noreferrer"><Icon name="link" size={18} /> {a.label}</a>{/if}
+				{/each}
 				{#if data.canEdit}
 					<form method="POST" action="?/delete" use:enhance={({ cancel }) => { if (!confirm(t('Delete “{name}”? This can’t be undone.', { name: r.name }))) cancel(); }}>
 						<button class="danger"><Icon name="trash" size={18} /> {t('Delete')}</button>
@@ -238,6 +250,15 @@
 				</section>
 			{/if}
 
+			{#if Object.keys(r.extras).length}
+				<section class="stack" style="gap:6px">
+					<h2>{t('Extras')}</h2>
+					<ul class="ings extras">
+						{#each Object.entries(r.extras) as [k, v] (k)}<li class="leader"><span>{k}</span><span class="dots"></span><span class="amt">{#if /^https?:\/\/\S+$/i.test(v)}<a href={v} target="_blank" rel="noopener noreferrer">{v.replace(/^https?:\/\/(www\.)?/i, '')}</a>{:else}{v}{/if}</span></li>{/each}
+					</ul>
+				</section>
+			{/if}
+
 			{#if r.tools.length}
 				<section class="stack" style="gap:8px"><h2>{t('Tools')}</h2><div class="row">{#each r.tools as tool}<span class="chip soft">{tool}</span>{/each}</div></section>
 			{/if}
@@ -337,7 +358,7 @@
 			</section>
 		</div>
 	</div>
-	{#if toast}<div class="toast" role="status">{toast}</div>{/if}
+	{#if toast}<div class="toast" class:error={toastError} role={toastError ? 'alert' : 'status'}>{toast}</div>{/if}
 </article>
 
 <style>
@@ -393,6 +414,7 @@
 	.ref { font-family: var(--sans); font-size: 12px; color: var(--ember); text-decoration: none; margin-left: 4px; }
 	.settings { min-width: 300px; padding: 16px; gap: 10px; }
 	.assets .leader a { text-decoration: none; }
+	.extras .amt { white-space: normal; overflow-wrap: anywhere; text-align: right; max-width: 65%; }
 	.attach .input { flex: 1; min-width: 160px; }
 	.made-form { padding: 14px; }
 	.subs { display: block; font-family: var(--sans); font-size: 13px; color: var(--muted); }
@@ -406,6 +428,7 @@
 	.userow .unit { min-width: 28px; }
 	.jphoto { width: 160px; height: 120px; object-fit: cover; border-radius: 10px; margin-top: 6px; }
 	.toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--text); color: var(--surface); padding: 12px 18px; border-radius: 12px; box-shadow: var(--shadow); z-index: 40; animation: up 0.3s var(--ease); }
+	.toast.error { background: var(--danger); color: #fff; }
 	@keyframes up { from { transform: translate(-50%, 10px); opacity: 0; } }
 	@media (max-width: 900px) {
 		.layout { grid-template-columns: 1fr; }

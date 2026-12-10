@@ -40,10 +40,10 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Timeline photos | ✅ | Add a photo when you log "I made this" |
 | Comments | ✅ | Merged into the journal |
 | Public share link | ✅ | Revocable |
-| Print | ✅ | Print stylesheet |
+| Print | ✅ | Print stylesheet, or **Download PDF** (⋯ menu) |
 | Export single recipe | ✅ | schema.org JSON-LD |
 | Recipe settings (public/locked/disable amounts) | ✅ | Public (the share link), show attachments, landscape view, turn off notes and comments, don't scale amounts, hide nutrition, locked. Each household sets the defaults new recipes start with, and can keep other households from editing its recipes (Settings → Household). Library select mode: **Change settings** on many at once. Mealie's settings come over on import |
-| Recipe actions (custom links) | ✅ | Settings → Site, with `{name}`, `{slug}`, `{id}`, `{url}` placeholders |
+| Recipe actions (custom links) | ✅ | Settings → Site, with `{name}`, `{slug}`, `{id}`, `{url}` placeholders. Each opens a link or sends the recipe as JSON (see below) |
 | Bulk actions (tag / categorise / delete / export many) | ✅ | Select on the library: add/remove tag, category, tool, favorite, add to list, export, delete |
 
 ## Cook mode (fork redesign)
@@ -68,7 +68,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Cookbooks | ✅ | Saved filters (categories, tags, tools, any/all, favorites, max time, words) listed in the sidebar |
 | Recipe finder | ✅ | "What can I make?" uses the pantry plus extra ingredients you type, and the tools your household has: recipes needing others come last (or are hidden), with the missing ingredients and tools shown |
 | Search (⌘K and `/`) | ✅ | Name, description, ingredients, tags |
-| Sorting (newest, A–Z, rating, quickest, random) | ✅ | |
+| Sorting (newest, recently edited, last made, A–Z, rating, quickest, random) | ✅ | Random keeps its order across “Show more” |
 
 ## Meal planner
 
@@ -157,16 +157,16 @@ An audit of the fork's own pages and API routers (not this file) found these, ro
 | Use a recipe's ingredients from the pantry when you cook it | ✅ | “I made this” lists the pantry items the recipe uses with editable amounts, and deducts the ticked ones |
 | Remove a recipe from a shopping list | ✅ | Lists keep their recipes and scale, and how much of each item each recipe added |
 | Ingredient substitutions (per line and per food) | ✅ | Per line on the ingredient parser page, per food in Organize → Foods. Shown on the recipe page and in cook mode; imported from Mealie (API and backups) |
-| Advanced search (several tags/categories/tools/foods, AND/OR) | 🟡 | One tag or category at a time, favorites, five sorts. The server already supports lists |
+| Advanced search (several tags/categories/tools/foods, AND/OR) | ✅ | **Filters** on the library: several categories, tags, tools and ingredients, each matching any or all, plus favorites and seven sorts (recently edited, last made, random…). Everything lives in the URL, so a search can be bookmarked or shared; `GET /api/recipes` takes the same parameters. Saved query filters stay as cookbooks |
 | Public explore pages (browse without signing in) | ⬜ | Only per-recipe share links |
-| Recipe and cookbook PDF downloads | 🟡 | Browser print of a recipe only |
+| Recipe and cookbook PDF downloads | ✅ | `/r/{slug}/pdf` (⋯ → Download PDF) and `/cookbooks/{slug}/pdf` (**PDF** on a cookbook): title page, linked contents with page numbers and PDF bookmarks, one recipe per page. Photos are included when they're JPEG or PNG (WebP photos, as Mealie stores them, are left out); text outside Western European alphabets is left out |
 | Finer permissions (can invite / manage / organize) | ⬜ | Admin or member only; members can't invite |
 | Profile pictures | ⬜ | |
 | Sign-in lockout after failed attempts, admin unlock | ⬜ | |
 | Sign-in from a trusted reverse-proxy header | ⬜ | |
 | AI: several providers, custom headers, prompt overrides | 🟡 | One OpenAI-compatible provider plus a vision model |
-| Recipe actions that POST JSON | ⬜ | Link actions only |
-| Custom recipe “extras” fields | ⬜ | Not stored: the Mealie importer drops them |
+| Recipe actions that POST JSON | ✅ | “Send the recipe” actions POST `{action, content, recipeScale}` (Mealie's shape; the recipe at the servings shown) from the server, with a toast for success or the error. Webhooks and these actions share a guard: http(s) only, no redirects, never this server, link-local or cloud-metadata addresses, checked on every resolved address; `LADLEWELL_BLOCK_PRIVATE_NETWORKS=true` also blocks home-network addresses |
+| Custom recipe “extras” fields | ✅ | Key/value fields under **Notes, tools, nutrition & extras** in the editor, shown on the recipe page (links open) and in the PDF. Imported from Mealie (API, exports and backups' `api_extras`), and kept in the zip export, the JSON-LD export (as `additionalProperty`) and the API |
 | View another person's favorites | ⬜ | |
 | Sign in by user name | ✅ | Everyone has a unique user name (chosen at sign-up or in Settings, otherwise made from the email; OIDC and LDAP accounts take the provider's login name). The sign-in form takes either |
 | Meal-plan rules that filter by food or by source household | ⬜ | Rules already belong to a household; they filter by tag, category, day and meal only |

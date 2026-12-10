@@ -3,7 +3,7 @@ import { all, run, uid, get } from '$lib/server/db';
 import { applySwitches, canEdit, deleteRecipe, duplicateRecipe, getRecipe, recipeSwitches, setShared, setUserRecipe, shareToken } from '$lib/server/recipes';
 import { addEntry, canChangeEntry, deleteEntry, updateEntry } from '$lib/server/journal';
 import { removeAsset, removeImage, storeAsset, storeImage } from '$lib/server/images';
-import { getSetting } from '$lib/server/settings';
+import { fillUrl, recipeActions, runPostAction } from '$lib/server/recipe-actions';
 import { emit } from '$lib/server/webhooks';
 import { addRecipeToList, ensureList, lists } from '$lib/server/shopping';
 import { pantryUsage, usePantry } from '$lib/server/pantry';
@@ -25,12 +25,8 @@ export const load = ({ params, locals }) => {
 	const usedIn = all<{ slug: string; name: string }>(
 		'SELECT DISTINCT r.slug, r.name FROM recipe_ingredients i JOIN recipes r ON r.id = i.recipe_id WHERE i.ref_recipe_id = ? ORDER BY r.name', recipe.id
 	);
-	const actions = getSetting<{ label: string; url: string }[]>('recipe_actions', []).map((a) => ({
-		label: a.label,
-		url: a.url.replace(/\{(name|slug|url|id)\}/g, (_, k) =>
-			encodeURIComponent(k === 'name' ? recipe.name : k === 'slug' ? recipe.slug : k === 'id' ? recipe.id : (recipe.sourceUrl ?? ''))
-		)
-	}));
+	// A POST action's address stays on the server: the page only gets its label.
+	const actions = recipeActions().map((a, index) => ({ index, label: a.label, type: a.type, url: a.type === 'link' ? fillUrl(a.url, recipe) : null }));
 	return {
 		recipe, journal, assets, usedIn, actions, lists: lists(locals.user!.householdId), today: isoDate(new Date()), share: shareToken(recipe.id),
 		switches: recipeSwitches(recipe),
@@ -135,6 +131,21 @@ export const actions = {
 		run('INSERT INTO meal_plan (id, date, meal, recipe_id, scale, created_by, household_id) VALUES (?,?,?,?,?,?,?)', uid(), date, meal, await recipeId(params.slug), Number(f.get('scale') ?? 1) || 1, locals.user!.id, locals.user!.householdId);
 		emit('mealplan.created', { date, meal, recipe: params.slug }, locals.user!.householdId);
 		return { planned: date };
+	},
+	runAction: async ({ params, request, locals, url }) => {
+		const f = await request.formData();
+		const action = recipeActions()[Number(f.get('index'))];
+		const r = getRecipe(params.slug, locals.user!.id);
+		if (!r) throw error(404);
+		if (!action || action.type !== 'post') return fail(400, { actionError: translate(locals.locale, 'That action no longer exists.') });
+		const scale = Number(f.get('scale')) > 0 ? Number(f.get('scale')) : 1;
+		try {
+			const res = await runPostAction(action, r, scale, url.origin);
+			if (!res.ok) return fail(502, { actionError: translate(locals.locale, '“{label}” failed: the server answered {status}.', { label: action.label, status: res.status }) });
+		} catch (e) {
+			return fail(502, { actionError: translate(locals.locale, '“{label}” failed: {reason}', { label: action.label, reason: (e as Error).message }) });
+		}
+		return { actionDone: action.label };
 	},
 	share: async ({ params }) => {
 		setShared(await recipeId(params.slug), true);

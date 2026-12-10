@@ -86,7 +86,7 @@
 	}
 	let brandMessage = $state('');
 
-	let rows = $state(data.actions.length ? data.actions.map((a) => ({ ...a })) : [{ label: '', url: '' }]);
+	let rows = $state(data.actions.length ? data.actions.map((a) => ({ ...a })) : [{ label: '', url: '', type: 'link' as 'link' | 'post' }]);
 </script>
 
 <svelte:head><title>{t('Site')} · {t('Settings')} · Ladlewell</title></svelte:head>
@@ -194,17 +194,21 @@
 
 <section class="card pane stack">
 	<h2>{t('Recipe actions')}</h2>
-	<p class="muted">{t('Custom links in every recipe’s ⋯ menu, like Mealie’s recipe actions. Use')} <code class="mono">{'{name}'}</code>, <code class="mono">{'{slug}'}</code>, <code class="mono">{'{id}'}</code> {t('or')} <code class="mono">{'{url}'}</code> {t('(the source page).')}</p>
+	<p class="muted">{t('Custom links in every recipe’s ⋯ menu, like Mealie’s recipe actions. Use')} <code class="mono">{'{name}'}</code>, <code class="mono">{'{slug}'}</code>, <code class="mono">{'{id}'}</code> {t('or')} <code class="mono">{'{url}'}</code> {t('(the source page).')} {t('A “Send the recipe” action POSTs the whole recipe as JSON to the address instead of opening it.')}</p>
 	<form method="POST" action="?/recipeActions" use:enhance={() => ({ update }) => update({ reset: false })} class="stack">
 		{#each rows as row, i}
 			<div class="row" style="flex-wrap:nowrap">
 				<input class="input" style="flex:1" name="label" placeholder={t('Label, e.g. Find on YouTube')} bind:value={row.label} />
+				<select class="select" style="flex:0 0 auto;width:auto" name="type" bind:value={row.type} aria-label={t('What it does')}>
+					<option value="link">{t('Open the link')}</option>
+					<option value="post">{t('Send the recipe')}</option>
+				</select>
 				<input class="input" style="flex:2" name="url" placeholder={'https://www.youtube.com/results?search_query={name}'} bind:value={row.url} />
 				<button type="button" class="icon-btn" aria-label={t('Remove')} onclick={() => (rows = rows.filter((_, j) => j !== i))}><Icon name="x" size={16} /></button>
 			</div>
 		{/each}
 		<div class="row">
-			<button type="button" class="btn sm ghost" onclick={() => (rows = [...rows, { label: '', url: '' }])}><Icon name="plus" size={16} /> {t('Add a link')}</button>
+			<button type="button" class="btn sm ghost" onclick={() => (rows = [...rows, { label: '', url: '', type: 'link' }])}><Icon name="plus" size={16} /> {t('Add a link')}</button>
 			<button class="btn sm solid">{t('Save actions')}</button>
 			{#if form?.actionsSaved}<span class="small muted">{t('Saved.')}</span>{/if}
 			{#if form?.actionsError}<span class="small err">{form.actionsError}</span>{/if}

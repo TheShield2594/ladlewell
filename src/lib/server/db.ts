@@ -282,6 +282,9 @@ const MIGRATIONS: string[] = [
 	CREATE UNIQUE INDEX users_username ON users(username) WHERE username IS NOT NULL;
 	ALTER TABLE recipes ADD COLUMN household_id TEXT;
 	UPDATE recipes SET household_id = (SELECT household_id FROM users WHERE users.id = recipes.created_by);
+	`,
+	/* 7: free-form key/value "extras" on recipes (Mealie's extras), kept in order */ `
+	ALTER TABLE recipes ADD COLUMN extras TEXT NOT NULL DEFAULT '{}';
 	`
 ];
 

@@ -5,6 +5,7 @@
 	import Plate from './Plate.svelte';
 	import Icon from './Icon.svelte';
 	import { t } from '$lib/i18n';
+	import { MAX_EXTRAS } from '$lib/extras';
 
 	let { recipe, image = null, imageUrl = null, cancelHref = '/', error = '', action = '' }: { recipe: RecipeDraft; action?: string; image?: string | null; imageUrl?: string | null; cancelHref?: string; error?: string } = $props();
 
@@ -17,7 +18,8 @@
 	let tools = $state((recipe.tools ?? []).join(', '));
 	let preview = $state<string | null>(imageUrl ?? image);
 	let saving = $state(false);
-	let showMore = $state(!!(recipe.nutrition || recipe.tools?.length || recipe.notes?.length));
+	let extras = $state(Object.entries(recipe.extras ?? {}).map(([key, value]) => ({ key, value })));
+	let showMore = $state(!!(recipe.nutrition || recipe.tools?.length || recipe.notes?.length || extras.length));
 	const nut = $state({ ...(recipe.nutrition ?? {}) } as Record<string, string>);
 
 	const parsed = $derived(textToIngredients(ingText, recipe.ingredients));
@@ -34,7 +36,8 @@
 			tags: split(tags),
 			categories: split(categories),
 			tools: split(tools),
-			nutrition: Object.fromEntries(Object.entries(nut).filter(([, v]) => v?.trim()))
+			nutrition: Object.fromEntries(Object.entries(nut).filter(([, v]) => v?.trim())),
+			extras: extras.filter((x) => x.key.trim()).map((x) => [x.key, x.value])
 		})
 	);
 
@@ -94,7 +97,7 @@
 		<label class="field"><span>{t('Source URL')}</span><input class="input" type="url" bind:value={d.sourceUrl} placeholder="https://" /></label>
 	</div>
 
-	<button type="button" class="btn ghost sm more" onclick={() => (showMore = !showMore)}>{showMore ? t('Fewer details') : t('Notes, tools & nutrition')}</button>
+	<button type="button" class="btn ghost sm more" onclick={() => (showMore = !showMore)}>{showMore ? t('Fewer details') : t('Notes, tools, nutrition & extras')}</button>
 	{#if showMore}
 		<div class="cols">
 			<label class="field"><span>{t('Notes')}</span><textarea class="textarea" bind:value={notesText} rows="5" placeholder={t('Make-ahead tips, swaps…')}></textarea></label>
@@ -103,6 +106,17 @@
 				<div class="grid4 nut">{#each NUT as [k, label]}<label class="field"><span>{label}</span><input class="input" bind:value={nut[k]} /></label>{/each}</div>
 			</div>
 		</div>
+		<section class="stack" style="gap:8px">
+			<div class="spread"><h2>{t('Extras')}</h2><span class="muted small">{t('Your own fields, like “Wine pairing” or “Freezes well”')}</span></div>
+			{#each extras as x, i}
+				<div class="row extra">
+					<input class="input key" bind:value={x.key} placeholder={t('Field')} aria-label={t('Field name')} maxlength="100" />
+					<input class="input" bind:value={x.value} placeholder={t('Value')} aria-label={t('Value of {field}', { field: x.key || t('Field') })} />
+					<button type="button" class="icon-btn" onclick={() => (extras = extras.filter((_, j) => j !== i))} aria-label={t('Remove {field}', { field: x.key || t('Field') })}><Icon name="x" size={16} /></button>
+				</div>
+			{/each}
+			{#if extras.length < MAX_EXTRAS}<button type="button" class="btn sm ghost" style="justify-self:start" onclick={() => (extras = [...extras, { key: '', value: '' }])}><Icon name="plus" size={16} /> {t('Add a field')}</button>{/if}
+		</section>
 	{/if}
 
 	{#if error}<p class="err" role="alert">{error}</p>{/if}
@@ -125,6 +139,9 @@
 	.mono { font-family: var(--serif); font-size: 15px; line-height: 1.7; }
 	.check ul { margin: 8px 0 0; padding-left: 18px; columns: 2; }
 	.more { justify-self: start; }
+	.extra { flex-wrap: nowrap; }
+	.extra .input { flex: 2; min-width: 0; }
+	.extra .key { flex: 1; }
 	.savebar { position: sticky; bottom: 12px; display: flex; justify-content: flex-end; gap: 10px; padding: 12px; border-radius: 16px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); box-shadow: var(--shadow); z-index: 5; }
 	.err { color: var(--danger); }
 	@media (max-width: 800px) {

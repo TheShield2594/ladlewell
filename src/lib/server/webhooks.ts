@@ -1,5 +1,6 @@
 import { all, run } from './db';
 import { isoDate } from '$lib/format';
+import { postJson } from './outbound';
 
 /** Marks a label for the translation catalog; translated where it's shown. */
 const t = (s: string) => s;
@@ -19,12 +20,7 @@ interface Hook { id: string; name: string; url: string; events: string; daily_at
 
 async function post(hook: Hook, body: unknown) {
 	try {
-		const res = await fetch(hook.url, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json', 'user-agent': 'Ladlewell webhooks' },
-			body: JSON.stringify(body),
-			signal: AbortSignal.timeout(10000)
-		});
+		const res = await postJson(hook.url, body, { userAgent: 'Ladlewell webhooks' });
 		run('UPDATE webhooks SET last_status = ? WHERE id = ?', `${res.status} · ${new Date().toISOString()}`, hook.id);
 		return res.ok;
 	} catch (e) {

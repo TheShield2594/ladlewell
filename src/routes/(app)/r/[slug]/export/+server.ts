@@ -29,6 +29,7 @@ export const GET = ({ params, url }) => {
 			section = s.section ?? null;
 			return out;
 		}, []),
+		additionalProperty: Object.keys(r.extras).length ? Object.entries(r.extras).map(([name, value]) => ({ '@type': 'PropertyValue', name, value })) : undefined,
 		nutrition: r.nutrition ? { '@type': 'NutritionInformation', ...Object.fromEntries(Object.entries(r.nutrition).map(([k, v]) => [k === 'calories' ? k : `${k}Content`, v])) } : undefined
 	};
 	return new Response(JSON.stringify(doc, null, 2), {

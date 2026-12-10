@@ -12,6 +12,7 @@
 import { parseDuration, parseIngredient, parseServings, findTimer, cleanText } from '$lib/parse';
 import type { Ingredient, Meal, Nutrition, RecipeDraft, RecipeSettings, Step } from '$lib/types';
 import { MEALS } from '$lib/types';
+import { cleanExtras } from '$lib/extras';
 import type {
 	ImportBundle, ImportedMealPlanEntry, ImportedPantryItem, ImportedRecipe, ImportedShoppingList
 } from './types';
@@ -176,8 +177,15 @@ export function normalizeMealieRecipe(r: O): RecipeDraft {
 		categories: (pick(r, 'recipeCategory', 'recipe_category') ?? []).map(nameOf).filter(Boolean),
 		tools: (pick(r, 'tools') ?? []).map(nameOf).filter(Boolean),
 		createdAt: pick(r, 'dateAdded', 'date_added', 'createdAt', 'created_at') ?? null,
+		...mealieExtras(pick(r, 'extras')),
 		...mealieSettings(settings)
 	};
+}
+
+/** Mealie's extras: a {key: value} object from the API and exports, or api_extras rows ({key_name, value}) from a backup. */
+function mealieExtras(v: unknown): { extras?: Record<string, string> } {
+	const extras = cleanExtras(v);
+	return Object.keys(extras).length ? { extras } : {};
 }
 
 /** Mealie's per-recipe switches, when it sent any that differ from ours. ("Public" stays off: share links are made here.) */
@@ -409,6 +417,8 @@ export function mealieBackup(files: Files, opts: { preferUserEmail?: string | nu
 	const nutrition = new Map(T('recipe_nutrition').map((n) => [normId(n.recipe_id), n]));
 	const settings = new Map(T('recipe_settings').map((n) => [normId(n.recipe_id), n]));
 	const recipesById = byId(T('recipes'));
+	// Mealie's own column is spelled "recipee_id".
+	const apiExtras = groupBy(T('api_extras').map((x) => ({ ...x, recipe_id: x.recipee_id ?? x.recipe_id })), 'recipe_id');
 
 	const terms = (table: string, join: string, col: string) => {
 		const t = byId(T(table));
@@ -492,7 +502,8 @@ export function mealieBackup(files: Files, opts: { preferUserEmail?: string | nu
 				notes: (notes.get(k) ?? []).slice().sort((a, b) => (a.id ?? 0) - (b.id ?? 0)),
 				tags: tags.get(k) ?? [],
 				recipe_category: cats.get(k) ?? [],
-				tools: tools.get(k) ?? []
+				tools: tools.get(k) ?? [],
+				extras: apiExtras.get(k) ?? []
 			});
 			const imgKey = imageIndex.get(k);
 			const m = mine.get(k);

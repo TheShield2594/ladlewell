@@ -271,3 +271,21 @@ describe('Mealie substitutions', () => {
 		expect(r.draft.ingredients[0].foodSubstitutes).toEqual(['Greek yogurt']);
 	});
 });
+
+describe('Mealie extras', () => {
+	it('keeps extras from the API as text', () => {
+		const d = normalizeMealieRecipe({ name: 'Stew', recipeIngredient: [], extras: { 'Wine pairing': 'Rioja', servings_note: 4, '': 'dropped' } });
+		expect(d.extras).toEqual({ 'Wine pairing': 'Rioja', servings_note: '4' });
+	});
+	it('reads api_extras rows from a backup', () => {
+		const db = {
+			recipes: [{ id: 'r1', slug: 'stew', name: 'Stew' }],
+			api_extras: [{ id: 1, key_name: 'Wine pairing', value: 'Rioja', recipee_id: 'r1' }, { id: 2, key_name: 'Other', value: 'x', recipee_id: 'r2' }]
+		};
+		const [r] = [...(mealieBackup(unzip(zipSync({ 'database.json': strToU8(JSON.stringify(db)) }))).recipes as Iterable<any>)];
+		expect(r.draft.extras).toEqual({ 'Wine pairing': 'Rioja' });
+	});
+	it('leaves extras out when there are none', () => {
+		expect(normalizeMealieRecipe({ name: 'Stew', recipeIngredient: [], extras: {} }).extras).toBeUndefined();
+	});
+});
