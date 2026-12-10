@@ -7,7 +7,7 @@ import type { Recipe } from '$lib/types';
 
 /** A whole cookbook as one PDF: title page, contents, then one recipe per page, A–Z. */
 export const GET = async ({ params, locals }) => {
-	const book = cookbook(params.slug);
+	const book = cookbook(params.slug, locals.user!);
 	if (!book) throw error(404);
 	const { items, total } = listRecipes(locals.user!.id, { ...toQuery(book.filter), sort: 'name', limit: MAX_COOKBOOK_RECIPES });
 	const recipes = items.map((s) => getRecipe(s.id, locals.user!.id)).filter((r): r is Recipe => !!r);

@@ -285,6 +285,21 @@ const MIGRATIONS: string[] = [
 	`,
 	/* 7: free-form key/value "extras" on recipes (Mealie's extras), kept in order */ `
 	ALTER TABLE recipes ADD COLUMN extras TEXT NOT NULL DEFAULT '{}';
+	`,
+	/* 8: finer permissions, sign-in lockout, meal-plan rules by food and household, household and public cookbooks */ `
+	-- Members could already organize and manage data, so those start on; inviting and managing the household start off.
+	ALTER TABLE users ADD COLUMN can_invite INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE users ADD COLUMN can_manage INTEGER NOT NULL DEFAULT 1;
+	ALTER TABLE users ADD COLUMN can_organize INTEGER NOT NULL DEFAULT 1;
+	ALTER TABLE users ADD COLUMN can_manage_household INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE users ADD COLUMN login_attempts INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE users ADD COLUMN locked_until INTEGER;
+	ALTER TABLE meal_rules ADD COLUMN foods TEXT NOT NULL DEFAULT '[]';
+	ALTER TABLE meal_rules ADD COLUMN exclude_foods TEXT NOT NULL DEFAULT '[]';
+	ALTER TABLE meal_rules ADD COLUMN households TEXT NOT NULL DEFAULT '[]';
+	-- NULL: every household sees the cookbook (as all of them did before).
+	ALTER TABLE cookbooks ADD COLUMN household_id TEXT REFERENCES households(id) ON DELETE CASCADE;
+	ALTER TABLE cookbooks ADD COLUMN public INTEGER NOT NULL DEFAULT 0;
 	`
 ];
 

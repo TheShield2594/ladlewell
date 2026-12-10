@@ -1,0 +1,84 @@
+import { get } from './db';
+import { cookbooks, cookbook as findCookbook, toQuery, type Cookbook } from './cookbooks';
+import { getRecipe, listRecipes, listTerms, queryFromParams, type ListQuery } from './recipes';
+import { siteSettings } from './settings';
+import type { Ingredient } from '$lib/types';
+
+/**
+ * The public explore pages: read-only, for people who aren't signed in, and only when an admin turns them on.
+ * Everything here goes through these functions, which show recipes with the Public setting on and cookbooks
+ * marked public, and leave out who added, rated or cooked anything.
+ */
+export const exploreEnabled = () => siteSettings().publicExplore;
+
+const isPublic = (recipeId: string) => !!get('SELECT 1 FROM settings WHERE key = ?', `share:${recipeId}`);
+
+/** A recipe summary without anyone's rating or favorite. */
+const strip = <T extends { rating: number | null; favorite: boolean }>(r: T) => ({ ...r, rating: null, favorite: false });
+
+/** Public recipes for a search from the URL (q, tag, category, tool, food, sort). */
+export function exploreRecipes(params: URLSearchParams, page: { limit?: number; offset?: number } = {}, within: ListQuery = {}) {
+	if (!exploreEnabled()) return null;
+	const { q, tags, categories, tools, foods, tagsAll, categoriesAll, toolsAll, foodsAll, sort, seed } = queryFromParams(params);
+	const query: ListQuery = {
+		...within, q: [within.q, q].filter(Boolean).join(' ') || undefined,
+		tags: [...(within.tags ?? []), ...tags], categories: [...(within.categories ?? []), ...categories], tools: [...(within.tools ?? []), ...tools], foods,
+		tagsAll, categoriesAll, toolsAll, foodsAll,
+		sort: sort === 'rating' || sort === 'made' ? 'name' : sort, seed,
+		favorites: false, favoritesOf: null, ratingsOf: null, publicOnly: true,
+		limit: Math.min(Math.max(1, page.limit ?? 48), 200), offset: Math.max(0, page.offset ?? 0)
+	};
+	const res = listRecipes(null, query);
+	return { total: res.total, items: res.items.map(strip) };
+}
+
+/** The categories, tags and tools public recipes use (others stay hidden). */
+export const exploreTerms = () =>
+	exploreEnabled() ? { categories: listTerms('category', { publicOnly: true }), tags: listTerms('tag', { publicOnly: true }), tools: listTerms('tool', { publicOnly: true }) } : null;
+
+/** One public recipe, as the explore page shows it; null when it's private, missing, or explore is off. */
+export function exploreRecipe(slug: string) {
+	if (!exploreEnabled()) return null;
+	const r = getRecipe(slug, null);
+	if (!r || !isPublic(r.id)) return null;
+	const settings = r.settings;
+	const ingredients = r.ingredients.map(({ refSlug, refName, ...i }): Ingredient => {
+		// A sub-recipe links only when it's public too.
+		const ref = refSlug ? getRecipe(refSlug, null) : null;
+		return ref && isPublic(ref.id) ? { ...i, refSlug, refName } : refName && !i.food ? { ...i, food: refName } : i;
+	});
+	return {
+		slug: r.slug, name: r.name, description: r.description, image: r.image, sourceUrl: r.sourceUrl,
+		prepMinutes: r.prepMinutes, cookMinutes: r.cookMinutes, totalMinutes: r.totalMinutes, servings: r.servings, yieldText: r.yieldText, cookTemp: r.cookTemp,
+		nutrition: settings.hideNutrition ? null : r.nutrition,
+		ingredients: settings.disableAmounts ? ingredients.map((i) => ({ ...i, quantity: null, unit: null })) : ingredients,
+		steps: r.steps.map(({ text, section, timerSeconds }) => ({ text, section, timerSeconds })),
+		notes: r.notes, tags: r.tags, categories: r.categories, tools: r.tools
+	};
+}
+export type PublicRecipe = NonNullable<ReturnType<typeof exploreRecipe>>;
+
+const publicBook = (c: Cookbook) => ({ slug: c.slug, name: c.name, description: c.description });
+
+/** Cookbooks marked public, with how many public recipes each holds and a few of their photos. */
+export function exploreCookbooks() {
+	if (!exploreEnabled()) return null;
+	return cookbooks()
+		.filter((c) => c.public)
+		.map((c) => {
+			const res = listRecipes(null, { ...toQuery(c.filter), favorites: false, publicOnly: true, limit: 4 });
+			return { ...publicBook(c), total: res.total, covers: res.items.map((r) => r.image) };
+		});
+}
+
+/** A public cookbook and its public recipes. A cookbook that keeps someone's favorites shows nothing: favorites are personal. */
+export function exploreCookbook(slug: string, params: URLSearchParams) {
+	if (!exploreEnabled()) return null;
+	const c = findCookbook(slug);
+	if (!c?.public) return null;
+	const within = { ...toQuery(c.filter), favorites: false };
+	// Only the sort comes from the URL: the cookbook's own filter decides what's in it.
+	const sort = new URLSearchParams({ sort: params.get('sort') ?? 'name' });
+	const results = c.filter.favorites ? { total: 0, items: [] } : exploreRecipes(sort, { limit: 200 }, within)!;
+	return { book: publicBook(c), results };
+}

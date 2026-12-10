@@ -23,6 +23,7 @@
 		</form>
 	{/if}
 	<p class="small muted" style="text-align:center"><a href="/forgot">{t('Forgot your password?')}</a>{#if data.allowSignup} {t('New here?')} <a href="/register">{t('Create an account')}</a>{/if}</p>
+	{#if data.explore}<p class="small muted" style="text-align:center"><a href="/explore">{t('Browse the public recipes')}</a></p>{/if}
 </div>
 
 <style>

@@ -163,7 +163,11 @@
 		</div>
 		<div class="chips">
 			<button class="chip" aria-pressed={!data.filtered} onclick={clearFilters}>{t('All')}</button>
-			<button class="chip" aria-pressed={data.filters.favorites} onclick={() => setParam('favorites', data.filters.favorites ? null : '1')}><Icon name="heart" size={14} /> {t('Favorites')}</button>
+			{#if data.person}
+				<button class="chip on" onclick={() => setParam('favorites', null)} aria-label={t('Stop showing {name}’s favorites', { name: data.person.name })}><Icon name="heart" size={14} /> {t('{name}’s favorites', { name: data.person.name })} <Icon name="x" size={14} /></button>
+			{:else}
+				<button class="chip" aria-pressed={data.filters.favorites} onclick={() => setParam('favorites', data.filters.favorites ? null : '1')}><Icon name="heart" size={14} /> {t('Favorites')}</button>
+			{/if}
 			<button class="chip" aria-pressed={showFilters} aria-expanded={showFilters} aria-controls="filters" onclick={() => (showFilters = !showFilters)}><Icon name="list" size={14} /> {activeCount ? t('Filters ({n})', { n: activeCount }) : t('Filters')}</button>
 			{#each data.categories as c}
 				<button class="chip" aria-pressed={data.filters.categories.includes(c.slug)} onclick={() => toggle('category', c.slug)}>{c.name}</button>
@@ -203,6 +207,17 @@
 						{:else}<span class="muted small">—</span>{/if}
 					</fieldset>
 				{/each}
+				{#if data.people.length}
+					<fieldset class="fgroup stack">
+						<legend class="eyebrow">{t('Whose favorites')}</legend>
+						<select class="select sm" aria-label={t('Whose favorites')} value={data.person?.username ?? (data.filters.favorites ? '1' : '')} onchange={(e) => setParam('favorites', e.currentTarget.value || null)}>
+							<option value="">{t('Anyone’s recipes')}</option>
+							<option value="1">{t('My favorites')}</option>
+							{#each data.people as p (p.id)}<option value={p.username}>{t('{name}’s favorites', { name: p.name })}</option>{/each}
+						</select>
+						{#if data.person}<span class="muted small">{t('Stars show {name}’s ratings.', { name: data.person.name })}</span>{/if}
+					</fieldset>
+				{/if}
 				{#if activeCount}<button type="button" class="btn sm ghost clearall" onclick={clearFilters}>{t('Clear filters')}</button>{/if}
 			</div>
 		{/if}

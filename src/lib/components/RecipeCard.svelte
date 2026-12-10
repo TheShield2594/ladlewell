@@ -4,10 +4,10 @@
 	import Icon from './Icon.svelte';
 	import Plate from './Plate.svelte';
 	import { t, locale } from '$lib/i18n';
-	let { r }: { r: RecipeSummary } = $props();
+	let { r, href = `/r/${r.slug}` }: { r: RecipeSummary; href?: string } = $props();
 </script>
 
-<a class="rc" href="/r/{r.slug}">
+<a class="rc" {href}>
 	<div class="plate-wrap"><Plate src={r.image} alt="" /></div>
 	<div class="meta">
 		<h3>{r.name}</h3>

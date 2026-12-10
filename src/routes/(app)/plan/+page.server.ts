@@ -3,43 +3,10 @@ import { all, get, run, uid } from '$lib/server/db';
 import { addRecipeToList, ensureList, lists } from '$lib/server/shopping';
 import { isoDate } from '$lib/format';
 import { MEALS } from '$lib/types';
-import { listTerms } from '$lib/server/recipes';
+import { listRecipeFoods, listTerms } from '$lib/server/recipes';
 import { emit } from '$lib/server/webhooks';
 import { translate } from '$lib/i18n/core';
-
-interface Rule { id: string; day: number | null; meal: string | null; categories: string; tags: string }
-
-/** The most specific rule wins: day + meal, then meal, then day, then a catch-all. */
-function ruleFor(date: string, meal: string, hid: string) {
-	const dow = (new Date(date + 'T12:00:00').getDay() + 6) % 7;
-	const rules = all<Rule>('SELECT * FROM meal_rules WHERE household_id = ? AND (day IS NULL OR day = ?) AND (meal IS NULL OR meal = ?)', hid, dow, meal);
-	return rules.sort((a, b) => (b.day != null ? 2 : 0) + (b.meal ? 1 : 0) - ((a.day != null ? 2 : 0) + (a.meal ? 1 : 0)))[0] ?? null;
-}
-
-function pickRecipe(date: string, meal: string, hid: string): string | null {
-	const rule = ruleFor(date, meal, hid);
-	const where: string[] = [];
-	const params: unknown[] = [];
-	if (rule) {
-		for (const [kind, list] of [['category', JSON.parse(rule.categories)], ['tag', JSON.parse(rule.tags)]] as [string, string[]][]) {
-			if (!list.length) continue;
-			where.push(`EXISTS (SELECT 1 FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.kind = ? AND t.slug IN (${list.map(() => '?').join(',')}))`);
-			params.push(kind, ...list);
-		}
-	} else if (meal !== 'dinner') {
-		// No rule: a category named after the meal ("Breakfast", "Dessert") is a good hint when it exists
-		where.push(`EXISTS (SELECT 1 FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.kind = 'category' AND t.slug = ?)`);
-		params.push(meal);
-	}
-	const base = where.length ? where.join(' AND ') : '1';
-	const fresh = `r.id NOT IN (SELECT recipe_id FROM meal_plan WHERE household_id = ? AND recipe_id IS NOT NULL AND date > date(?, '-21 days') AND date < date(?, '+7 days'))
-		AND r.id NOT IN (SELECT recipe_id FROM journal WHERE kind = 'made' AND at > datetime('now', '-14 days'))`;
-	return (
-		get<{ id: string }>(`SELECT r.id FROM recipes r WHERE ${base} AND ${fresh} ORDER BY random() LIMIT 1`, ...params, hid, date, date)?.id ??
-		get<{ id: string }>(`SELECT r.id FROM recipes r WHERE ${base} ORDER BY random() LIMIT 1`, ...params)?.id ??
-		(rule ? null : get<{ id: string }>('SELECT id FROM recipes ORDER BY random() LIMIT 1')?.id ?? null)
-	);
-}
+import { mealRules, pickRecipe, ruleIsEmpty } from '$lib/server/mealplan';
 
 function weekStart(param: string | null) {
 	const d = param && /^\d{4}-\d{2}-\d{2}$/.test(param) ? new Date(param + 'T12:00:00') : new Date();
@@ -61,8 +28,10 @@ export const load = ({ url, locals }) => {
 	);
 	return {
 		start: isoDate(start), today: isoDate(new Date()), entries, lists: lists(hid),
-		rules: all<Rule>('SELECT * FROM meal_rules WHERE household_id = ? ORDER BY day IS NULL, day, meal', hid).map((r) => ({ ...r, categories: JSON.parse(r.categories) as string[], tags: JSON.parse(r.tags) as string[] })),
-		categories: listTerms('category'), tags: listTerms('tag')
+		rules: mealRules(hid),
+		categories: listTerms('category'), tags: listTerms('tag'),
+		foods: listRecipeFoods().map((f) => f.name),
+		households: all<{ id: string; name: string }>('SELECT id, name FROM households ORDER BY created_at')
 	};
 };
 
@@ -116,10 +85,15 @@ export const actions = {
 		const f = await request.formData();
 		const day = f.get('day') === '' || f.get('day') == null ? null : Number(f.get('day'));
 		const meal = String(f.get('meal') || '') || null;
-		const categories = f.getAll('categories').map(String).filter(Boolean);
-		const tags = f.getAll('tags').map(String).filter(Boolean);
-		if (!categories.length && !tags.length) return fail(400, { ruleError: t('Pick at least one category or tag.') });
-		run('INSERT INTO meal_rules (id, household_id, day, meal, categories, tags) VALUES (?,?,?,?,?,?)', uid(), locals.user!.householdId, day != null && day >= 0 && day <= 6 ? day : null, meal, JSON.stringify(categories), JSON.stringify(tags));
+		const many = (k: string) => [...new Set(f.getAll(k).flatMap((v) => String(v).split(',')).map((v) => v.trim()).filter(Boolean))].slice(0, 50);
+		const known = new Set(all<{ id: string }>('SELECT id FROM households').map((h) => h.id));
+		const rule = { categories: many('categories'), tags: many('tags'), foods: many('foods'), excludeFoods: many('excludeFoods'), households: many('households').filter((h) => known.has(h)) };
+		if (ruleIsEmpty(rule)) return fail(400, { ruleError: t('Pick at least one category, tag, food or household.') });
+		run(
+			'INSERT INTO meal_rules (id, household_id, day, meal, categories, tags, foods, exclude_foods, households) VALUES (?,?,?,?,?,?,?,?,?)',
+			uid(), locals.user!.householdId, day != null && day >= 0 && day <= 6 ? day : null, meal,
+			JSON.stringify(rule.categories), JSON.stringify(rule.tags), JSON.stringify(rule.foods), JSON.stringify(rule.excludeFoods), JSON.stringify(rule.households)
+		);
 	},
 	removeRule: async ({ request, locals }) => {
 		run('DELETE FROM meal_rules WHERE id = ? AND household_id = ?', String((await request.formData()).get('id')), locals.user!.householdId);

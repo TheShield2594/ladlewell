@@ -31,6 +31,13 @@ export const actions = {
 		const f = await request.formData();
 		setSetting('name', String(f.get('name') ?? '').trim().slice(0, 60) || 'Ladlewell');
 		setSetting('allowSignup', f.get('allowSignup') === 'on');
+		setSetting('publicExplore', f.get('publicExplore') === 'on');
+		const n = (k: string, min: number, max: number, fallback: number) => {
+			const v = Math.round(Number(f.get(k)));
+			return Number.isFinite(v) && f.get(k) !== '' && f.get(k) != null ? Math.min(max, Math.max(min, v)) : fallback;
+		};
+		setSetting('lockoutAttempts', n('lockoutAttempts', 0, 100, 5));
+		setSetting('lockoutMinutes', n('lockoutMinutes', 1, 10080, 30));
 		return { saved: true };
 	},
 	brand: async ({ request, locals }) => {

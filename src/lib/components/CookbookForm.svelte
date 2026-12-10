@@ -2,8 +2,12 @@
 	import type { CookbookFilter } from '$lib/server/cookbooks';
 	import { t } from '$lib/i18n';
 	type Term = { name: string; slug: string; count: number };
-	let { name = '', description = '', filter = {}, terms, action = '', submit }: {
+	let { name = '', description = '', filter = {}, terms, action = '', submit, households = [], household = '', isPublic = false, explore = false }: {
 		name?: string; description?: string; filter?: CookbookFilter; terms: { categories: Term[]; tags: Term[]; tools: Term[] }; action?: string; submit?: string;
+		/** Every household, to choose who sees the cookbook ("" is everyone) */
+		households?: { id: string; name: string }[]; household?: string | null; isPublic?: boolean;
+		/** Whether the site's explore pages are on */
+		explore?: boolean;
 	} = $props();
 	const groups = ['categories', 'tags', 'tools'] as const;
 	const groupLabel = (k: (typeof groups)[number]) => ({ categories: t('Categories'), tags: t('Tags'), tools: t('Tools') })[k];
@@ -34,6 +38,17 @@
 	<div class="grid2">
 		<label class="field"><span>{t('Ready in at most (minutes)')}</span><input class="input" type="number" min="0" name="maxMinutes" value={filter.maxMinutes ?? ''} /></label>
 		<label class="field"><span>{t('Words to search for')}</span><input class="input" name="q" value={filter.q ?? ''} placeholder={t('e.g. chicken')} /></label>
+	</div>
+	<div class="row">
+		{#if households.length > 1}
+			<label class="row small">{t('Who sees it')}
+				<select class="select sm" name="household">
+					<option value="" selected={!household}>{t('Every household')}</option>
+					{#each households as h (h.id)}<option value={h.id} selected={household === h.id}>{t('Only {household}', { household: h.name })}</option>{/each}
+				</select>
+			</label>
+		{:else if household}<input type="hidden" name="household" value={household} />{/if}
+		<label class="row small" title={explore ? '' : t('The explore pages are off; an admin can turn them on in Settings → Site.')}><input type="checkbox" name="public" checked={isPublic} /> {t('Public: show on the explore pages, with its public recipes only')}</label>
 	</div>
 	<button class="btn solid" style="justify-self:start">{submit ?? t('Save')}</button>
 </form>

@@ -5,11 +5,18 @@
 	import RecipeSwitches from '$lib/components/RecipeSwitches.svelte';
 	import { t, tn, locale } from '$lib/i18n';
 	let { data, form: raw } = $props();
-	type F = { resetToken?: string; resetFor?: string; resetMailed?: string; inviteToken?: string; invitedTo?: string; mailError?: string; memberError?: string; householdError?: string; preferencesSaved?: string; added?: { email: string; temp: string } };
+	type F = { permissionsSaved?: string; unlocked?: string; resetToken?: string; resetFor?: string; resetMailed?: string; inviteToken?: string; invitedTo?: string; mailError?: string; memberError?: string; householdError?: string; preferencesSaved?: string; added?: { email: string; temp: string } };
 	const form = $derived(raw as F | null);
 	const link = (path: string) => `${page.url.origin}${path}`;
 	const copy = (s: string) => navigator.clipboard?.writeText(s);
-	const multi = $derived(data.households.length > 1);
+	const multi = $derived(data.admin && data.households.length > 1);
+	const PERMS = $derived([
+		{ key: 'invite', label: t('Invite people'), hint: t('Make invite links to this household') },
+		{ key: 'manageHousehold', label: t('Manage household'), hint: t('Change members’ permissions, recipe defaults and invite links in this household') },
+		{ key: 'organize', label: t('Organize'), hint: t('Rename, merge and delete categories, tags and tools') },
+		{ key: 'manage', label: t('Manage data'), hint: t('Edit foods, units and aisles in Organize') }
+	] as const);
+	let openPerms = $state<string | null>(null);
 	const hname = (id: string) => data.households.find((h) => h.id === id)?.name ?? id;
 </script>
 
@@ -25,12 +32,18 @@
 		{#each data.members as m (m.id)}
 			<li>
 				<span class="avatar">{m.name[0]}</span>
-				<span class="grow"><span class="serif">{m.name}</span>{#if m.is_admin}<span class="chip soft tiny">{t('admin')}</span>{/if}<br /><span class="small muted">{m.email}{#if m.username}{' · '}@{m.username}{/if}{#if m.auth_provider} · {t('signs in with {provider}', { provider: m.auth_provider.toUpperCase() })}{/if}{#if multi} · {hname(m.household_id)}{/if}</span></span>
+				<span class="grow"><span class="serif">{m.name}</span>{#if m.is_admin}<span class="chip soft tiny">{t('admin')}</span>{/if}{#if m.locked_until}<span class="chip soft tiny locked" title={t('Locked after too many wrong passwords, until {time}', { time: new Date(m.locked_until).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' }) })}>{t('locked')}</span>{/if}<br /><span class="small muted">{m.email}{#if m.username}{' · '}@{m.username}{/if}{#if m.auth_provider} · {t('signs in with {provider}', { provider: m.auth_provider.toUpperCase() })}{/if}{#if multi} · {hname(m.household_id)}{/if}</span></span>
+				{#if m.username}<a class="btn sm ghost" href="/?favorites={encodeURIComponent(m.username)}" title={t('Recipes {name} marked as favorites, with their ratings', { name: m.name })}><Icon name="heart" size={16} /> {t('Favorites')}</a>{/if}
+				{#if m.locked_until && m.editable}
+					<form method="POST" action="?/unlock" use:enhance><input type="hidden" name="id" value={m.id} /><button class="btn sm">{t('Unlock')}</button></form>
+				{/if}
+				{#if m.editable && !m.is_admin}<button class="btn sm ghost" aria-expanded={openPerms === m.id} onclick={() => (openPerms = openPerms === m.id ? null : m.id)}>{t('Permissions')}</button>{/if}
 				{#if multi}
 					<form method="POST" action="?/moveMember" use:enhance class="row" style="gap:4px">
 						<input type="hidden" name="id" value={m.id} />{@render pick(m.household_id)}<button class="btn sm ghost">{t('Move')}</button>
 					</form>
 				{/if}
+				{#if data.admin}
 				<form method="POST" action="?/reset" use:enhance><input type="hidden" name="id" value={m.id} /><button class="btn sm ghost" title={t('Make a password reset link')}>{t('Reset link')}</button>{#if data.mail && !m.auth_provider}<button class="btn sm ghost" name="email" value="1" title={t('Email them a reset link')}>{t('Email reset')}</button>{/if}</form>
 				<form method="POST" action="?/role" use:enhance>
 					<input type="hidden" name="id" value={m.id} /><input type="hidden" name="admin" value={m.is_admin ? '0' : '1'} />
@@ -41,7 +54,19 @@
 						<input type="hidden" name="id" value={m.id} /><button class="icon-btn" aria-label={t('Remove {name}', { name: m.name })}><Icon name="trash" size={16} /></button>
 					</form>
 				{/if}
+				{/if}
 			</li>
+			{#if openPerms === m.id}
+				<li class="perms">
+					<form method="POST" action="?/permissions" use:enhance={() => async ({ update }) => update({ reset: false })} class="stack" style="gap:6px">
+						<input type="hidden" name="id" value={m.id} />
+						{#each PERMS as p (p.key)}
+							<label class="row small perm"><input type="checkbox" name={p.key} checked={m.can[p.key]} /> <span><b>{p.label}</b> <span class="muted">{p.hint}</span></span></label>
+						{/each}
+						<div class="row"><button class="btn sm">{t('Save')}</button>{#if form?.permissionsSaved === m.id}<span class="muted small">{t('Saved.')}</span>{/if}</div>
+					</form>
+				</li>
+			{/if}
 		{/each}
 	</ul>
 	{#if form?.resetToken}
@@ -55,12 +80,13 @@
 	{#if form?.memberError}<p class="err small">{form.memberError}</p>{/if}
 </section>
 
+{#if data.user?.can.invite || data.user?.can.manageHousehold}
 <section class="card pane stack">
 	<h2>{t('Invite links')}</h2>
 	<p class="muted">{t('Share a link; people pick their own name and password. Links last a week.')}</p>
 	<form method="POST" action="?/invite" use:enhance class="row">
 		<label class="row small">{t('Can be used')} <input class="input" style="width:72px" type="number" name="uses" min="1" max="50" value="1" /> {t('time(s)')}</label>
-		<label class="row small"><input type="checkbox" name="admin" /> {t('Join as admin')}</label>
+		{#if data.admin}<label class="row small"><input type="checkbox" name="admin" /> {t('Join as admin')}</label>{/if}
 		{@render pick()}
 		{#if data.mail}<input class="input" style="flex:1;min-width:200px" name="to" type="email" placeholder={t('Email it to… (optional)')} />{/if}
 		<button class="btn sm solid"><Icon name="link" size={16} /> {t('Make invite link')}</button>
@@ -84,7 +110,9 @@
 		</ul>
 	{/if}
 </section>
+{/if}
 
+{#if data.admin}
 <section class="card pane stack">
 	<h2>{t('Add someone directly')}</h2>
 	<form method="POST" action="?/add" use:enhance class="row">
@@ -124,11 +152,13 @@
 	</form>
 	{#if form?.householdError}<p class="err small">{form.householdError}</p>{/if}
 </section>
+{/if}
 
+{#if Object.keys(data.preferences).length}
 <section class="card pane stack">
 	<h2>{t('Recipe settings')}</h2>
 	<p class="muted">{t('What new recipes start with. Each recipe can still change its own settings, and the library can change many at once.')}</p>
-	{#each data.households as h (h.id)}
+	{#each data.households.filter((h) => data.preferences[h.id]) as h (h.id)}
 		{@const prefs = data.preferences[h.id]}
 		<form method="POST" action="?/preferences" use:enhance={() => async ({ update }) => update({ reset: false })} class="stack prefs">
 			<input type="hidden" name="household" value={h.id} />
@@ -139,10 +169,15 @@
 		</form>
 	{/each}
 </section>
+{/if}
 
 <style>
 	.prefs { gap: 8px; }
 	.prefs + .prefs { border-top: 1px solid var(--line); padding-top: 16px; }
+	.perms { padding: 4px 0 12px 48px; }
+	.perm { flex-wrap: nowrap; align-items: flex-start; }
+	.perm input { margin-top: 3px; flex: none; }
+	.locked { background: var(--danger); color: var(--surface); }
 	.lockx { flex-wrap: nowrap; align-items: flex-start; border-top: 1px dotted var(--line-strong); padding-top: 8px; }
 	.lockx input { margin-top: 3px; flex: none; }
 	.avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: var(--surface); font-family: var(--serif); flex: none; }

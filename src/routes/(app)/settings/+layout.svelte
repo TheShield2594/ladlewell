@@ -4,6 +4,7 @@
 	let { data, children } = $props();
 	const tabs = $derived([
 		{ href: '/settings', label: t('You') },
+		...(!data.user?.isAdmin && (data.user?.can.invite || data.user?.can.manageHousehold) ? [{ href: '/settings/household', label: t('Household') }] : []),
 		...(data.user?.isAdmin
 			? [
 					{ href: '/settings/household', label: t('Household') },

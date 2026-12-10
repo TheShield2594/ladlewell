@@ -21,13 +21,21 @@ export interface SiteSettings {
 	allowSignup: boolean;
 	backupEveryHours: number;
 	backupKeep: number;
+	/** Anyone can browse recipes marked public, and public cookbooks, under /explore without signing in */
+	publicExplore: boolean;
+	/** Wrong passwords in a row before an account is locked; 0 turns the lockout off */
+	lockoutAttempts: number;
+	lockoutMinutes: number;
 }
 
 export const siteSettings = (): SiteSettings => ({
 	name: getSetting('name', 'Ladlewell'),
 	allowSignup: getSetting('allowSignup', false),
 	backupEveryHours: getSetting('backupEveryHours', 24),
-	backupKeep: getSetting('backupKeep', 7)
+	backupKeep: getSetting('backupKeep', 7),
+	publicExplore: getSetting('publicExplore', false),
+	lockoutAttempts: getSetting('lockoutAttempts', 5),
+	lockoutMinutes: getSetting('lockoutMinutes', 30)
 });
 
 export const randomToken = (bytes = 24) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString('base64url');

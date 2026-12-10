@@ -34,6 +34,17 @@
 	const DOWS = $derived(Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i, 12).toLocaleDateString(locale(), { weekday: 'long' })));
 	const orList = (items: string[]) => new Intl.ListFormat(locale(), { type: 'disjunction' }).format(items);
 	const termName = (list: { slug: string; name: string }[], slug: string) => list.find((x) => x.slug === slug)?.name ?? slug;
+	const andList = (items: string[]) => new Intl.ListFormat(locale(), { type: 'conjunction' }).format(items);
+	const householdName = (id: string) => data.households.find((h) => h.id === id)?.name ?? id;
+	function ruleText(r: (typeof data.rules)[number]) {
+		const parts: string[] = [];
+		const terms = [...r.categories.map((c) => termName(data.categories, c)), ...r.tags.map((tg) => '#' + termName(data.tags, tg))];
+		if (terms.length) parts.push(orList(terms));
+		if (r.foods.length) parts.push(t('with {foods}', { foods: orList(r.foods) }));
+		if (r.excludeFoods.length) parts.push(t('without {foods}', { foods: orList(r.excludeFoods) }));
+		if (r.households.length) parts.push(t('from {households}', { households: orList(r.households.map(householdName)) }));
+		return andList(parts);
+	}
 </script>
 
 <svelte:head><title>{t('Meal plan')} · Ladlewell</title></svelte:head>
@@ -68,13 +79,13 @@
 		<section class="card rules stack">
 			<div class="stack" style="gap:4px">
 				<h2>{t('Meal-plan rules')}</h2>
-				<p class="muted small">{t('Shuffle and “Fill the week” pick from recipes that match. E.g. Friday dinner → #pizza; any breakfast → Breakfast. The most specific rule wins.')}</p>
+				<p class="muted small">{t('Shuffle and “Fill the week” pick from recipes that match. E.g. Friday dinner → #pizza; any breakfast → Breakfast; any meal → without peanuts. The most specific rule wins.')}</p>
 			</div>
 			<ul class="rows">
 				{#each data.rules as r (r.id)}
 					<li>
 						<span class="grow"><b>{r.day != null ? DOWS[r.day] : t('Any day')}</b>, {r.meal ? label(r.meal) : t('any meal')} →
-							{orList([...r.categories.map((c) => termName(data.categories, c)), ...r.tags.map((tg) => '#' + termName(data.tags, tg))])}</span>
+							{ruleText(r)}</span>
 						<form method="POST" action="?/removeRule" use:enhance><input type="hidden" name="id" value={r.id} /><button class="icon-btn" aria-label={t('Remove rule')}><Icon name="x" size={14} /></button></form>
 					</li>
 				{:else}
@@ -88,6 +99,14 @@
 					<span class="muted">→</span>
 					<select class="select inline-sel" name="categories" multiple size="3" aria-label={t('Categories')}>{#each data.categories as c}<option value={c.slug}>{c.name}</option>{/each}</select>
 					<select class="select inline-sel" name="tags" multiple size="3" aria-label={t('Tags')}>{#each data.tags as tg}<option value={tg.slug}>#{tg.name}</option>{/each}</select>
+					{#if data.households.length > 1}
+						<select class="select inline-sel" name="households" multiple size="3" aria-label={t('Recipes from households')} title={t('Only recipes added by these households')}>{#each data.households as h (h.id)}<option value={h.id}>{h.name}</option>{/each}</select>
+					{/if}
+				</div>
+				<div class="row">
+					<input class="input food-in" name="foods" list="rule-foods" placeholder={t('With any of these foods (comma-separated)')} aria-label={t('With any of these foods')} />
+					<input class="input food-in" name="excludeFoods" list="rule-foods" placeholder={t('Without these foods (comma-separated)')} aria-label={t('Without these foods')} />
+					<datalist id="rule-foods">{#each data.foods as fd}<option value={fd}></option>{/each}</datalist>
 					<button class="btn sm solid">{t('Add rule')}</button>
 				</div>
 				{#if form?.ruleError}<p class="err small">{form.ruleError}</p>{/if}
@@ -167,6 +186,7 @@
 	.err { color: var(--danger); }
 	.rules { padding: 20px; }
 	.inline-sel { width: auto; min-width: 140px; }
+	.food-in { flex: 1; min-width: 240px; width: auto; }
 	:global(.pick-btn) { width: 100%; text-align: left; border: 0; background: none; padding: 10px; border-radius: 10px; cursor: pointer; font-family: var(--serif); font-size: 16px; }
 	:global(.pick-btn:hover) { background: var(--blush); }
 	@media (max-width: 700px) { .day { min-height: 0; } }

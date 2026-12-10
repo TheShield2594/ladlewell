@@ -28,6 +28,8 @@
 				{#each picked as p}<span class="chip soft">{p}</span>{/each}
 				{#if b.filter.maxMinutes}<span class="chip soft"><Icon name="clock" size={14} /> {t('≤ {n}m', { n: b.filter.maxMinutes })}</span>{/if}
 				{#if b.filter.favorites}<span class="chip soft"><Icon name="heart" size={14} /> {t('favorites')}</span>{/if}
+				{#if b.householdId && data.households.length > 1}<span class="chip soft">{t('Only {household}', { household: data.households.find((h) => h.id === b.householdId)?.name ?? '' })}</span>{/if}
+				{#if b.public && data.explore}<a class="chip soft" href="/explore/cookbooks/{b.slug}">{t('public')}</a>{/if}
 				{#if picked.length > 1}<span>{b.filter.requireAll ? t('all of these') : t('any of these')}</span>{/if}
 			</div>
 		</div>
@@ -41,7 +43,7 @@
 	</div>
 
 	{#if data.editing}
-		<CookbookForm action="?/save" name={b.name} description={b.description} filter={b.filter} terms={data.terms} />
+		<CookbookForm action="?/save" name={b.name} description={b.description} filter={b.filter} terms={data.terms} households={data.households} household={b.householdId} isPublic={b.public} explore={data.explore} />
 	{/if}
 
 	{#if data.results.total}
