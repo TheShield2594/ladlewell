@@ -1,4 +1,5 @@
 /** schema.org/Recipe (JSON-LD) — used by URL import, Nextcloud Cookbook, and generic JSON. */
+import { cleanExtras } from '$lib/extras';
 import { parse as parseHtml } from 'node-html-parser';
 import { cleanText, findTimer, parseDuration, parseIngredient, parseServings } from '$lib/parse';
 import type { Nutrition, RecipeDraft, Step } from '$lib/types';
@@ -93,8 +94,16 @@ export function normalizeSchemaRecipe(r: O, sourceUrl?: string | null): RecipeDr
 		tags: [...new Set(list(r.keywords))].slice(0, 30),
 		categories: [...new Set([...list(r.recipeCategory), ...list(r.recipeCuisine)])],
 		tools: list(r.tool),
-		createdAt: r.datePublished ?? r.dateCreated ?? null
+		createdAt: r.datePublished ?? r.dateCreated ?? null,
+		...extrasOf(r.additionalProperty)
 	};
+}
+
+/** PropertyValue pairs, as Ladlewell's own JSON-LD export writes extras. */
+function extrasOf(v: unknown): { extras?: Record<string, string> } {
+	const props = (Array.isArray(v) ? v : v ? [v] : []).filter((p: O) => p && typeof p === 'object' && p.name != null);
+	const extras = cleanExtras(props.map((p: O) => [typeof p.name === 'string' ? p.name : textOf(p.name), typeof p.value === 'object' ? p.value : p.value ?? '']));
+	return Object.keys(extras).length ? { extras } : {};
 }
 
 /** Fetch a web page and pull its recipe out. */

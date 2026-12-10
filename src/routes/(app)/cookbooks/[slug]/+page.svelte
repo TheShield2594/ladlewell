@@ -32,6 +32,7 @@
 			</div>
 		</div>
 		<div class="row">
+			{#if data.results.total}<a class="btn sm" href="/cookbooks/{b.slug}/pdf" download data-sveltekit-reload><Icon name="download" size={16} /> {t('PDF')}</a>{/if}
 			<a class="btn sm" href="?edit"><Icon name="edit" size={16} /> {t('Edit')}</a>
 			<form method="POST" action="?/delete" use:enhance={({ cancel }) => { if (!confirm(t('Delete the “{name}” cookbook? The recipes stay.', { name: b.name }))) cancel(); }}>
 				<button class="btn sm ghost danger" aria-label={t('Delete cookbook')}><Icon name="trash" size={16} /></button>

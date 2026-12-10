@@ -75,6 +75,8 @@ export interface RecipeDraft {
 	tools?: string[];
 	createdAt?: string | null;
 	settings?: RecipeSettings;
+	/** Free-form key/value fields, like Mealie's recipe extras. Left out on an edit: kept as they are. */
+	extras?: Record<string, string> | null;
 }
 
 export interface RecipeSettings {
@@ -118,6 +120,7 @@ export interface Recipe extends RecipeDraft {
 	tags: string[];
 	categories: string[];
 	tools: string[];
+	extras: Record<string, string>;
 	rating: number | null;
 	favorite: boolean;
 	lastMade: string | null;
@@ -141,6 +144,9 @@ export interface RecipeSummary {
 	favorite: boolean;
 	tags: string[];
 }
+
+/** Most values one library filter (tags, categories, tools or ingredients) takes. */
+export const MAX_FILTER = 30;
 
 export const MEALS = ['breakfast', 'lunch', 'dinner', 'side', 'dessert', 'snack', 'drink'] as const;
 export type Meal = (typeof MEALS)[number];

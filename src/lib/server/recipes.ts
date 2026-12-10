@@ -1,7 +1,9 @@
 import { all, get, run, tx, uid } from './db';
 import { slugify } from '$lib/format';
+import { cleanExtras } from '$lib/extras';
 import { importFoodSubstitutes, metaFor, normalizeIngredient } from './foods';
 import { householdPreferences, randomToken } from './settings';
+import { MAX_FILTER } from '$lib/types';
 import type { Ingredient, Note, Recipe, RecipeDraft, RecipeSettings, RecipeSummary, RecipeSwitch, Step } from '$lib/types';
 
 type Row = Record<string, any>;
@@ -62,20 +64,21 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 			slug, name, d.description?.trim() ?? '', str(d.sourceUrl), num(d.prepMinutes), num(d.cookMinutes),
 			num(d.totalMinutes), num(d.servings), str(d.yieldText), str(d.cookTemp),
 			d.nutrition && Object.values(d.nutrition).some(Boolean) ? JSON.stringify(d.nutrition) : null,
-			JSON.stringify(settings)
+			JSON.stringify(settings),
+			JSON.stringify(d.extras === undefined && existing ? readExtras(get<Row>('SELECT extras FROM recipes WHERE id = ?', id)?.extras) : cleanExtras(d.extras))
 		];
 		if (existing) {
 			run(
 				`UPDATE recipes SET slug=?, name=?, description=?, source_url=?, prep_minutes=?, cook_minutes=?, total_minutes=?,
-				 servings=?, yield_text=?, cook_temp=?, nutrition=?, settings=?, updated_at=datetime('now') WHERE id=?`,
+				 servings=?, yield_text=?, cook_temp=?, nutrition=?, settings=?, extras=?, updated_at=datetime('now') WHERE id=?`,
 				...fields, id
 			);
 			for (const t of ['recipe_ingredients', 'recipe_steps', 'recipe_notes', 'recipe_terms']) run(`DELETE FROM ${t} WHERE recipe_id = ?`, id);
 		} else {
 			run(
 				`INSERT INTO recipes (slug, name, description, source_url, prep_minutes, cook_minutes, total_minutes, servings,
-				 yield_text, cook_temp, nutrition, settings, id, created_by, import_source, external_id, household_id, created_at)
-				 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, coalesce(?, datetime('now')))`,
+				 yield_text, cook_temp, nutrition, settings, extras, id, created_by, import_source, external_id, household_id, created_at)
+				 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, coalesce(?, datetime('now')))`,
 				...fields, id, opts.userId ?? null, opts.importSource ?? null, opts.externalId ?? null, householdId, normalizeDate(d.createdAt)
 			);
 			if (defaults!.public) setShared(id, true);
@@ -118,6 +121,14 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 		return { id, slug };
 	});
 }
+
+const readExtras = (raw: unknown): Record<string, string> => {
+	try {
+		return cleanExtras(JSON.parse(String(raw || '{}')));
+	} catch {
+		return {};
+	}
+};
 
 const cleanList = (v: unknown): string[] =>
 	Array.isArray(v) ? [...new Set(v.map((x) => String(x ?? '').trim().replace(/\s+/g, ' ')).filter(Boolean))].slice(0, 20) : [];
@@ -187,6 +198,7 @@ export function getRecipe(slugOrId: string, userId?: string | null): Recipe | nu
 		),
 		notes: all<Note>('SELECT title, text FROM recipe_notes WHERE recipe_id = ? ORDER BY position', r.id),
 		...termsFor(r.id),
+		extras: readExtras(r.extras),
 		rating: mine?.rating ?? (avg?.r ? Math.round(avg.r * 2) / 2 : null),
 		favorite: !!mine?.favorite,
 		lastMade: lastMade?.at ?? null,
@@ -204,22 +216,62 @@ function withMeta(food: string | null, unit: string | null) {
 	return meta ? { meta } : {};
 }
 
+export const SORTS = ['recent', 'updated', 'made', 'name', 'rating', 'quick', 'random'] as const;
+export type Sort = (typeof SORTS)[number];
+
 export interface ListQuery {
 	q?: string;
+	/** Single tag or category slug (older links); merged into the lists below */
 	tag?: string;
 	category?: string;
 	favorites?: boolean;
-	/** Cookbook filters: a recipe matches if it has any of the listed terms (all of them with requireAll) */
+	/** A recipe matches if it has any of the listed terms or foods (all of them with the kind's *All flag, or requireAll) */
 	tags?: string[];
 	categories?: string[];
 	tools?: string[];
+	/** Food names, matched against the recipe's ingredient lines (plurals and other names of a food count) */
+	foods?: string[];
 	requireAll?: boolean;
+	tagsAll?: boolean;
+	categoriesAll?: boolean;
+	toolsAll?: boolean;
+	foodsAll?: boolean;
 	maxMinutes?: number | null;
 	ids?: string[];
-	sort?: 'recent' | 'name' | 'rating' | 'quick' | 'random';
+	sort?: Sort;
+	/** With sort "random": the same seed gives the same order, so "Show more" carries on without repeats */
+	seed?: number;
 	limit?: number;
 	offset?: number;
 }
+
+const listParam = (p: URLSearchParams, k: string) => [...new Set(p.getAll(k).map((v) => v.trim()).filter(Boolean))].slice(0, MAX_FILTER);
+
+/** The library's filters as they travel in a URL: repeated tag=, category=, tool=, food=, each with an optional …Mode=all. */
+export function queryFromParams(p: URLSearchParams) {
+	const sort = (SORTS as readonly string[]).includes(p.get('sort') ?? '') ? (p.get('sort') as Sort) : 'recent';
+	const seed = Number(p.get('seed'));
+	return {
+		q: p.get('q') ?? '',
+		tags: listParam(p, 'tag'),
+		categories: listParam(p, 'category'),
+		tools: listParam(p, 'tool'),
+		foods: listParam(p, 'food'),
+		tagsAll: p.get('tagMode') === 'all',
+		categoriesAll: p.get('categoryMode') === 'all',
+		toolsAll: p.get('toolMode') === 'all',
+		foodsAll: p.get('foodMode') === 'all',
+		favorites: p.get('favorites') === '1',
+		sort,
+		seed: sort === 'random' ? (Number.isInteger(seed) && seed > 0 ? normSeed(seed) : 1 + Math.floor(Math.random() * 999_999)) : undefined
+	};
+}
+
+/** Any positive seed → 1…999999 (never 0, which would mean "no seed"). */
+const normSeed = (n: number) => ((Math.floor(n) - 1) % 999_999) + 1;
+
+/** A food record goes by its name, plural and other names. `?` is the name to test. */
+const RECORD_NAMED = (col: string) => `(${col} = f.name OR ${col} = f.plural COLLATE NOCASE OR EXISTS (SELECT 1 FROM json_each(f.aliases) a WHERE a.value = ${col} COLLATE NOCASE))`;
 
 export function listRecipes(userId: string | null, query: ListQuery = {}): { items: RecipeSummary[]; total: number } {
 	const where: string[] = [];
@@ -230,16 +282,25 @@ export function listRecipes(userId: string | null, query: ListQuery = {}): { ite
 			OR EXISTS (SELECT 1 FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.name LIKE ?))`);
 		params.push(like, like, like, like, like);
 	}
-	for (const [kind, value] of [['tag', query.tag], ['category', query.category]] as const) {
-		if (!value) continue;
-		where.push('EXISTS (SELECT 1 FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.kind = ? AND t.slug = ?)');
-		params.push(kind, value);
-	}
-	for (const [kind, values] of [['tag', query.tags], ['category', query.categories], ['tool', query.tools]] as const) {
-		if (!values?.length) continue;
+	const merge = (one: string | undefined, many: string[] | undefined) => [...new Set([...(one ? [one] : []), ...(many ?? [])])];
+	const groups = [
+		['tag', merge(query.tag, query.tags), query.tagsAll],
+		['category', merge(query.category, query.categories), query.categoriesAll],
+		['tool', query.tools ?? [], query.toolsAll]
+	] as const;
+	for (const [kind, values, all_] of groups) {
+		if (!values.length) continue;
 		const has = 'EXISTS (SELECT 1 FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.kind = ? AND t.slug = ?)';
-		where.push('(' + values.map(() => has).join(query.requireAll ? ' AND ' : ' OR ') + ')');
+		where.push('(' + values.map(() => has).join((all_ ?? query.requireAll) ? ' AND ' : ' OR ') + ')');
 		for (const v of values) params.push(kind, v);
+	}
+	if (query.foods?.length) {
+		// The food as typed, or the food record it is a plural or other name of.
+		// The food as typed, or any line whose food is the same record (its name, plural or another name) on either side.
+		const has = `EXISTS (SELECT 1 FROM recipe_ingredients i WHERE i.recipe_id = r.id AND (i.food = ? COLLATE NOCASE
+			OR EXISTS (SELECT 1 FROM foods f WHERE ${RECORD_NAMED('?')} AND ${RECORD_NAMED('i.food')})))`;
+		where.push('(' + query.foods.map(() => has).join((query.foodsAll ?? query.requireAll) ? ' AND ' : ' OR ') + ')');
+		for (const f of query.foods) params.push(f, f, f, f);
 	}
 	if (query.maxMinutes) {
 		where.push('coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes, r.cook_minutes, r.prep_minutes) <= ?');
@@ -254,13 +315,17 @@ export function listRecipes(userId: string | null, query: ListQuery = {}): { ite
 		params.push(userId);
 	}
 	const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
+	// A seeded shuffle: a fixed permutation of rowids per seed, so pages don't repeat.
+	const seed = normSeed(Math.max(1, query.seed ?? 1));
 	const order =
 		{
 			recent: 'r.created_at DESC',
+			updated: 'r.updated_at DESC',
+			made: 'last_made IS NULL, last_made DESC, r.name COLLATE NOCASE',
 			name: 'r.name COLLATE NOCASE',
 			rating: 'rating IS NULL, rating DESC, r.name',
 			quick: 'coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes) IS NULL, coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes)',
-			random: 'random()'
+			random: query.seed ? `(r.rowid * ${seed * 2 + 1} + ${seed}) % 1000003, r.rowid` : 'random()'
 		}[query.sort ?? 'recent'] ?? 'r.created_at DESC';
 	const total = get<{ n: number }>(`SELECT count(*) AS n FROM recipes r ${w}`, ...params)?.n ?? 0;
 	const rows = all<Row>(
@@ -268,6 +333,7 @@ export function listRecipes(userId: string | null, query: ListQuery = {}): { ite
 		   coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes, r.cook_minutes, r.prep_minutes) AS minutes,
 		   coalesce((SELECT rating FROM user_recipes WHERE recipe_id = r.id AND user_id = ?), (SELECT avg(rating) FROM user_recipes WHERE recipe_id = r.id AND rating > 0)) AS rating,
 		   (SELECT favorite FROM user_recipes WHERE recipe_id = r.id AND user_id = ?) AS favorite,
+		   (SELECT max(at) FROM journal j WHERE j.recipe_id = r.id AND j.kind = 'made') AS last_made,
 		   (SELECT group_concat(t.name, '|') FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.kind = 'tag') AS tags
 		 FROM recipes r ${w} ORDER BY ${order} LIMIT ? OFFSET ?`,
 		userId, userId, ...params, query.limit ?? 60, query.offset ?? 0
@@ -280,6 +346,14 @@ export function listRecipes(userId: string | null, query: ListQuery = {}): { ite
 			favorite: !!r.favorite, tags: r.tags ? String(r.tags).split('|') : []
 		}))
 	};
+}
+
+/** Foods that appear in recipes, with how many recipes use each: for the library's food filter. */
+export function listRecipeFoods() {
+	return all<{ name: string; count: number }>(
+		`SELECT min(food) AS name, count(DISTINCT recipe_id) AS count FROM recipe_ingredients
+		 WHERE food IS NOT NULL AND food != '' GROUP BY food COLLATE NOCASE ORDER BY food COLLATE NOCASE LIMIT 2000`
+	);
 }
 
 export function setUserRecipe(userId: string, recipeId: string, patch: { rating?: number | null; favorite?: boolean }) {

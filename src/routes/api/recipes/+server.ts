@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { getRecipe, listRecipes, saveRecipe, setRecipeImage } from '$lib/server/recipes';
+import { getRecipe, listRecipes, queryFromParams, saveRecipe, setRecipeImage } from '$lib/server/recipes';
 import { scrapeUrl } from '$lib/server/importers/schemaorg';
 import { fetchImage, storeImage } from '$lib/server/images';
 import { emit } from '$lib/server/webhooks';
@@ -10,11 +10,7 @@ export const GET = ({ url, locals }) => {
 	const p = url.searchParams;
 	return json(
 		listRecipes(locals.user!.id, {
-			q: p.get('q') ?? undefined,
-			tag: p.get('tag') ?? undefined,
-			category: p.get('category') ?? undefined,
-			favorites: p.get('favorites') === '1',
-			sort: (p.get('sort') as never) ?? 'recent',
+			...queryFromParams(p),
 			limit: Math.min(Number(p.get('limit') ?? 60), 200),
 			offset: Number(p.get('offset') ?? 0)
 		})

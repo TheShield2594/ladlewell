@@ -1,8 +1,8 @@
 /** A plain reference page for the REST API. Public, like Mealie's /docs; it holds no data. */
 const ENDPOINTS: [string, string, string][] = [
-	['GET', '/api/recipes', 'Search and list. ?q= &tag= &category= &favorites=1 &sort=recent|name|rating|quick|random &limit= &offset='],
+	['GET', '/api/recipes', 'Search and list. ?q= &favorites=1 &tag= &category= &tool= (slugs) &food= (food names), each repeatable; a recipe matches any of a kind\'s values, or all of them with &tagMode=all, &categoryMode=all, &toolMode=all, &foodMode=all. &sort=recent|updated|made|name|rating|quick|random (&seed= keeps a random order across pages) &limit= &offset='],
 	['POST', '/api/recipes', 'Create. Send a recipe (name, ingredients[] as text lines or objects, steps[] …) or {"url": "https://…"} to import from a website'],
-	['GET', '/api/recipes/{slug}', 'One recipe with ingredients, steps, notes, nutrition, tags, your rating'],
+	['GET', '/api/recipes/{slug}', 'One recipe with ingredients, steps, notes, nutrition, tags, extras ({"key": "value"}), your rating'],
 	['PUT', '/api/recipes/{slug}', 'Update. Fields you leave out keep their values'],
 	['DELETE', '/api/recipes/{slug}', 'Delete'],
 	['GET', '/api/mealplans', 'Planned meals. ?start=YYYY-MM-DD &end=YYYY-MM-DD (default: the next 7 days)'],

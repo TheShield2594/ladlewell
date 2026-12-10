@@ -1,6 +1,6 @@
 import { all } from '$lib/server/db';
 import { fail } from '@sveltejs/kit';
-import { applySwitches, bulkTerms, canEdit, deleteRecipe, getRecipe, listRecipes, listTerms, setUserRecipe } from '$lib/server/recipes';
+import { applySwitches, bulkTerms, canEdit, deleteRecipe, getRecipe, listRecipeFoods, listRecipes, listTerms, queryFromParams, setUserRecipe } from '$lib/server/recipes';
 import { removeImage } from '$lib/server/images';
 import { addRecipeToList, ensureList } from '$lib/server/shopping';
 import { isoDate } from '$lib/format';
@@ -18,19 +18,15 @@ export const load = ({ locals, url }) => {
 		 ORDER BY m.date, CASE m.meal WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END`,
 		locals.user!.householdId, isoDate(today), isoDate(end)
 	);
-	const filters = {
-		q: p.get('q') ?? '',
-		tag: p.get('tag') ?? '',
-		category: p.get('category') ?? '',
-		favorites: p.get('favorites') === '1',
-		sort: (p.get('sort') ?? 'recent') as 'recent' | 'name' | 'rating' | 'quick' | 'random'
-	};
-	const filtered = !!(filters.q || filters.tag || filters.category || filters.favorites);
+	const filters = queryFromParams(p);
+	const filtered = !!(filters.q || filters.favorites || filters.tags.length || filters.categories.length || filters.tools.length || filters.foods.length);
 	return {
 		today: isoDate(today),
 		plan,
 		categories: listTerms('category'),
 		tags: listTerms('tag'),
+		tools: listTerms('tool'),
+		foods: listRecipeFoods(),
 		recent: filtered ? [] : listRecipes(locals.user!.id, { sort: 'recent', limit: 8 }).items,
 		results: listRecipes(locals.user!.id, { ...filters, limit: 48 }),
 		filters,
