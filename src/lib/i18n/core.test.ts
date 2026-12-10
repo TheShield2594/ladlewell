@@ -21,7 +21,9 @@ describe('translations', () => {
 
 	it('picks a language from Accept-Language', () => {
 		expect(fromAcceptLanguage('pt-BR,pt;q=0.9,en;q=0.8')).toBe('pt');
-		expect(fromAcceptLanguage('ja,zh;q=0.5')).toBe('en');
+		expect(fromAcceptLanguage('ja,zh;q=0.5')).toBe('ja');
+		expect(fromAcceptLanguage('nn-NO,en;q=0.5')).toBe('nb');
+		expect(fromAcceptLanguage('ko,th;q=0.5')).toBe('en');
 		expect(fromAcceptLanguage(null)).toBe('en');
 	});
 });
