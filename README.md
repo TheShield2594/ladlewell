@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/brand/logo-mark.svg" width="88" alt="Ladlewell logo: a ladle whose bowl is a circle" /></p>
+<p align="center"><img src="docs/brand/logo-mark.svg" width="88" alt="Ladlewell logo: a ladle hanging from its hook, forming the L, with a bowl of ember-coloured broth" /></p>
 <h1 align="center">Ladlewell</h1>
 <p align="center"><em>Your recipes, kept well.</em><br/>A calm, self-hosted recipe keeper, cook-along timer, meal planner, shopping list and pantry.</p>
 
