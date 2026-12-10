@@ -1,7 +1,8 @@
 import { all, get, run, tx, uid } from './db';
 import { slugify } from '$lib/format';
 import { importFoodSubstitutes, metaFor, normalizeIngredient } from './foods';
-import type { Ingredient, Note, Recipe, RecipeDraft, RecipeSettings, RecipeSummary, Step } from '$lib/types';
+import { householdPreferences, randomToken } from './settings';
+import type { Ingredient, Note, Recipe, RecipeDraft, RecipeSettings, RecipeSummary, RecipeSwitch, Step } from '$lib/types';
 
 type Row = Record<string, any>;
 
@@ -34,6 +35,8 @@ export interface SaveOptions {
 	importSource?: string | null;
 	externalId?: string | null;
 	slug?: string | null;
+	/** The household a new recipe belongs to; by default the one of userId */
+	householdId?: string | null;
 }
 
 /** Create (no opts.id) or fully replace a recipe and its children. Returns { id, slug }. */
@@ -49,11 +52,17 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 				: existing && slugify(name) === existing.slug.replace(/-\d+$/, '')
 					? existing.slug
 					: uniqueSlug(name, id);
+		// A new recipe starts from its household's defaults; settings it brings (an import, a copy) win.
+		const householdId = existing ? null : (opts.householdId ?? (opts.userId ? get<{ h: string }>('SELECT household_id AS h FROM users WHERE id = ?', opts.userId)?.h : null) ?? null);
+		const defaults = existing ? null : householdPreferences(householdId).recipeDefaults;
+		const settings: RecipeSettings = existing
+			? (d.settings ?? JSON.parse(String(get<Row>('SELECT settings FROM recipes WHERE id = ?', id)?.settings ?? '{}')))
+			: { ...switchesToSettings(defaults!), ...(d.settings ?? {}) };
 		const fields = [
 			slug, name, d.description?.trim() ?? '', str(d.sourceUrl), num(d.prepMinutes), num(d.cookMinutes),
 			num(d.totalMinutes), num(d.servings), str(d.yieldText), str(d.cookTemp),
 			d.nutrition && Object.values(d.nutrition).some(Boolean) ? JSON.stringify(d.nutrition) : null,
-			JSON.stringify(d.settings ?? (existing ? JSON.parse(String(get<Row>('SELECT settings FROM recipes WHERE id = ?', id)?.settings ?? '{}')) : {}))
+			JSON.stringify(settings)
 		];
 		if (existing) {
 			run(
@@ -65,10 +74,11 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 		} else {
 			run(
 				`INSERT INTO recipes (slug, name, description, source_url, prep_minutes, cook_minutes, total_minutes, servings,
-				 yield_text, cook_temp, nutrition, settings, id, created_by, import_source, external_id, created_at)
-				 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, coalesce(?, datetime('now')))`,
-				...fields, id, opts.userId ?? null, opts.importSource ?? null, opts.externalId ?? null, normalizeDate(d.createdAt)
+				 yield_text, cook_temp, nutrition, settings, id, created_by, import_source, external_id, household_id, created_at)
+				 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, coalesce(?, datetime('now')))`,
+				...fields, id, opts.userId ?? null, opts.importSource ?? null, opts.externalId ?? null, householdId, normalizeDate(d.createdAt)
 			);
+			if (defaults!.public) setShared(id, true);
 		}
 		// Stored positions are compact, so step links are re-pointed from draft indexes to stored ones.
 		const stored = new Map<number, number>();
@@ -184,7 +194,8 @@ export function getRecipe(slugOrId: string, userId?: string | null): Recipe | nu
 		updatedAt: r.updated_at,
 		importSource: r.import_source,
 		settings: JSON.parse(r.settings || '{}'),
-		createdBy: r.created_by
+		createdBy: r.created_by,
+		householdId: r.household_id ?? null
 	};
 }
 
@@ -301,8 +312,57 @@ export function duplicateRecipe(id: string, userId: string): { id: string; slug:
 	return created;
 }
 
-export function canEdit(r: { settings: RecipeSettings; createdBy: string | null }, user: { id: string; isAdmin: boolean }) {
-	return !r.settings.locked || user.isAdmin || r.createdBy === user.id;
+/**
+ * Who can change or delete a recipe: admins always; otherwise not when it's locked (except its creator),
+ * nor when its household keeps out edits from other households.
+ */
+export function canEdit(
+	r: { settings: RecipeSettings; createdBy: string | null; householdId?: string | null },
+	user: { id: string; isAdmin: boolean; householdId?: string }
+) {
+	if (user.isAdmin || r.createdBy === user.id) return true;
+	if (r.settings.locked) return false;
+	if (r.householdId && user.householdId && r.householdId !== user.householdId && householdPreferences(r.householdId).lockOtherHouseholds) return false;
+	return true;
+}
+
+/** A recipe's settings as the switches the forms use, "public" being whether it has a share link. */
+export function recipeSwitches(r: { id: string; settings: RecipeSettings }): Record<RecipeSwitch, boolean> {
+	const s = r.settings;
+	return {
+		public: !!shareToken(r.id), showAssets: s.showAssets !== false, landscapeView: !!s.landscapeView, disableComments: !!s.disableComments,
+		disableAmounts: !!s.disableAmounts, hideNutrition: !!s.hideNutrition, locked: !!s.locked
+	};
+}
+
+function switchesToSettings(sw: Partial<Record<RecipeSwitch, boolean>>): RecipeSettings {
+	const { public: _p, ...rest } = sw;
+	return rest;
+}
+
+/** Turn some switches on or off for a recipe, leaving the others as they are. */
+export function applySwitches(id: string, patch: Partial<Record<RecipeSwitch, boolean>>) {
+	const row = get<{ settings: string }>('SELECT settings FROM recipes WHERE id = ?', id);
+	if (!row) return;
+	const next: RecipeSettings = { ...JSON.parse(row.settings || '{}'), ...switchesToSettings(patch) };
+	run('UPDATE recipes SET settings = ? WHERE id = ?', JSON.stringify(next), id);
+	if (patch.public !== undefined) setShared(id, patch.public);
+}
+
+export function shareToken(id: string): string | null {
+	return get<{ value: string }>('SELECT value FROM settings WHERE key = ?', `share:${id}`)?.value ?? null;
+}
+
+/** "Public": a recipe's revocable share link. Turning it on keeps an existing link. */
+export function setShared(id: string, on: boolean) {
+	const current = shareToken(id);
+	if (on && !current) {
+		const token = randomToken(16);
+		run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', `share:${id}`, token);
+		run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', `sharetoken:${token}`, id);
+	} else if (!on && current) {
+		run('DELETE FROM settings WHERE key IN (?, ?)', `share:${id}`, `sharetoken:${current}`);
+	}
 }
 
 /** Bulk edits from the library's select mode. */

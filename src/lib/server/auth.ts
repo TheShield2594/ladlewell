@@ -1,6 +1,7 @@
 import { scryptSync, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import type { Cookies } from '@sveltejs/kit';
-import { get, run, uid } from './db';
+import { get, run, uid, usernameBase, USERNAME_RE } from './db';
+import { translate } from '$lib/i18n/core';
 
 const SESSION_DAYS = 60;
 export const SESSION_COOKIE = 'ladlewell_session';
@@ -23,18 +24,53 @@ export function userCount(): number {
 	return (get<{ n: number }>('SELECT count(*) AS n FROM users')?.n ?? 0) as number;
 }
 
-export function createUser(email: string, name: string, password: string | null, isAdmin = false, householdId = 'home', provider?: { name: string; subject: string }) {
+/** A free user name: the one asked for if it's free, otherwise it with a number added. */
+export function uniqueUsername(wanted: string, exceptId?: string): string {
+	const base = usernameBase(wanted);
+	for (let i = 1; ; i++) {
+		const name = i === 1 ? base : `${base}${i}`;
+		const hit = get<{ id: string }>('SELECT id FROM users WHERE username = ?', name);
+		if (!hit || hit.id === exceptId) return name;
+	}
+}
+
+/** Why a typed user name can't be used, or null when it can. Empty is fine: one is made up from the email. */
+export function usernameProblem(username: string, locale: string | null | undefined, exceptId?: string): string | null {
+	const u = username.trim();
+	if (!u) return null;
+	if (!USERNAME_RE.test(u)) return translate(locale, 'User names are 2–40 letters, digits, dots, dashes or underscores.');
+	if (usernameTaken(u, exceptId)) return translate(locale, 'That user name is taken.');
+	return null;
+}
+
+/** True when another account already has this user name (case ignored). */
+export function usernameTaken(username: string, exceptId?: string): boolean {
+	const hit = get<{ id: string }>('SELECT id FROM users WHERE username = ?', username.trim());
+	return !!hit && hit.id !== exceptId;
+}
+
+export function createUser(email: string, name: string, password: string | null, isAdmin = false, householdId = 'home', provider?: { name: string; subject: string }, username?: string | null) {
 	const id = uid();
 	run(
-		'INSERT INTO users (id, email, name, password_hash, is_admin, household_id, auth_provider, auth_subject) VALUES (?,?,?,?,?,?,?,?)',
-		id, email.trim(), name.trim(), password ? hashPassword(password) : '!', isAdmin, householdId, provider?.name ?? null, provider?.subject ?? null
+		'INSERT INTO users (id, email, name, password_hash, is_admin, household_id, auth_provider, auth_subject, username) VALUES (?,?,?,?,?,?,?,?,?)',
+		id, email.trim(), name.trim(), password ? hashPassword(password) : '!', isAdmin, householdId, provider?.name ?? null, provider?.subject ?? null,
+		uniqueUsername(username?.trim() || email.split('@')[0] || name)
 	);
 	return id;
 }
 
-type UserRow = { id: string; name: string; email: string; is_admin: number; household_id: string; locale: string | null };
-const toUser = (r: UserRow) => ({ id: r.id, name: r.name, email: r.email, isAdmin: !!r.is_admin, householdId: r.household_id, locale: r.locale });
-const USER_COLS = 'u.id, u.name, u.email, u.is_admin, u.household_id, u.locale';
+/** The account a sign-in form names: by email, or by user name. */
+export function findLogin(login: string) {
+	const l = login.trim();
+	if (!l) return undefined;
+	return get<{ id: string; password_hash: string; auth_provider: string | null }>(
+		'SELECT id, password_hash, auth_provider FROM users WHERE lower(email) = lower(?) OR username = ? ORDER BY lower(email) = lower(?) DESC LIMIT 1', l, l, l
+	);
+}
+
+type UserRow = { id: string; name: string; email: string; username: string | null; is_admin: number; household_id: string; locale: string | null };
+const toUser = (r: UserRow) => ({ id: r.id, name: r.name, email: r.email, username: r.username ?? '', isAdmin: !!r.is_admin, householdId: r.household_id, locale: r.locale });
+const USER_COLS = 'u.id, u.name, u.email, u.username, u.is_admin, u.household_id, u.locale';
 
 export function startSession(userId: string, cookies: Cookies, secure: boolean) {
 	const id = randomBytes(32).toString('base64url');

@@ -1,0 +1,120 @@
+import { all, get, run, uid } from './db';
+import { removeImage } from './images';
+
+export type JournalKind = 'made' | 'comment' | 'note';
+
+type Who = { id: string; isAdmin: boolean };
+
+export interface TimelineEntry {
+	id: string;
+	kind: JournalKind;
+	subject: string;
+	body: string;
+	at: string;
+	image: string | null;
+	who: string | null;
+	userId: string | null;
+	recipe: { slug: string; name: string; image: string | null };
+	canChange: boolean;
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const utcDay = (d = new Date()) => d.toISOString().slice(0, 10);
+/** A real calendar day as YYYY-MM-DD (not 2026-02-30). */
+const validDay = (d: string) => DAY.test(d) && !isNaN(Date.parse(d)) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;
+/** Up to tomorrow in UTC, so "today" anywhere on Earth is allowed. */
+const notFuture = (d: string) => d <= utcDay(new Date(Date.now() + 86400_000));
+
+/**
+ * The stored time for an entry made on a chosen day: now when the day is today (or none was chosen),
+ * otherwise midday of that day, so it reads as the same date in every time zone close to ours.
+ * Today or later (in UTC) is now; null means "now".
+ */
+export function journalTime(day: string | null | undefined): string | null {
+	const d = String(day ?? '').trim();
+	if (!validDay(d) || d >= utcDay()) return null;
+	return `${d} 12:00:00`;
+}
+
+/** The author, an admin, or anyone when the entry has no author, can edit or delete it. */
+export const canChangeEntry = (e: { user_id: string | null }, user: Who) => user.isAdmin || !e.user_id || e.user_id === user.id;
+
+export function addEntry(recipeId: string, userId: string, kind: JournalKind, subject: string, body: string, opts: { image?: string | null; day?: string | null } = {}) {
+	const id = uid();
+	run(
+		"INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, image, at) VALUES (?,?,?,?,?,?,?, coalesce(?, datetime('now')))",
+		id, recipeId, userId, kind, subject, body, opts.image ?? null, journalTime(opts.day)
+	);
+	return id;
+}
+
+/** Change an entry's text and, optionally, its day (keeping its time of day). False when not allowed or not found. */
+export function updateEntry(id: string, user: Who, patch: { body?: string; day?: string | null }): boolean {
+	const e = get<{ user_id: string | null; at: string }>('SELECT user_id, at FROM journal WHERE id = ?', id);
+	if (!e || !canChangeEntry(e, user)) return false;
+	if (patch.body !== undefined) run('UPDATE journal SET body = ? WHERE id = ?', patch.body.trim().slice(0, 4000), id);
+	const day = String(patch.day ?? '').trim();
+	if (validDay(day) && notFuture(day)) {
+		run('UPDATE journal SET at = ? WHERE id = ?', `${day} ${e.at.slice(11, 19) || '12:00:00'}`, id);
+	}
+	return true;
+}
+
+export function deleteEntry(id: string, user: Who): boolean {
+	const e = get<{ user_id: string | null; image: string | null }>('SELECT user_id, image FROM journal WHERE id = ?', id);
+	if (!e || !canChangeEntry(e, user)) return false;
+	run('DELETE FROM journal WHERE id = ?', id);
+	removeImage(e.image);
+	return true;
+}
+
+export interface TimelineQuery {
+	kind?: string;
+	person?: string;
+	q?: string;
+	from?: string;
+	to?: string;
+	limit?: number;
+	offset?: number;
+}
+
+/**
+ * Everything the household logged, newest first: entries by its members, and entries with no author
+ * on recipes that belong to it.
+ */
+export function householdTimeline(householdId: string, user: Who, query: TimelineQuery = {}) {
+	const where = ['(u.household_id = ? OR (j.user_id IS NULL AND r.household_id = ?))'];
+	const params: unknown[] = [householdId, householdId];
+	if (query.kind === 'made') where.push("j.kind = 'made'");
+	else if (query.kind === 'comment' || query.kind === 'note') where.push("j.kind IN ('comment', 'note')");
+	if (query.person) {
+		where.push('j.user_id = ?');
+		params.push(query.person);
+	}
+	if (query.q?.trim()) {
+		const like = `%${query.q.trim().replace(/[%_]/g, '')}%`;
+		where.push('(r.name LIKE ? OR j.body LIKE ?)');
+		params.push(like, like);
+	}
+	if (query.from && DAY.test(query.from)) {
+		where.push('j.at >= ?');
+		params.push(`${query.from} 00:00:00`);
+	}
+	if (query.to && DAY.test(query.to)) {
+		where.push('j.at <= ?');
+		params.push(`${query.to} 23:59:59`);
+	}
+	const from = `FROM journal j JOIN recipes r ON r.id = j.recipe_id LEFT JOIN users u ON u.id = j.user_id WHERE ${where.join(' AND ')}`;
+	const total = get<{ n: number }>(`SELECT count(*) AS n ${from}`, ...params)?.n ?? 0;
+	const rows = all<Record<string, any>>(
+		`SELECT j.id, j.kind, j.subject, j.body, j.at, j.image, j.user_id, u.name AS who, r.slug, r.name, r.image AS recipe_image
+		 ${from} ORDER BY j.at DESC, j.rowid DESC LIMIT ? OFFSET ?`,
+		...params, Math.min(query.limit ?? 50, 200), query.offset ?? 0
+	);
+	const items: TimelineEntry[] = rows.map((r) => ({
+		id: r.id, kind: r.kind, subject: r.subject, body: r.body, at: r.at, image: r.image, who: r.who, userId: r.user_id,
+		recipe: { slug: r.slug, name: r.name, image: r.recipe_image },
+		canChange: canChangeEntry(r as { user_id: string | null }, user)
+	}));
+	return { items, total };
+}

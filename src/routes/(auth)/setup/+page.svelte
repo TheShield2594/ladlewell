@@ -12,6 +12,7 @@
 	</div>
 	<label class="field"><span>{t('Your name')}</span><input class="input" name="name" autocomplete="name" required value={form?.name ?? ''} /></label>
 	<label class="field"><span>{t('Email')}</span><input class="input" name="email" type="email" autocomplete="username" required value={form?.email ?? ''} /></label>
+	<label class="field"><span>{t('User name')} <span class="muted small">{t('optional, for signing in')}</span></span><input class="input" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40" minlength="2" value={form?.username ?? ''} /></label>
 	<label class="field"><span>{t('Password')}</span><input class="input" name="password" type="password" minlength="8" autocomplete="new-password" required /></label>
 	{#if form?.error}<p style="color:var(--danger);font-size:14px" role="alert">{form.error}</p>{/if}
 	<button class="btn solid block caps">{t('Create account')}</button>

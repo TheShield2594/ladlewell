@@ -3,10 +3,23 @@ import { all, get, run, tx, uid } from '$lib/server/db';
 import { ensureList, guessAisle, lists } from '$lib/server/shopping';
 import { parseIngredient } from '$lib/parse';
 import { canonFood, normalizeIngredient } from '$lib/server/foods';
+import { listTerms } from '$lib/server/recipes';
+
+/** The kitchen tools a household has, for the finder. Until someone picks them, tools aren't considered. */
+type ToolPrefs = { picked: boolean; owned: string[]; hideMissing: boolean };
+function toolPrefs(hid: string): ToolPrefs {
+	try {
+		const v = JSON.parse(get<{ value: string }>('SELECT value FROM settings WHERE key = ?', `tools:${hid}`)?.value ?? 'null');
+		if (v) return { picked: true, owned: Array.isArray(v.owned) ? v.owned.map(String) : [], hideMissing: !!v.hideMissing };
+	} catch {
+		/* fall through */
+	}
+	return { picked: false, owned: [], hideMissing: false };
+}
 
 const STAPLES = ['salt', 'pepper', 'water', 'oil', 'olive oil', 'black pepper', 'sugar', 'ice'];
 
-function finder(extra: string[], hid: string) {
+function finder(extra: string[], hid: string, tools: ToolPrefs) {
 	const have = new Set([
 		...all<{ f: string }>('SELECT food AS f FROM pantry_items WHERE household_id = ? AND (quantity IS NULL OR quantity > 0) UNION SELECT name FROM foods WHERE on_hand = 1', hid).map((r) => canonFood(r.f)!.toLowerCase()),
 		...extra.map((e) => canonFood(e)!.toLowerCase())
@@ -21,26 +34,37 @@ function finder(extra: string[], hid: string) {
 	const rows = all<{ id: string; slug: string; name: string; image: string | null; food: string | null }>(
 		'SELECT r.id, r.slug, r.name, r.image, i.food FROM recipes r JOIN recipe_ingredients i ON i.recipe_id = r.id WHERE i.food IS NOT NULL'
 	);
-	const by = new Map<string, { slug: string; name: string; image: string | null; have: string[]; missing: string[] }>();
+	const by = new Map<string, { slug: string; name: string; image: string | null; have: string[]; missing: string[]; missingTools: string[] }>();
 	for (const r of rows) {
-		const e = by.get(r.id) ?? { slug: r.slug, name: r.name, image: r.image, have: [], missing: [] };
+		const e = by.get(r.id) ?? { slug: r.slug, name: r.name, image: r.image, have: [], missing: [], missingTools: [] };
 		(matches(canonFood(r.food)!) ? e.have : e.missing).push(r.food!);
 		by.set(r.id, e);
 	}
+	if (tools.picked) {
+		const owned = new Set(tools.owned);
+		const needs = all<{ id: string; name: string; slug: string }>(
+			"SELECT rt.recipe_id AS id, t.name, t.slug FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE t.kind = 'tool'"
+		);
+		for (const n of needs) if (!owned.has(n.slug)) by.get(n.id)?.missingTools.push(n.name);
+	}
+	// Recipes needing a tool you don't have come after those you can make with what's in the kitchen, or not at all.
 	return [...by.values()]
-		.filter((r) => r.have.length >= 2 && r.missing.length <= 4)
-		.sort((a, b) => a.missing.length - b.missing.length || b.have.length - a.have.length)
+		.filter((r) => r.have.length >= 2 && r.missing.length <= 4 && !(tools.hideMissing && r.missingTools.length))
+		.sort((a, b) => a.missingTools.length - b.missingTools.length || a.missing.length - b.missing.length || b.have.length - a.have.length)
 		.slice(0, 24);
 }
 
 export const load = ({ url, locals }) => {
 	const hid = locals.user!.householdId;
 	const extra = (url.searchParams.get('with') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+	const tools = toolPrefs(hid);
 	return {
+		tools,
+		allTools: listTerms('tool'),
 		items: all<Record<string, any>>("SELECT * FROM pantry_items WHERE household_id = ? ORDER BY coalesce(location, 'zzz'), food COLLATE NOCASE", hid),
 		locations: all<{ l: string }>('SELECT DISTINCT location AS l FROM pantry_items WHERE household_id = ? AND location IS NOT NULL ORDER BY l', hid).map((r) => r.l),
 		lists: lists(hid),
-		ideas: finder(extra, hid),
+		ideas: finder(extra, hid, tools),
 		extra
 	};
 };
@@ -48,6 +72,13 @@ export const load = ({ url, locals }) => {
 const num = (v: FormDataEntryValue | null) => (v == null || v === '' ? null : Number(v));
 
 export const actions = {
+	tools: async ({ request, locals }) => {
+		const f = await request.formData();
+		const known = new Set(listTerms('tool').map((t) => t.slug));
+		const owned = [...new Set(f.getAll('tool').map(String))].filter((s) => known.has(s));
+		run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', `tools:${locals.user!.householdId}`, JSON.stringify({ owned, hideMissing: f.get('hideMissing') === 'on' }));
+		return { toolsSaved: true };
+	},
 	add: async ({ request, locals }) => {
 		const f = await request.formData();
 		const text = String(f.get('text') ?? '').trim();

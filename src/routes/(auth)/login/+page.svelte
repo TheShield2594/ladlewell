@@ -16,7 +16,7 @@
 	{/if}
 	{#if !data.firstRun || data.ldap}
 		<form method="POST" use:enhance class="stack">
-			<label class="field"><span>{data.ldap ? t('Email or user name') : t('Email')}</span><input class="input" name="email" type={data.ldap ? 'text' : 'email'} autocomplete="username" autocapitalize="none" required value={form?.email ?? ''} /></label>
+			<label class="field"><span>{t('Email or user name')}</span><input class="input" name="email" type="text" autocomplete="username" autocapitalize="none" required value={form?.email ?? ''} /></label>
 			<label class="field"><span>{t('Password')}</span><input class="input" name="password" type="password" autocomplete="current-password" required /></label>
 			{#if form?.error}<p class="err" role="alert">{form.error}</p>{/if}
 			<button class="btn {data.oidc ? '' : 'solid'} block caps">{t('Sign in')}</button>

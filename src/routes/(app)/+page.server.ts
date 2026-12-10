@@ -1,10 +1,11 @@
 import { all } from '$lib/server/db';
 import { fail } from '@sveltejs/kit';
-import { bulkTerms, canEdit, deleteRecipe, getRecipe, listRecipes, listTerms, setUserRecipe } from '$lib/server/recipes';
+import { applySwitches, bulkTerms, canEdit, deleteRecipe, getRecipe, listRecipes, listTerms, setUserRecipe } from '$lib/server/recipes';
 import { removeImage } from '$lib/server/images';
 import { addRecipeToList, ensureList } from '$lib/server/shopping';
 import { isoDate } from '$lib/format';
 import { translate, type Params } from '$lib/i18n/core';
+import { RECIPE_SWITCHES, type RecipeSwitch } from '$lib/types';
 
 export const load = ({ locals, url }) => {
 	const p = url.searchParams;
@@ -59,6 +60,20 @@ export const actions = {
 			let n = 0;
 			for (const id of ids) n += addRecipeToList(list, id, 1, { skipPantry: true });
 			return { bulkDone: t('Added {n} items to your shopping list.', { n }) };
+		}
+		if (op === 'settings') {
+			const key = String(f.get('setting')) as RecipeSwitch;
+			if (!RECIPE_SWITCHES.includes(key)) return fail(400, { bulkError: t('Choose a setting.') });
+			let n = 0;
+			for (const id of ids) {
+				const r = getRecipe(id);
+				if (!r || !canEdit(r, locals.user!)) continue;
+				applySwitches(r.id, { [key]: f.get('value') === 'on' });
+				n++;
+			}
+			const locked = ids.length - n;
+			if (locked) return { bulkDone: t('Changed {n} of {total} (the rest are locked).', { n, total: ids.length }) };
+			return { bulkDone: ids.length === 1 ? t('Updated {n} recipe.', { n }) : t('Updated {n} recipes.', { n }) };
 		}
 		if (op === 'delete') {
 			let n = 0;

@@ -36,13 +36,13 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Tools | ✅ | |
 | Ratings (per user) | ✅ | |
 | Favorites (per user) | ✅ | Favorites filter on home |
-| Timeline / "I made this" | 🟡 | Kitchen journal on each recipe, last-made date shown. No household-wide timeline page; entries can be deleted but not edited, and the made date is always now |
+| Timeline / "I made this" | ✅ | Kitchen journal on each recipe, last-made date shown, and a household-wide **Timeline** page filtered by kind, person, words and dates. Choose the day when logging "I made this"; authors and admins can edit an entry's text and date, or delete it |
 | Timeline photos | ✅ | Add a photo when you log "I made this" |
 | Comments | ✅ | Merged into the journal |
 | Public share link | ✅ | Revocable |
 | Print | ✅ | Print stylesheet |
 | Export single recipe | ✅ | schema.org JSON-LD |
-| Recipe settings (public/locked/disable amounts) | 🟡 | Locked (owner and admins only), don't scale amounts, hide nutrition. "Public" is the share link. No show-assets / landscape / disable-comments switches, household defaults, or bulk “change settings” |
+| Recipe settings (public/locked/disable amounts) | ✅ | Public (the share link), show attachments, landscape view, turn off notes and comments, don't scale amounts, hide nutrition, locked. Each household sets the defaults new recipes start with, and can keep other households from editing its recipes (Settings → Household). Library select mode: **Change settings** on many at once. Mealie's settings come over on import |
 | Recipe actions (custom links) | ✅ | Settings → Site, with `{name}`, `{slug}`, `{id}`, `{url}` placeholders |
 | Bulk actions (tag / categorise / delete / export many) | ✅ | Select on the library: add/remove tag, category, tool, favorite, add to list, export, delete |
 
@@ -66,7 +66,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Filter by category / tag | ✅ | Chips on home |
 | Organiser management pages (rename / merge / delete) | ✅ | Organize page |
 | Cookbooks | ✅ | Saved filters (categories, tags, tools, any/all, favorites, max time, words) listed in the sidebar |
-| Recipe finder | 🟡 | "What can I make?" uses the pantry plus extra ingredients you type. No tool selection |
+| Recipe finder | ✅ | "What can I make?" uses the pantry plus extra ingredients you type, and the tools your household has: recipes needing others come last (or are hidden), with the missing ingredients and tools shown |
 | Search (⌘K and `/`) | ✅ | Name, description, ingredients, tags |
 | Sorting (newest, A–Z, rating, quickest, random) | ✅ | |
 
@@ -168,7 +168,7 @@ An audit of the fork's own pages and API routers (not this file) found these, ro
 | Recipe actions that POST JSON | ⬜ | Link actions only |
 | Custom recipe “extras” fields | ⬜ | Not stored: the Mealie importer drops them |
 | View another person's favorites | ⬜ | |
-| Sign in by user name | 🟡 | Email (or LDAP user name) |
+| Sign in by user name | ✅ | Everyone has a unique user name (chosen at sign-up or in Settings, otherwise made from the email; OIDC and LDAP accounts take the provider's login name). The sign-in form takes either |
 | Meal-plan rules that filter by food or by source household | ⬜ | Rules already belong to a household; they filter by tag, category, day and meal only |
 | Per-household and public cookbooks | ⬜ | Cookbooks are shared site-wide |
 

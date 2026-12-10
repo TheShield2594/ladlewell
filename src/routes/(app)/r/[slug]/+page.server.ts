@@ -1,23 +1,24 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { all, run, uid, get } from '$lib/server/db';
-import { canEdit, deleteRecipe, duplicateRecipe, getRecipe, setUserRecipe } from '$lib/server/recipes';
+import { applySwitches, canEdit, deleteRecipe, duplicateRecipe, getRecipe, recipeSwitches, setShared, setUserRecipe, shareToken } from '$lib/server/recipes';
+import { addEntry, canChangeEntry, deleteEntry, updateEntry } from '$lib/server/journal';
 import { removeAsset, removeImage, storeAsset, storeImage } from '$lib/server/images';
 import { getSetting } from '$lib/server/settings';
 import { emit } from '$lib/server/webhooks';
 import { addRecipeToList, ensureList, lists } from '$lib/server/shopping';
 import { pantryUsage, usePantry } from '$lib/server/pantry';
 import { isoDate } from '$lib/format';
-import { MEALS } from '$lib/types';
+import { MEALS, RECIPE_SWITCHES } from '$lib/types';
 import { translate } from '$lib/i18n/core';
 
 export const load = ({ params, locals }) => {
 	const recipe = getRecipe(params.slug, locals.user!.id);
 	if (!recipe) throw error(404, translate(locals.locale, 'Recipe not found'));
-	const journal = all<Record<string, any>>(
-		`SELECT j.id, j.kind, j.subject, j.body, j.at, j.image, u.name AS who FROM journal j LEFT JOIN users u ON u.id = j.user_id
-		 WHERE j.recipe_id = ? ORDER BY j.at DESC LIMIT 50`, recipe.id
-	);
-	const share = get<{ value: string }>("SELECT value FROM settings WHERE key = ?", `share:${recipe.id}`);
+	type J = { id: string; kind: string; subject: string; body: string; at: string; image: string | null; user_id: string | null; who: string | null };
+	const journal = all<J>(
+		`SELECT j.id, j.kind, j.subject, j.body, j.at, j.image, j.user_id, u.name AS who FROM journal j LEFT JOIN users u ON u.id = j.user_id
+		 WHERE j.recipe_id = ? ${recipe.settings.disableComments ? "AND j.kind = 'made'" : ''} ORDER BY j.at DESC LIMIT 50`, recipe.id
+	).map(({ user_id, ...j }) => ({ ...j, canChange: canChangeEntry({ user_id }, locals.user!) }));
 	const assets = all<{ id: string; name: string; mime: string; size: number }>(
 		'SELECT id, name, mime, size FROM recipe_assets WHERE recipe_id = ? ORDER BY created_at', recipe.id
 	);
@@ -31,7 +32,8 @@ export const load = ({ params, locals }) => {
 		)
 	}));
 	return {
-		recipe, journal, assets, usedIn, actions, lists: lists(locals.user!.householdId), today: isoDate(new Date()), share: share?.value ?? null,
+		recipe, journal, assets, usedIn, actions, lists: lists(locals.user!.householdId), today: isoDate(new Date()), share: shareToken(recipe.id),
+		switches: recipeSwitches(recipe),
 		canEdit: canEdit(recipe, locals.user!),
 		pantry: pantryUsage(recipe.id, locals.user!.householdId)
 	};
@@ -66,7 +68,7 @@ export const actions = {
 		const rid = await recipeId(params.slug);
 		const photo = f.get('photo');
 		const image = photo instanceof File && photo.size ? storeImage(rid, new Uint8Array(await photo.arrayBuffer())) : null;
-		run("INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, image) VALUES (?,?,?,?,?,?,?)", uid(), rid, locals.user!.id, 'made', 'Made this', body, image);
+		addEntry(rid, locals.user!.id, 'made', 'Made this', body, { image, day: String(f.get('day') ?? '') });
 		// Ticked pantry rows: take what was used off the pantry.
 		const uses = f.getAll('pantry').map((n) => ({ id: String(f.get(`pid-${n}`) ?? ''), quantity: Number(String(f.get(`qty-${n}`) ?? '').replace(',', '.')) }));
 		const used = uses.length ? usePantry(locals.user!.householdId, uses) : 0;
@@ -81,8 +83,7 @@ export const actions = {
 	settings: async ({ params, locals, request }) => {
 		const r = guard(params.slug, locals.user, locals.locale);
 		const f = await request.formData();
-		const settings = { locked: f.get('locked') === 'on', disableAmounts: f.get('disableAmounts') === 'on', hideNutrition: f.get('hideNutrition') === 'on' };
-		run('UPDATE recipes SET settings = ? WHERE id = ?', JSON.stringify(settings), r.id);
+		applySwitches(r.id, Object.fromEntries(RECIPE_SWITCHES.map((k) => [k, f.get(k) === 'on'])));
 		return { settingsSaved: true };
 	},
 	asset: async ({ params, locals, request }) => {
@@ -107,13 +108,18 @@ export const actions = {
 	comment: async ({ params, locals, request }) => {
 		const body = String((await request.formData()).get('body') ?? '').trim();
 		if (!body) return fail(400);
-		run("INSERT INTO journal (id, recipe_id, user_id, kind, subject, body) VALUES (?,?,?,?,?,?)", uid(), await recipeId(params.slug), locals.user!.id, 'comment', locals.user!.name, body);
+		const r = getRecipe(params.slug);
+		if (!r) throw error(404);
+		if (r.settings.disableComments) return fail(403);
+		addEntry(r.id, locals.user!.id, 'comment', locals.user!.name, body);
 	},
-	unjournal: async ({ request }) => {
-		const id = String((await request.formData()).get('id'));
-		const j = get<{ image: string | null }>('SELECT image FROM journal WHERE id = ?', id);
-		run('DELETE FROM journal WHERE id = ?', id);
-		removeImage(j?.image);
+	editJournal: async ({ request, locals }) => {
+		const f = await request.formData();
+		if (!updateEntry(String(f.get('id')), locals.user!, { body: String(f.get('body') ?? ''), day: String(f.get('day') ?? '') })) return fail(403);
+		return { journalSaved: true };
+	},
+	unjournal: async ({ request, locals }) => {
+		if (!deleteEntry(String((await request.formData()).get('id')), locals.user!)) return fail(403);
 	},
 	list: async ({ params, request, locals }) => {
 		const f = await request.formData();
@@ -131,15 +137,10 @@ export const actions = {
 		return { planned: date };
 	},
 	share: async ({ params }) => {
-		const id = await recipeId(params.slug);
-		const token = crypto.randomUUID().replace(/-/g, '');
-		run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', `share:${id}`, token);
-		run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', `sharetoken:${token}`, id);
+		setShared(await recipeId(params.slug), true);
 	},
 	unshare: async ({ params }) => {
-		const id = await recipeId(params.slug);
-		const t = get<{ value: string }>('SELECT value FROM settings WHERE key = ?', `share:${id}`);
-		if (t) run('DELETE FROM settings WHERE key IN (?, ?)', `share:${id}`, `sharetoken:${t.value}`);
+		setShared(await recipeId(params.slug), false);
 	},
 	delete: async ({ params, locals }) => {
 		const r = guard(params.slug, locals.user, locals.locale);

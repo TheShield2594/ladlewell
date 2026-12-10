@@ -87,13 +87,31 @@
 			<button class="btn">{t('Find')}</button>
 		</form>
 		<p class="muted small">{t('Recipes you can make with what you have, fewest missing ingredients first. Salt, pepper, oil and water are assumed.')}</p>
+		{#if data.allTools.length}
+			<details class="tools card" open={!data.tools.picked}>
+				<summary class="small">
+					<b>{t('Your tools')}</b>
+					<span class="muted">{#if !data.tools.picked}{t('Pick the ones you have, and recipes needing others come last.')}{:else if data.tools.hideMissing}{t('{n} of {total} · recipes needing others are hidden', { n: data.tools.owned.length, total: data.allTools.length })}{:else}{t('{n} of {total} · recipes needing others come last', { n: data.tools.owned.length, total: data.allTools.length })}{/if}</span>
+				</summary>
+				<form method="POST" action="?/tools" use:enhance={() => async ({ update }) => update({ reset: false })} class="stack" style="gap:10px">
+					<div class="toolchips">
+						{#each data.allTools as tool (tool.slug)}
+							<label class="toolchip"><input type="checkbox" name="tool" value={tool.slug} checked={data.tools.owned.includes(tool.slug)} /> {tool.name}</label>
+						{/each}
+					</div>
+					<label class="row small"><input type="checkbox" name="hideMissing" checked={data.tools.hideMissing} /> {t('Hide recipes that need a tool I don’t have')}</label>
+					<div class="row"><button class="btn sm">{t('Save tools')}</button>{#if form?.toolsSaved}<span class="muted small">{t('Saved.')}</span>{/if}</div>
+				</form>
+			</details>
+		{/if}
 		<div class="ideas">
 			{#each data.ideas as r (r.slug)}
 				<a class="idea card" href="/r/{r.slug}">
 					<span class="thumb"><Plate src={r.image} /></span>
 					<span class="stack" style="gap:4px">
 						<span class="serif nm2">{r.name}</span>
-						<span class="small">{#if r.missing.length}<span class="muted">{t('Missing:')}</span> {r.missing.join(', ')}{:else}<b>{t('You have everything')}</b>{/if}</span>
+						<span class="small">{#if r.missing.length}<span class="muted">{t('Missing:')}</span> {r.missing.join(', ')}{:else}<b>{t('You have every ingredient')}</b>{/if}</span>
+						{#if r.missingTools.length}<span class="small needs"><Icon name="pot" size={13} /> {t('Needs: {tools}', { tools: r.missingTools.join(', ') })}</span>{/if}
 					</span>
 				</a>
 			{:else}
@@ -128,4 +146,13 @@
 	.idea { display: flex; gap: 14px; align-items: center; padding: 12px; text-decoration: none; }
 	.thumb { width: 64px; flex: none; }
 	.nm2 { font-size: 17px; }
+	.tools { padding: 12px 14px; }
+	.tools summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 10px; list-style-position: inside; }
+	.tools[open] summary { margin-bottom: 12px; }
+	.toolchips { display: flex; flex-wrap: wrap; gap: 6px; }
+	.toolchip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 14px; cursor: pointer; }
+	.toolchip:has(input:checked) { background: var(--text); color: var(--surface); border-color: var(--text); }
+	.toolchip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+	.toolchip:focus-within { outline: 2px solid var(--ember); outline-offset: 2px; }
+	.needs { color: var(--ember); display: inline-flex; align-items: center; gap: 4px; }
 </style>
