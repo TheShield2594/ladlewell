@@ -96,9 +96,9 @@ export function canEditPermissions(actor: { id: string; isAdmin: boolean; househ
 	return actor.can.manageHousehold && !target.is_admin && target.household_id === actor.householdId;
 }
 
-type UserRow = PermRow & { id: string; name: string; email: string; username: string | null; household_id: string; locale: string | null };
+type UserRow = PermRow & { id: string; name: string; email: string; username: string | null; household_id: string; locale: string | null; avatar: string | null };
 const toUser = (r: UserRow) => ({
-	id: r.id, name: r.name, email: r.email, username: r.username ?? '', isAdmin: !!r.is_admin, householdId: r.household_id, locale: r.locale, can: permissionsOf(r)
+	id: r.id, name: r.name, email: r.email, username: r.username ?? '', isAdmin: !!r.is_admin, householdId: r.household_id, locale: r.locale, avatar: r.avatar, can: permissionsOf(r)
 });
 export type SignedInUser = ReturnType<typeof toUser>;
 
@@ -109,13 +109,14 @@ export function mayOpenSettings(user: SignedInUser | null, path: string) {
 	if (path === '/settings/household' || path.startsWith('/settings/household/')) return user.can.invite || user.can.manageHousehold;
 	return false;
 }
-const USER_COLS = 'u.id, u.name, u.email, u.username, u.is_admin, u.household_id, u.locale, u.can_invite, u.can_manage, u.can_organize, u.can_manage_household';
+const USER_COLS = 'u.id, u.name, u.email, u.username, u.is_admin, u.household_id, u.locale, u.avatar, u.can_invite, u.can_manage, u.can_organize, u.can_manage_household';
 
 export function startSession(userId: string, cookies: Cookies, secure: boolean) {
 	const id = randomBytes(32).toString('base64url');
 	const expires = Date.now() + SESSION_DAYS * 86400_000;
 	run('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)', id, userId, expires);
 	cookies.set(SESSION_COOKIE, id, { path: '/', httpOnly: true, sameSite: 'lax', secure, maxAge: SESSION_DAYS * 86400 });
+	return id;
 }
 
 export function endSession(cookies: Cookies) {

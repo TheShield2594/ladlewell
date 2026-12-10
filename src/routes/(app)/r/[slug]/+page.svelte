@@ -1,10 +1,11 @@
 <script lang="ts">
+	import Avatar from '$lib/components/Avatar.svelte';
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
 	import Plate from '$lib/components/Plate.svelte';
 	import Stars from '$lib/components/Stars.svelte';
 	import RecipeSwitches from '$lib/components/RecipeSwitches.svelte';
-	import { formatMinutes, ingredientColumns, formatQuantity, convertible, substitutesOf, type UnitSystem } from '$lib/format';
+	import { formatMinutes, ingredientColumns, formatQuantity, convertible, physicalOf, substitutesOf, type UnitSystem } from '$lib/format';
 	import { onMount } from 'svelte';
 	import { MEALS } from '$lib/types';
 	import { page } from '$app/state';
@@ -19,7 +20,7 @@
 	let units = $state<UnitSystem>('original');
 	onMount(() => { units = (localStorage.getItem('units') as UnitSystem) || 'original'; });
 	function setUnits(u: UnitSystem) { units = u; localStorage.setItem('units', u); }
-	const hasConvertible = $derived(r.ingredients.some((i) => convertible(i.unit, i.meta?.unitAbbreviation)));
+	const hasConvertible = $derived(r.ingredients.some((i) => convertible(i.unit, physicalOf(i.meta))));
 	let madeOpen = $state(false);
 	let editingEntry = $state<string | null>(null);
 	const landscape = $derived(!!r.settings.landscapeView && !!r.image);
@@ -342,7 +343,7 @@
 							</form>
 						{:else}
 							<div class="stack" style="gap:2px;flex:1">
-								<span class="small muted">{j.kind === 'made' ? (j.who ? t('{name} made it', { name: j.who }) : t('Made it')) : j.who || j.subject} · {new Date(j.at + 'Z').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+								<span class="small muted">{#if j.who}<Avatar name={j.who} image={j.avatar} size={20} />{' '}{/if}{j.kind === 'made' ? (j.who ? t('{name} made it', { name: j.who }) : t('Made it')) : j.who || j.subject} · {new Date(j.at + 'Z').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })}</span>
 								{#if j.body}<p>{j.body}</p>{:else if j.subject && j.kind !== 'made'}<p>{j.subject}</p>{/if}
 								{#if j.image}<a href="/images/{j.image}" target="_blank"><img class="jphoto" src="/images/{j.image}" alt={t('How it turned out')} loading="lazy" /></a>{/if}
 							</div>

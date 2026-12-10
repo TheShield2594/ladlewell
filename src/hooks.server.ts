@@ -1,5 +1,8 @@
 import { redirect, type Handle } from '@sveltejs/kit';
-import { mayOpenSettings, SESSION_COOKIE, userCount, userFromSession, userFromToken } from '$lib/server/auth';
+import { endSession, mayOpenSettings, SESSION_COOKIE, startSession, userCount, userFromSession, userFromToken } from '$lib/server/auth';
+import { peerAddress, proxyAuthConfig, proxyIdentity, proxySignIn } from '$lib/server/proxy-auth';
+import { get } from '$lib/server/db';
+import { SignInRefused } from '$lib/server/sso';
 import { startScheduler } from '$lib/server/scheduler';
 import { fromAcceptLanguage, isLocale } from '$lib/i18n/core';
 
@@ -12,6 +15,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const bearer = auth?.match(/^Bearer\s+(\S+)$/i)?.[1];
 	event.locals.user = bearer ? userFromToken(bearer) : userFromSession(event.cookies.get(SESSION_COOKIE));
 	const path = event.url.pathname;
+	// Sign-out always runs, so someone the proxy now refuses can still sign out.
+	if (!bearer && !path.startsWith('/auth/reverse-proxy') && path !== '/logout') {
+		const refused = proxySession(event);
+		if (refused) return new Response(refused, { status: 403, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+	}
 	const isPublic = PUBLIC.some((p) => path.startsWith(p));
 	if (!event.locals.user && !isPublic) {
 		if (path.startsWith('/api/') || bearer) return new Response(JSON.stringify({ error: bearer ? 'Invalid token' : 'Not signed in' }), { status: 401, headers: { 'content-type': 'application/json' } });
@@ -27,3 +35,40 @@ export const handle: Handle = async ({ event, resolve }) => {
 	res.headers.set('referrer-policy', 'same-origin');
 	return res;
 };
+
+/**
+ * Behind a trusted sign-in proxy, its header decides who is signed in: a new session when there's
+ * none, and a fresh one when the proxy now vouches for someone else. Returns a refusal message, if any.
+ */
+function proxySession(event: Parameters<Handle>[0]['event']): string | null {
+	const c = proxyAuthConfig();
+	if (!c) return null;
+	const peer = peerAddress(event);
+	try {
+		const who = proxyIdentity(c, peer, event.request.headers);
+		if (!who) return null;
+		if (event.locals.user) {
+			const linked = get<{ id: string }>("SELECT id FROM users WHERE auth_provider = 'proxy' AND auth_subject = ?", who.subject);
+			if (linked?.id === event.locals.user.id) {
+				// Same person: still apply a change of admin group right away.
+				if (who.admin !== null && who.admin !== event.locals.user.isAdmin) {
+					proxySignIn(peer, event.request.headers);
+					event.locals.user = userFromSession(event.cookies.get(SESSION_COOKIE));
+				}
+				return null;
+			}
+			endSession(event.cookies);
+		}
+		const userId = proxySignIn(peer, event.request.headers);
+		if (!userId) return null;
+		event.locals.user = userFromSession(startSession(userId, event.cookies, event.url.protocol === 'https:'));
+		return null;
+	} catch (e) {
+		if (e instanceof SignInRefused) {
+			if (event.locals.user) endSession(event.cookies);
+			event.locals.user = null;
+			return e.message;
+		}
+		throw e;
+	}
+}

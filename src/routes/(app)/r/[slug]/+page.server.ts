@@ -14,9 +14,9 @@ import { translate } from '$lib/i18n/core';
 export const load = ({ params, locals }) => {
 	const recipe = getRecipe(params.slug, locals.user!.id);
 	if (!recipe) throw error(404, translate(locals.locale, 'Recipe not found'));
-	type J = { id: string; kind: string; subject: string; body: string; at: string; image: string | null; user_id: string | null; who: string | null };
+	type J = { id: string; kind: string; subject: string; body: string; at: string; image: string | null; user_id: string | null; who: string | null; avatar: string | null };
 	const journal = all<J>(
-		`SELECT j.id, j.kind, j.subject, j.body, j.at, j.image, j.user_id, u.name AS who FROM journal j LEFT JOIN users u ON u.id = j.user_id
+		`SELECT j.id, j.kind, j.subject, j.body, j.at, j.image, j.user_id, u.name AS who, u.avatar FROM journal j LEFT JOIN users u ON u.id = j.user_id
 		 WHERE j.recipe_id = ? ${recipe.settings.disableComments ? "AND j.kind = 'made'" : ''} ORDER BY j.at DESC LIMIT 50`, recipe.id
 	).map(({ user_id, ...j }) => ({ ...j, canChange: canChangeEntry({ user_id }, locals.user!) }));
 	const assets = all<{ id: string; name: string; mime: string; size: number }>(

@@ -1,3 +1,4 @@
+import { removeAvatar } from '$lib/server/avatars';
 import { fail } from '@sveltejs/kit';
 import { translate } from '$lib/i18n/core';
 import { all, get, run, tx } from '$lib/server/db';
@@ -6,7 +7,7 @@ import { householdPreferences, setHouseholdPreferences, siteSettings } from '$li
 import { RECIPE_SWITCHES } from '$lib/types';
 import { canEditPermissions, createInvite, createReset, createUser, permissionsOf, PERMISSIONS, setPermissions, unlockUser, usernameProblem } from '$lib/server/auth';
 
-type Member = { id: string; name: string; email: string; username: string | null; is_admin: number; created_at: string; household_id: string; auth_provider: string | null;
+type Member = { id: string; name: string; email: string; username: string | null; avatar: string | null; is_admin: number; created_at: string; household_id: string; auth_provider: string | null;
 	can_invite: number; can_manage: number; can_organize: number; can_manage_household: number; locked_until: number | null };
 
 export const load = ({ locals }) => {
@@ -23,7 +24,7 @@ export const load = ({ locals }) => {
 				.map((h) => [h.id, householdPreferences(h.id)])
 		),
 		members: all<Member>(
-			`SELECT id, name, email, username, is_admin, created_at, household_id, auth_provider, can_invite, can_manage, can_organize, can_manage_household,
+			`SELECT id, name, email, username, avatar, is_admin, created_at, household_id, auth_provider, can_invite, can_manage, can_organize, can_manage_household,
 			 CASE WHEN locked_until > ? THEN locked_until END AS locked_until FROM users ${scope} ORDER BY created_at`, Date.now(), ...scoped
 		).map(({ can_invite, can_manage, can_organize, can_manage_household, ...m }) => ({
 			...m, can: permissionsOf({ is_admin: m.is_admin, can_invite, can_manage, can_organize, can_manage_household }),
@@ -172,6 +173,7 @@ export const actions = {
 		if (!locals.user!.isAdmin) return refuse(locals.locale);
 		const id = String((await request.formData()).get('id'));
 		if (id === locals.user!.id) return fail(400, { memberError: translate(locals.locale, 'You can’t remove yourself.') });
+		removeAvatar(id);
 		run('DELETE FROM users WHERE id = ?', id);
 	}
 };

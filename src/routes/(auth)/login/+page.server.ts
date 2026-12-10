@@ -1,3 +1,4 @@
+import { safeNext } from '$lib/server/next';
 import { fail, redirect } from '@sveltejs/kit';
 import { findLogin, lockedUntil, recordFailedSignIn, recordUnknownFailure, startSession, unknownLockedUntil, unlockUser, userCount, verifyPassword } from '$lib/server/auth';
 import { siteSettings } from '$lib/server/settings';
@@ -72,6 +73,6 @@ export const actions = {
 		unlockUser(userId);
 		startSession(userId, cookies, url.protocol === 'https:');
 		const next = url.searchParams.get('next');
-		throw redirect(303, next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
+		throw redirect(303, safeNext(next));
 	}
 };

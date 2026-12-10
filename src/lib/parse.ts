@@ -141,16 +141,24 @@ export function parseIngredient(line: string): Ingredient {
 	return { quantity: num.value, unit, food: food || null, note: note || null, originalText: original };
 }
 
+// Hour, minute and second words in the languages Ladlewell speaks ("20 Minuten", "1 hora", "20 хвилин", "20分").
+const HOUR = 'hours?|hrs?|stunden?|std|horas?|heures?|ore|ora|uur|uren|godzin[ay]?|godz|hodin[ay]?|hod|timer?|timmar|timme|óra|órá(?:ig|t)?|годин[иу]?|год';
+const MIN = 'minutes?|mins?|minuten?|minutos?|minuti|minuto|minuty|minut|minuter|minutter|perc(?:ig|et)?|хвилин[иу]?|хв';
+const SEC = 'seconds?|secs?|sekunden?|segundos?|secondes?|secondi|seconden|sekund[ay]?|sekunder|másodperc(?:ig|et)?|секунд[иу]?|сек';
+// Japanese and Chinese ones, which need no space or word end after them ("20分煮る").
+const CJK = '時間|小时|小時|個小時|分钟|分鐘|分間|分|秒';
+const UNIT_KIND = (u: string) => (new RegExp(`^(?:${HOUR}|時間|小时|小時|個小時)$`, 'iu').test(u) ? 3600 : new RegExp(`^(?:${SEC}|秒)$`, 'iu').test(u) ? 1 : 60);
+
 /** Pull the first timer out of an instruction, e.g. "simmer for 20 minutes" → 1200. */
+
 export function findTimer(text: string): number | null {
-	const unit = String.raw`(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(\d+(?:\.\d+)?))?\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?)\b`;
-	const m = text.match(new RegExp(`${unit}(?:\\s*(?:and|,)?\\s*${unit})*`, 'i'));
+	const unit = String.raw`(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|to|bis|a|à|tot|do|til|till|és|до|～|~)\s*(\d+(?:[.,]\d+)?))?\s*((?:${HOUR}|${MIN}|${SEC})(?![\p{L}])|${CJK})`;
+	const m = text.match(new RegExp(`${unit}(?:\\s*(?:and|und|y|et|e|en|i|a|og|och|és|і|и|,)?\\s*${unit})*`, 'iu'));
 	if (!m) return null;
 	let total = 0;
-	for (const part of m[0].matchAll(new RegExp(unit, 'gi'))) {
-		const n = parseFloat(part[2] ?? part[1]);
-		const u = part[3][0].toLowerCase();
-		total += u === 'h' ? n * 3600 : u === 's' ? n : n * 60;
+	for (const part of m[0].matchAll(new RegExp(unit, 'giu'))) {
+		const n = parseFloat((part[2] ?? part[1]).replace(',', '.'));
+		total += n * UNIT_KIND(part[3]);
 	}
 	return Math.round(total) || null;
 }

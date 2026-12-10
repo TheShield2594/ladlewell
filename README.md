@@ -12,12 +12,12 @@
 - **Recipes.** Import from any recipe website, paste text, HTML or JSON, write them by hand, read a cookbook page from a photo or ask AI for one (with an AI provider), or bring a whole library over (see below). Link sub-recipes with `[[Recipe name]]`, attach PDFs and scans, switch between metric and US units, duplicate, lock, and tag or delete many at once. Ingredients are parsed into amount / unit / food, so recipes **scale** and **shop** properly. Sections, notes, nutrition, tools, tags and categories are all supported, and any ingredient can list **substitutes** (“or Greek yogurt”). The **ingredient parser** page lets you fix amount / unit / food / note line by line (by rules or with AI) and pick exactly which ingredients each step uses.
 - **Cook mode.** One step at a time on a full screen. The plate sits inside a progress ring, with a big countdown under it. Timers are picked up from the step text ("simmer for 20 minutes"), several can run at once, and you get a chime, a vibration and a notification when one finishes. It also highlights the ingredients the step uses, keeps the screen awake, and lets you move with swipes or the arrow keys.
 - **Kitchen journal.** Log "I made this" with a photo and notes for next time. Ratings and favorites are per person.
-- **Cookbooks.** Saved shelves (by category, tag, tool, time or favorites) in the sidebar that fill themselves as you add recipes. **Organize** renames and merges tags, categories, tools, foods and units everywhere at once, and keeps food and unit records: plurals, other names, abbreviations, fraction display, each food's aisle, “always on hand” and substitutes, with starter sets in every supported language.
+- **Cookbooks.** Saved shelves (by category, tag, tool, time or favorites) in the sidebar that fill themselves as you add recipes. **Organize** renames and merges tags, categories, tools, foods and units everywhere at once, and keeps food and unit records: plurals, other names, abbreviations, fraction display, each food's aisle, “always on hand” and substitutes, with starter sets in English, German, Spanish, French, Italian, Dutch and Portuguese.
 - **Meal plan.** A week view with breakfast through dessert. You can drag entries between days, add a note-only entry ("eating out"), or press "surprise me" to get a recipe you haven't cooked lately. **Rules** (e.g. Friday dinner → #pizza) steer the picks, **Fill the week** plans every empty dinner, and a private **calendar feed** puts the plan in your phone's calendar. **Shop for the week** builds the list in one tap.
 - **Shopping lists.** Items are grouped by colour-coded aisles in each list's own store order (change an item's aisle and it's remembered), and ingredients merge across recipes. The list shows which recipes are on it, and taking one off removes only what it added. Tap to edit, drag to reorder. Anything already in the pantry is skipped. The list keeps working offline (changes queue up and sync when you're back). **Put away** moves checked items into the pantry.
 - **Pantry.** Track locations, use-by dates and minimum stock, and send whatever is running low to your list with **Restock**. Recipes show what the pantry has, and “I made this” takes what you used off it. **What can I make?** ranks recipes by what you already have.
 - **Households.** Several households can share one server: recipes, cookbooks and foods are shared, while each household keeps its own meal plan, shopping lists, pantry, rules and webhooks. Accounts come by invite link (emailed if you set up SMTP), with **Forgot password** by email, sign-in with **OpenID Connect** (Authentik, Authelia, Keycloak, Google…) or **LDAP**, light and dark themes, ⌘K / `/` search, share links for single recipes, printing, PDF downloads of a recipe or a whole cookbook, and a full export. Recipes you've opened work offline.
-- **Languages.** English, Deutsch, Español, Français, Italiano, Nederlands and Português. Each person picks theirs in Settings, otherwise the browser's language is used. Adding a language is one JSON file in `src/lib/i18n/`; `npm run i18n` shows what's missing.
+- **Languages.** English, Deutsch, Español, Français, Italiano, Nederlands, Português, Polski, Čeština, Magyar, Svenska, Dansk, Norsk bokmål, Українська, 日本語 and 简体中文. Each person picks theirs in Settings, otherwise the browser's language is used. Adding a language is one JSON file in `src/lib/i18n/`; `node scripts/i18n.mjs --missing <code>` lists every key a new or incomplete one needs. PDFs use English labels for languages their fonts can't show (Ukrainian, Japanese, Chinese, Polish).
 - **On your phone.** Add it to your iPhone or Android home screen and it opens full-screen like an app, with your own logo as the icon if you upload one (Settings → Site).
 - **Admin.** Your own logo, scheduled full backups with restore, webhooks (daily meal plan and events), API tokens with a REST API (reference at `/api/docs`), an OpenAI-compatible AI provider (OpenAI, OpenRouter or a local Ollama), and a maintenance page.
 
@@ -75,7 +75,7 @@ npm run check      # type-check
 | `ORIGIN` | | Public URL, needed behind a proxy or on another host/port |
 | `PORT` | `3000` | |
 | `BODY_SIZE_LIMIT` | `Infinity` in Docker | Max upload size, which large Mealie backups need |
-| `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_VISION_MODEL` | | Optional AI provider; overrides Settings → AI |
+| `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_VISION_MODEL` | | Optional AI provider, listed first in Settings → AI (more can be added there, each with its own headers, parameters and timeout) |
 | `LADLEWELL_BLOCK_PRIVATE_NETWORKS` | | Set to `true` to stop webhooks and recipe actions reaching home-network addresses (10.x, 192.168.x…). Localhost and loopback, link-local and cloud-metadata addresses are always refused (the server's own LAN address is a home-network address) |
 | `LADLEWELL_NO_SCHEDULER` | | Set to turn off scheduled backups and daily webhooks (e.g. on a second instance) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY` (`starttls`, `tls` or `none`), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | | Outgoing email; overrides Settings → Site → Email |
@@ -103,6 +103,22 @@ These use the same names as Mealie's, so an existing Mealie setup can be copied 
 | `LDAP_ENABLE_STARTTLS`, `LDAP_TLS_INSECURE`, `LDAP_TLS_CACERTFILE` | | |
 
 Existing accounts are matched by email, so people keep their ratings and favorites when you switch them to single sign-on.
+
+#### Reverse proxy sign-in
+
+If a proxy in front of Ladlewell already signs people in (Authelia, Authentik's proxy outpost, oauth2-proxy…), Ladlewell can trust the user header it sets. The header is only believed on connections that come straight from an address in `REVERSE_PROXY_TRUSTED_PROXIES`; from anywhere else it is ignored. Accounts are made or linked (by email) as with OpenID Connect. Signing in happens on any page; `/auth/reverse-proxy?next=/plan` does it explicitly.
+
+| Env var | Default | |
+| --- | --- | --- |
+| `REVERSE_PROXY_TRUSTED_PROXIES` | | Required. The proxy's addresses or ranges, comma-separated, e.g. `172.18.0.0/16, 10.0.0.5` |
+| `REVERSE_PROXY_AUTH_ENABLED` | on when trusted proxies are set | |
+| `REVERSE_PROXY_USER_HEADER` | `Remote-User` | The user name; also the email if it looks like one |
+| `REVERSE_PROXY_EMAIL_HEADER`, `REVERSE_PROXY_NAME_HEADER`, `REVERSE_PROXY_GROUPS_HEADER` | `Remote-Email`, `Remote-Name`, `Remote-Groups` | Groups are comma-separated |
+| `REVERSE_PROXY_USER_GROUP`, `REVERSE_PROXY_ADMIN_GROUP` | | Only let a group in / make a group admins |
+| `REVERSE_PROXY_SIGNUP_ENABLED` | `true` | Make accounts for new people on first sign-in |
+| `REVERSE_PROXY_LOGOUT_URL` | | Where **Sign out** goes, e.g. your proxy's own logout page (otherwise its header signs you straight back in) |
+
+Make sure the proxy removes these headers from what clients send, and that nothing but the proxy can reach Ladlewell from a trusted address.
 
 To upgrade, `docker compose pull && docker compose up -d`; the database is migrated on start. Releases and their notes are on the [Releases page](https://github.com/TheShield2594/ladlewell/releases).
 

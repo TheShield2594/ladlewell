@@ -3,7 +3,7 @@
  *
  * Text is set in PDF's built-in Helvetica plus Playfair Display for headings, so it covers the
  * Western European languages Ladlewell speaks; characters those fonts lack are spelled out (⅓ → 1/3)
- * or left out. Photos are included when they are JPEG or PNG.
+ * or left out, and labels in a language they can't show (Ukrainian, Japanese…) are in English. Photos are included when they are JPEG or PNG.
  */
 import PDFDocument from 'pdfkit';
 import { createRequire } from 'node:module';
@@ -48,6 +48,16 @@ export function pdfText(s: string | null | undefined): string {
 		}
 	}
 	return out;
+}
+
+/** The page's labels in the reader's language when the fonts can show it (Cyrillic, CJK or ł can’t be; ř is set as r), in English otherwise. */
+export function pdfTranslator(locale: string | null | undefined) {
+	return (key: string, params?: Params) => {
+		const s = translate(locale, key);
+		const fold = (c: string) => c.normalize('NFKD').replace(/[̀-ͯ]/g, '');
+		const shown = [...s].every((c) => ok(c) || c in SPELL || [...fold(c)].every(ok));
+		return translate(shown ? locale : 'en', key, params);
+	};
 }
 
 /* ───────────── fonts ───────────── */
@@ -258,7 +268,7 @@ const newDoc = (title: string, site: string) =>
 	new PDFDocument({ size: A4, margin: M, bufferPages: true, autoFirstPage: true, info: { Title: pdfText(title), Creator: pdfText(site), Producer: 'Ladlewell' } });
 
 export async function recipePdf(r: Recipe, opts: { site: string; locale?: string | null }): Promise<Uint8Array> {
-	const t = (key: string, params?: Params) => translate(opts.locale, key, params);
+	const t = pdfTranslator(opts.locale);
 	const doc = newDoc(r.name, opts.site);
 	const serifFor = setup(doc);
 	drawRecipe(doc, r, t, serifFor, opts.locale ?? null);
@@ -273,7 +283,7 @@ export async function cookbookPdf(
 	recipes: Recipe[],
 	opts: { site: string; locale?: string | null; total?: number }
 ): Promise<Uint8Array> {
-	const t = (key: string, params?: Params) => translate(opts.locale, key, params);
+	const t = pdfTranslator(opts.locale);
 	const doc = newDoc(book.name, opts.site);
 	const serifFor = setup(doc);
 	const W = width(doc);

@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
 	import Plate from '$lib/components/Plate.svelte';
+	import Avatar from '$lib/components/Avatar.svelte';
 	import { t, tn, locale } from '$lib/i18n';
 
 	let { data } = $props();
@@ -85,7 +86,7 @@
 									</div>
 								</form>
 							{:else}
-								<span class="small muted">{heading(e)}</span>
+								<span class="small muted">{#if e.who}<Avatar name={e.who} image={e.avatar} size={20} />{' '}{/if}{heading(e)}</span>
 								{#if e.body}<p>{e.body}</p>{/if}
 								{#if e.image}<a href="/images/{e.image}" target="_blank"><img class="photo" src="/images/{e.image}" alt={t('How it turned out')} loading="lazy" /></a>{/if}
 							{/if}
