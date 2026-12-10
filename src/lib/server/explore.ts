@@ -11,6 +11,15 @@ import type { Ingredient } from '$lib/types';
  */
 export const exploreEnabled = () => siteSettings().publicExplore;
 
+/** Recipes per explore page */
+export const EXPLORE_PAGE = 48;
+/** The ?page= of a URL as a whole number from 1 to 10000; anything else is page 1. */
+export function pageNumber(params: URLSearchParams) {
+	const n = Number(params.get('page'));
+	return Number.isSafeInteger(n) && n >= 1 && n <= 10_000 ? n : 1;
+}
+export const pageOffset = (params: URLSearchParams) => (pageNumber(params) - 1) * EXPLORE_PAGE;
+
 const isPublic = (recipeId: string) => !!get('SELECT 1 FROM settings WHERE key = ?', `share:${recipeId}`);
 
 /** A recipe summary without anyone's rating or favorite. */
@@ -23,7 +32,8 @@ export function exploreRecipes(params: URLSearchParams, page: { limit?: number; 
 	const query: ListQuery = {
 		...within, q: [within.q, q].filter(Boolean).join(' ') || undefined,
 		tags: [...(within.tags ?? []), ...tags], categories: [...(within.categories ?? []), ...categories], tools: [...(within.tools ?? []), ...tools], foods,
-		tagsAll, categoriesAll, toolsAll, foodsAll,
+		// A cookbook keeps its own match mode; the URL's applies to plain searches.
+		...(within.requireAll === undefined ? { tagsAll, categoriesAll, toolsAll, foodsAll } : {}),
 		sort: sort === 'rating' || sort === 'made' ? 'name' : sort, seed,
 		favorites: false, favoritesOf: null, ratingsOf: null, publicOnly: true,
 		limit: Math.min(Math.max(1, page.limit ?? 48), 200), offset: Math.max(0, page.offset ?? 0)
@@ -51,7 +61,7 @@ export function exploreRecipe(slug: string) {
 		slug: r.slug, name: r.name, description: r.description, image: r.image, sourceUrl: r.sourceUrl,
 		prepMinutes: r.prepMinutes, cookMinutes: r.cookMinutes, totalMinutes: r.totalMinutes, servings: r.servings, yieldText: r.yieldText, cookTemp: r.cookTemp,
 		nutrition: settings.hideNutrition ? null : r.nutrition,
-		ingredients: settings.disableAmounts ? ingredients.map((i) => ({ ...i, quantity: null, unit: null })) : ingredients,
+		ingredients,
 		steps: r.steps.map(({ text, section, timerSeconds }) => ({ text, section, timerSeconds })),
 		notes: r.notes, tags: r.tags, categories: r.categories, tools: r.tools
 	};
@@ -66,7 +76,8 @@ export function exploreCookbooks() {
 	return cookbooks()
 		.filter((c) => c.public)
 		.map((c) => {
-			const res = listRecipes(null, { ...toQuery(c.filter), favorites: false, publicOnly: true, limit: 4 });
+			// Favorites are personal, so a cookbook of them holds nothing here (as on its own page).
+			const res = c.filter.favorites ? { total: 0, items: [] } : listRecipes(null, { ...toQuery(c.filter), favorites: false, publicOnly: true, limit: 4 });
 			return { ...publicBook(c), total: res.total, covers: res.items.map((r) => r.image) };
 		});
 }
@@ -76,9 +87,9 @@ export function exploreCookbook(slug: string, params: URLSearchParams) {
 	if (!exploreEnabled()) return null;
 	const c = findCookbook(slug);
 	if (!c?.public) return null;
-	const within = { ...toQuery(c.filter), favorites: false };
+	const within = { ...toQuery(c.filter), requireAll: !!c.filter.requireAll, favorites: false };
 	// Only the sort comes from the URL: the cookbook's own filter decides what's in it.
 	const sort = new URLSearchParams({ sort: params.get('sort') ?? 'name' });
-	const results = c.filter.favorites ? { total: 0, items: [] } : exploreRecipes(sort, { limit: 200 }, within)!;
+	const results = c.filter.favorites ? { total: 0, items: [] } : exploreRecipes(sort, { limit: EXPLORE_PAGE, offset: pageOffset(params) }, within)!;
 	return { book: publicBook(c), results };
 }

@@ -17,7 +17,7 @@
 		for (const k of ['category', 'tag', 'page']) u.delete(k);
 		return u.toString() ? `?${u}` : '/explore';
 	});
-	const pages = $derived(Math.ceil(data.results.total / 48));
+	const pages = $derived(Math.ceil(data.results.total / data.perPage));
 </script>
 
 <svelte:head><title>{t('Explore')} · {data.siteName}</title></svelte:head>

@@ -4,7 +4,7 @@
 	type Term = { name: string; slug: string; count: number };
 	let { name = '', description = '', filter = {}, terms, action = '', submit, households = [], household = '', isPublic = false, explore = false }: {
 		name?: string; description?: string; filter?: CookbookFilter; terms: { categories: Term[]; tags: Term[]; tools: Term[] }; action?: string; submit?: string;
-		/** Every household, to choose who sees the cookbook ("" is everyone) */
+		/** The households this person may give the cookbook to ("" is everyone); empty when there's only one household */
 		households?: { id: string; name: string }[]; household?: string | null; isPublic?: boolean;
 		/** Whether the site's explore pages are on */
 		explore?: boolean;
@@ -40,7 +40,7 @@
 		<label class="field"><span>{t('Words to search for')}</span><input class="input" name="q" value={filter.q ?? ''} placeholder={t('e.g. chicken')} /></label>
 	</div>
 	<div class="row">
-		{#if households.length > 1}
+		{#if households.length}
 			<label class="row small">{t('Who sees it')}
 				<select class="select sm" name="household">
 					<option value="" selected={!household}>{t('Every household')}</option>

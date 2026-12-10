@@ -75,6 +75,24 @@ describe('sign-in lockout', () => {
 		expect(get<{ login_attempts: number }>('SELECT login_attempts FROM users WHERE id = ?', ben)!.login_attempts).toBe(1);
 	});
 
+	it('keeps a running lock when a late wrong password arrives', () => {
+		const t0 = 5_000_000;
+		auth.unlockUser(ben);
+		for (let i = 0; i < 3; i++) auth.recordFailedSignIn(ben, policy, t0);
+		expect(auth.recordFailedSignIn(ben, policy, t0 + 1000)).toBe(t0 + 15 * 60_000);
+		expect(auth.lockedUntil(ben, t0 + 2000)).toBe(t0 + 15 * 60_000);
+		auth.unlockUser(ben);
+	});
+
+	it('locks names without an account the same way, so a lock doesn’t reveal accounts', () => {
+		const t0 = 7_000_000;
+		expect(auth.recordUnknownFailure('Nobody@x.test', policy, t0)).toBeNull();
+		expect(auth.recordUnknownFailure('nobody@x.test', policy, t0)).toBeNull();
+		expect(auth.recordUnknownFailure('nobody@x.test', policy, t0)).toBe(t0 + 15 * 60_000);
+		expect(auth.unknownLockedUntil('NOBODY@x.test', t0 + 1)).toBe(t0 + 15 * 60_000);
+		expect(auth.unknownLockedUntil('nobody@x.test', t0 + 16 * 60_000)).toBeNull();
+	});
+
 	it('is cleared by an unlock (a good sign-in, a reset or an admin) and can be turned off', () => {
 		const now = Date.now();
 		for (let i = 0; i < 3; i++) auth.recordFailedSignIn(cal, policy, now);
@@ -110,10 +128,19 @@ describe('other people’s favorites', () => {
 		expect(people.householdPeople(me(ana)).map((p) => p.name)).toEqual(['Cal']);
 	});
 
+	it('shows no stars for a favorite they haven’t rated, even when others have', () => {
+		const cake = recipes.saveRecipe({ name: 'Cal cake', ingredients: [], steps: [] }, { userId: cal });
+		recipes.setUserRecipe(cal, cake.id, { favorite: true });
+		recipes.setUserRecipe(ana, cake.id, { rating: 5 });
+		const q = people.resolveFavorites(recipes.queryFromParams(new URLSearchParams({ favorites: 'cal' })), me(ana));
+		expect(recipes.listRecipes(ana, q).items.find((r) => r.name === 'Cal cake')?.rating).toBeNull();
+		expect(recipes.listRecipes(ana, { ids: [cake.id] }).items[0].rating).toBe(5);
+	});
+
 	it('still means your own favorites with favorites=1', () => {
 		const q = people.resolveFavorites(recipes.queryFromParams(new URLSearchParams({ favorites: '1' })), me(cal));
 		expect(q.person).toBeNull();
-		expect(recipes.listRecipes(cal, q).items.map((r) => r.name)).toEqual(['Cal pie']);
+		expect(recipes.listRecipes(cal, q).items.map((r) => r.name).sort()).toEqual(['Cal cake', 'Cal pie']);
 	});
 });
 
@@ -135,6 +162,11 @@ describe('meal-plan rules', () => {
 		expect(picks('away')).toEqual(new Set([awayNoodles]));
 		expect(mealplan.mealRules('home')[0]).toMatchObject({ foods: ['noodles'], excludeFoods: ['peanuts'], households: ['home'] });
 		expect(nutty).toBeTruthy();
+	});
+
+	it('keeps a food whose name has a comma whole', () => {
+		expect(mealplan.splitFoods(['beans, baked, rice', 'nuts'], ['Beans, baked'])).toEqual(['beans, baked', 'rice', 'nuts']);
+		expect(mealplan.splitFoods([' , salt ,'], [])).toEqual(['salt']);
 	});
 
 	it('needs something to pick by', () => {
@@ -211,10 +243,26 @@ describe('explore pages', () => {
 		recipes.applySwitches(sub.id, { public: false });
 	});
 
+	it('keeps a cookbook’s “match everything” mode', () => {
+		const both = recipes.saveRecipe({ name: 'Both tags', ingredients: [], steps: [], tags: ['aa', 'bb'] }, { userId: ana });
+		const one = recipes.saveRecipe({ name: 'One tag', ingredients: [], steps: [], tags: ['aa'] }, { userId: ana });
+		recipes.applySwitches(both.id, { public: true });
+		recipes.applySwitches(one.id, { public: true });
+		const slug = books.saveCookbook({ name: 'Needs both', description: '', filter: { tags: ['aa', 'bb'], requireAll: true }, public: true });
+		expect(explore.exploreCookbook(slug, new URLSearchParams())!.results.items.map((r) => r.name)).toEqual(['Both tags']);
+		recipes.applySwitches(both.id, { public: false });
+		recipes.applySwitches(one.id, { public: false });
+		run('DELETE FROM cookbooks WHERE slug = ?', slug);
+	});
+
 	it('lists only public cookbooks, with only their public recipes, and never someone’s favorites', () => {
 		expect(explore.exploreCookbooks()!.map((c) => c.slug)).toEqual([pubBook, favBook]);
 		expect(explore.exploreCookbook(pubBook, new URLSearchParams())!.results.items.map((r) => r.name)).toEqual(['Open tart']);
 		expect(explore.exploreCookbook(favBook, new URLSearchParams())!.results.total).toBe(0);
 		expect(explore.exploreCookbook('closed-book', new URLSearchParams())).toBeNull();
+		expect(explore.exploreCookbooks()!.find((c) => c.slug === favBook)).toMatchObject({ total: 0, covers: [] });
+		expect(explore.pageNumber(new URLSearchParams({ page: 'Infinity' }))).toBe(1);
+		expect(explore.pageNumber(new URLSearchParams({ page: '1e309' }))).toBe(1);
+		expect(explore.pageNumber(new URLSearchParams({ page: '3' }))).toBe(3);
 	});
 });

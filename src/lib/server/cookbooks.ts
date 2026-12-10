@@ -58,12 +58,23 @@ export function saveCookbook(input: { id?: string; name: string; description: st
 	return slug;
 }
 
-/** Who sees a cookbook, from the form: "" is everyone; a household only by someone in it, or an admin. */
-export function readHousehold(f: FormData, viewer: Viewer): string | null {
+/**
+ * Who sees a cookbook, from the form: "" is everyone; a household only by someone in it, or an admin.
+ * False when the chosen household no longer exists, so the cookbook isn't quietly shared with everyone.
+ */
+export function readHousehold(f: FormData, viewer: Viewer): string | null | false {
 	const h = String(f.get('household') ?? '');
 	if (!h) return null;
-	return viewer.isAdmin || h === viewer.householdId ? h : viewer.householdId;
+	const id = viewer.isAdmin || h === viewer.householdId ? h : viewer.householdId;
+	return get('SELECT 1 FROM households WHERE id = ?', id) ? id : false;
 }
+
+/** The households someone may give a cookbook to: all for admins, otherwise their own. */
+export const cookbookHouseholds = (viewer: Viewer) =>
+	all<{ id: string; name: string }>(`SELECT id, name FROM households ${viewer.isAdmin ? '' : 'WHERE id = ?'} ORDER BY created_at`, ...(viewer.isAdmin ? [] : [viewer.householdId]));
+
+/** Whether the site has more than one household (only then can a cookbook belong to one). */
+export const severalHouseholds = () => (get<{ n: number }>('SELECT count(*) AS n FROM households')?.n ?? 0) > 1;
 
 export const toQuery = (f: CookbookFilter): ListQuery => ({
 	categories: f.categories, tags: f.tags, tools: f.tools, requireAll: f.requireAll, favorites: f.favorites, maxMinutes: f.maxMinutes, q: f.q

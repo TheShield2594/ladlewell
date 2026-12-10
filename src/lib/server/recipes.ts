@@ -269,7 +269,7 @@ export function queryFromParams(p: URLSearchParams) {
 		foodsAll: p.get('foodMode') === 'all',
 		favorites: !!p.get('favorites') && p.get('favorites') !== '0',
 		/** favorites=<user name>: someone else's favorites (checked against who may see them by the caller) */
-		favoritesOf: p.get('favorites') && p.get('favorites') !== '1' && p.get('favorites') !== '0' ? p.get('favorites')!.trim().slice(0, 60) : '',
+		favoritesOf: p.get('favorites') && p.get('favorites') !== '1' && p.get('favorites') !== '0' ? p.get('favorites')!.trim() : '',
 		sort,
 		seed: sort === 'random' ? (Number.isInteger(seed) && seed > 0 ? normSeed(seed) : 1 + Math.floor(Math.random() * 999_999)) : undefined
 	};
@@ -343,7 +343,9 @@ export function listRecipes(userId: string | null, query: ListQuery = {}): { ite
 	const rows = all<Row>(
 		`SELECT r.id, r.slug, r.name, r.description, r.image,
 		   coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes, r.cook_minutes, r.prep_minutes) AS minutes,
-		   coalesce((SELECT rating FROM user_recipes WHERE recipe_id = r.id AND user_id = ?), (SELECT avg(rating) FROM user_recipes WHERE recipe_id = r.id AND rating > 0)) AS rating,
+		   ${query.ratingsOf
+				? '(SELECT rating FROM user_recipes WHERE recipe_id = r.id AND user_id = ? AND rating > 0)'
+				: 'coalesce((SELECT rating FROM user_recipes WHERE recipe_id = r.id AND user_id = ?), (SELECT avg(rating) FROM user_recipes WHERE recipe_id = r.id AND rating > 0))'} AS rating,
 		   (SELECT favorite FROM user_recipes WHERE recipe_id = r.id AND user_id = ?) AS favorite,
 		   (SELECT max(at) FROM journal j WHERE j.recipe_id = r.id AND j.kind = 'made') AS last_made,
 		   (SELECT group_concat(t.name, '|') FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.kind = 'tag') AS tags

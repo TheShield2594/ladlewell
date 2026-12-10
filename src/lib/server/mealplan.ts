@@ -92,3 +92,24 @@ export function pickRecipe(date: string, meal: string, hid: string): string | nu
 		(rule ? null : (get<{ id: string }>('SELECT id FROM recipes ORDER BY random() LIMIT 1')?.id ?? null))
 	);
 }
+
+/**
+ * Food names typed into a rule, separated by commas. A name that itself has a comma ("Beans, baked") stays whole
+ * when recipes use it.
+ */
+export function splitFoods(typed: string[], known: Iterable<string>): string[] {
+	const names = new Set([...known].map((k) => k.toLowerCase()));
+	const out: string[] = [];
+	for (const text of typed) {
+		const parts = text.split(',').map((x) => x.trim());
+		for (let i = 0; i < parts.length; i++) {
+			// The longest run of parts that makes up a known food wins.
+			let j = parts.length;
+			while (j > i + 1 && !names.has(parts.slice(i, j).join(', ').toLowerCase())) j--;
+			const name = parts.slice(i, j).join(', ');
+			if (name) out.push(name);
+			i = j - 1;
+		}
+	}
+	return [...new Set(out)].slice(0, 50);
+}

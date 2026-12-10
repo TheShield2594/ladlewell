@@ -172,8 +172,10 @@ export function recordFailedSignIn(userId: string, policy: LockoutSettings, now 
 	if (policy.attempts <= 0) return null;
 	const r = get<{ login_attempts: number; locked_until: number | null }>('SELECT login_attempts, locked_until FROM users WHERE id = ?', userId);
 	if (!r) return null;
+	// A lock still running stays as it is (two attempts can be checked before either finishes).
+	if (r.locked_until && r.locked_until > now) return r.locked_until;
 	// A lock that has run out starts the count again.
-	const attempts = (r.locked_until && r.locked_until <= now ? 0 : r.login_attempts) + 1;
+	const attempts = (r.locked_until ? 0 : r.login_attempts) + 1;
 	if (attempts >= policy.attempts) {
 		const until = now + Math.max(1, policy.minutes) * 60_000;
 		run('UPDATE users SET login_attempts = 0, locked_until = ? WHERE id = ?', until, userId);
@@ -181,6 +183,33 @@ export function recordFailedSignIn(userId: string, policy: LockoutSettings, now 
 	}
 	run('UPDATE users SET login_attempts = ?, locked_until = NULL WHERE id = ?', attempts, userId);
 	return null;
+}
+
+/**
+ * Names that match no account count and lock the same way, in memory, so the answer to a wrong password
+ * never tells whether an account exists.
+ */
+const unknown = new Map<string, { attempts: number; until: number | null }>();
+const unknownKey = (login: string) => login.trim().toLowerCase();
+
+export function unknownLockedUntil(login: string, now = Date.now()): number | null {
+	const u = unknown.get(unknownKey(login));
+	return u?.until && u.until > now ? u.until : null;
+}
+
+export function recordUnknownFailure(login: string, policy: LockoutSettings, now = Date.now()): number | null {
+	if (policy.attempts <= 0) return null;
+	const k = unknownKey(login);
+	const u = unknown.get(k);
+	if (u?.until && u.until > now) return u.until;
+	const attempts = (u && !u.until ? u.attempts : 0) + 1;
+	if (unknown.size >= 10_000 && !u) {
+		// Forget the oldest names rather than grow without bound.
+		for (const key of [...unknown.keys()].slice(0, 1000)) unknown.delete(key);
+	}
+	const until = attempts >= policy.attempts ? now + Math.max(1, policy.minutes) * 60_000 : null;
+	unknown.set(k, { attempts: until ? 0 : attempts, until });
+	return until;
 }
 
 /** A good sign-in, a password reset or an admin's unlock clears the count and any lock. */

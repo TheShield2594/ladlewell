@@ -6,7 +6,7 @@ import { MEALS } from '$lib/types';
 import { listRecipeFoods, listTerms } from '$lib/server/recipes';
 import { emit } from '$lib/server/webhooks';
 import { translate } from '$lib/i18n/core';
-import { mealRules, pickRecipe, ruleIsEmpty } from '$lib/server/mealplan';
+import { mealRules, pickRecipe, ruleIsEmpty, splitFoods } from '$lib/server/mealplan';
 
 function weekStart(param: string | null) {
 	const d = param && /^\d{4}-\d{2}-\d{2}$/.test(param) ? new Date(param + 'T12:00:00') : new Date();
@@ -87,7 +87,9 @@ export const actions = {
 		const meal = String(f.get('meal') || '') || null;
 		const many = (k: string) => [...new Set(f.getAll(k).flatMap((v) => String(v).split(',')).map((v) => v.trim()).filter(Boolean))].slice(0, 50);
 		const known = new Set(all<{ id: string }>('SELECT id FROM households').map((h) => h.id));
-		const rule = { categories: many('categories'), tags: many('tags'), foods: many('foods'), excludeFoods: many('excludeFoods'), households: many('households').filter((h) => known.has(h)) };
+		const foodNames = listRecipeFoods().map((x) => x.name);
+		const foods = (k: string) => splitFoods(f.getAll(k).map(String), foodNames);
+		const rule = { categories: many('categories'), tags: many('tags'), foods: foods('foods'), excludeFoods: foods('excludeFoods'), households: many('households').filter((h) => known.has(h)) };
 		if (ruleIsEmpty(rule)) return fail(400, { ruleError: t('Pick at least one category, tag, food or household.') });
 		run(
 			'INSERT INTO meal_rules (id, household_id, day, meal, categories, tags, foods, exclude_foods, households) VALUES (?,?,?,?,?,?,?,?,?)',

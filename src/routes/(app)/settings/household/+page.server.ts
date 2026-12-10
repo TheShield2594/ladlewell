@@ -30,7 +30,7 @@ export const load = ({ locals }) => {
 			editable: canEditPermissions(me, m)
 		})),
 		invites: all<{ token: string; is_admin: number; uses_left: number; expires_at: number; household_id: string }>(
-			`SELECT token, is_admin, uses_left, expires_at, household_id FROM invites WHERE expires_at > ? AND uses_left > 0 ${me.isAdmin ? '' : 'AND household_id = ?'} ORDER BY expires_at DESC`, Date.now(), ...scoped
+			`SELECT token, is_admin, uses_left, expires_at, household_id FROM invites WHERE expires_at > ? AND uses_left > 0 ${me.isAdmin ? '' : 'AND household_id = ? AND is_admin = 0'} ORDER BY expires_at DESC`, Date.now(), ...scoped
 		),
 		households: all<{ id: string; name: string; members: number; meals: number; lists: number }>(
 			`SELECT h.id, h.name, (SELECT count(*) FROM users WHERE household_id = h.id) AS members, (SELECT count(*) FROM meal_plan WHERE household_id = h.id) AS meals,
@@ -86,7 +86,7 @@ export const actions = {
 		if (!me.can.invite && !me.can.manageHousehold) return refuse(locals.locale);
 		const token = String((await request.formData()).get('token'));
 		if (me.isAdmin) run('DELETE FROM invites WHERE token = ?', token);
-		else run('DELETE FROM invites WHERE token = ? AND household_id = ?', token, me.householdId);
+		else run('DELETE FROM invites WHERE token = ? AND household_id = ? AND is_admin = 0', token, me.householdId);
 	},
 	permissions: async ({ request, locals }) => {
 		const f = await request.formData();

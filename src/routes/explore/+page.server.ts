@@ -1,10 +1,11 @@
-import { exploreRecipes, exploreTerms } from '$lib/server/explore';
+import { EXPLORE_PAGE, exploreRecipes, exploreTerms, pageNumber, pageOffset } from '$lib/server/explore';
 
 export const load = ({ url }) => {
 	const p = url.searchParams;
-	const page = Math.max(1, Math.floor(Number(p.get('page'))) || 1);
+	const page = pageNumber(p);
 	return {
-		results: exploreRecipes(p, { limit: 48, offset: (page - 1) * 48 })!,
+		results: exploreRecipes(p, { limit: EXPLORE_PAGE, offset: pageOffset(p) })!,
+		perPage: EXPLORE_PAGE,
 		terms: exploreTerms()!,
 		page,
 		q: p.get('q') ?? '',
