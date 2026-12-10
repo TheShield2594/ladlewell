@@ -276,8 +276,36 @@ const MIGRATIONS: string[] = [
 		quantity REAL,
 		PRIMARY KEY (item_id, recipe_id)
 	);
+	`,
+	/* 6: user names for sign-in; the household a recipe belongs to (edits can be locked to it) */ `
+	ALTER TABLE users ADD COLUMN username TEXT COLLATE NOCASE;
+	CREATE UNIQUE INDEX users_username ON users(username) WHERE username IS NOT NULL;
+	ALTER TABLE recipes ADD COLUMN household_id TEXT;
+	UPDATE recipes SET household_id = (SELECT household_id FROM users WHERE users.id = recipes.created_by);
 	`
 ];
+
+/** Runs after the migrations on every start: gives accounts without one a user name. */
+function backfillUsernames(db: DatabaseSync) {
+	const rows = db.prepare('SELECT id, email, name FROM users WHERE username IS NULL').all() as { id: string; email: string; name: string }[];
+	for (const r of rows) {
+		const base = usernameBase(r.email.split('@')[0] || r.name);
+		for (let i = 1; ; i++) {
+			const name = i === 1 ? base : `${base}${i}`;
+			if (!db.prepare('SELECT 1 FROM users WHERE username = ?').get(name)) {
+				db.prepare('UPDATE users SET username = ? WHERE id = ?').run(name, r.id);
+				break;
+			}
+		}
+	}
+}
+
+/** Letters, digits, dots, dashes and underscores; 2–40 characters. */
+export const USERNAME_RE = /^[\p{L}\p{N}._-]{2,40}$/u;
+export function usernameBase(s: string): string {
+	const clean = s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}._-]+/gu, '').replace(/^[._-]+|[._-]+$/g, '').slice(0, 36);
+	return clean.length >= 2 ? clean : `cook${clean}`;
+}
 
 function open() {
 	const file = process.env.LADLEWELL_DB ?? join(DATA_DIR, 'ladlewell.db');
@@ -296,6 +324,7 @@ function open() {
 			throw e;
 		}
 	}
+	backfillUsernames(db);
 	return db;
 }
 

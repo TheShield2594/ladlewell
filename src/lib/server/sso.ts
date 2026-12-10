@@ -18,6 +18,8 @@ export interface ExternalIdentity {
 	email: string | null;
 	name: string | null;
 	admin: boolean | null; // null = the provider says nothing about admin rights
+	/** The provider's login name, used as the Ladlewell user name when it's free */
+	username?: string | null;
 }
 
 export class SignInRefused extends Error {}
@@ -37,7 +39,7 @@ export function accountFor(id: ExternalIdentity, allowSignup: boolean): string {
 		if (!id.email) throw new SignInRefused('Your account has no email address, so Ladlewell can’t make an account for it.');
 		// The very first account on a new server is always an admin.
 		const first = userCount() === 0;
-		const newId = createUser(id.email, id.name || id.email.split('@')[0], null, first || !!id.admin, 'home', { name: id.provider, subject: id.subject });
+		const newId = createUser(id.email, id.name || id.email.split('@')[0], null, first || !!id.admin, 'home', { name: id.provider, subject: id.subject }, id.username);
 		return newId;
 	}
 	if (id.admin !== null) run('UPDATE users SET is_admin = ? WHERE id = ?', id.admin, user.id);
@@ -205,7 +207,8 @@ export async function finishOidc(c: OidcConfig, code: string, redirectUri: strin
 		subject: String(claims.sub),
 		email: email ?? (login.includes('@') ? login : null),
 		name: (claims[c.nameClaim] as string) || (claims.preferred_username as string) || null,
-		admin: c.adminGroup ? groups.includes(c.adminGroup) : null
+		admin: c.adminGroup ? groups.includes(c.adminGroup) : null,
+		username: login && !login.includes('@') ? login : null
 	};
 }
 
@@ -289,7 +292,8 @@ export async function ldapSignIn(c: LdapConfig, login: string, password: string)
 			subject: text(entry[c.idAttr]) ?? entry.dn,
 			email: text(entry[c.mailAttr]),
 			name: text(entry[c.nameAttr]) ?? text(entry.displayName) ?? text(entry.cn),
-			admin
+			admin,
+			username: text(entry[c.idAttr])
 		};
 	} finally {
 		await client.unbind().catch(() => {});

@@ -98,7 +98,7 @@ describe('OIDC', () => {
 		const c = sso.oidcConfig()!;
 		nextClaims = claims('n1');
 		const who = await sso.finishOidc(c, 'good-code', 'http://app/cb', 'verifier', 'n1');
-		expect(who).toEqual({ provider: 'oidc', subject: 'user-1', email: 'sam@x.test', name: 'Sam', admin: true });
+		expect(who).toEqual({ provider: 'oidc', subject: 'user-1', email: 'sam@x.test', name: 'Sam', admin: true, username: null });
 		expect(lastTokenRequest!.body.get('code_verifier')).toBe('verifier');
 		expect(lastTokenRequest!.auth).toBe('Basic ' + Buffer.from('ladlewell:s3cret').toString('base64'));
 	});
@@ -152,7 +152,7 @@ describe('LDAP', () => {
 	it('binds as the person and checks the admin filter', async () => {
 		ldapLog.length = 0;
 		const who = await sso.ldapSignIn(cfg, 'sam', 'pw');
-		expect(who).toEqual({ provider: 'ldap', subject: 'sam', email: 'sam@x.test', name: 'Sam Ladle', admin: true });
+		expect(who).toEqual({ provider: 'ldap', subject: 'sam', email: 'sam@x.test', name: 'Sam Ladle', admin: true, username: 'sam' });
 		expect(ldapLog).toContain('bind uid=sam,ou=people,dc=x');
 		expect(ldapLog.find((l) => l.startsWith('search dc=x'))).toBe('search dc=x (&(|(uid=sam)(mail=sam))(objectClass=person))');
 	});

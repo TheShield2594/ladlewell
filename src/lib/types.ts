@@ -83,6 +83,23 @@ export interface RecipeSettings {
 	/** Show ingredients as written, without scaling */
 	disableAmounts?: boolean;
 	hideNutrition?: boolean;
+	/** Show the attachments section (on unless turned off) */
+	showAssets?: boolean;
+	/** A wide photo across the top instead of the plate beside the recipe */
+	landscapeView?: boolean;
+	/** No notes or comments in the kitchen journal; "I made this" still works */
+	disableComments?: boolean;
+}
+
+/** The switches a recipe settings form, a household's defaults and the bulk action share. "public" is the share link. */
+export const RECIPE_SWITCHES = ['public', 'showAssets', 'landscapeView', 'disableComments', 'disableAmounts', 'hideNutrition', 'locked'] as const;
+export type RecipeSwitch = (typeof RECIPE_SWITCHES)[number];
+
+export interface HouseholdPreferences {
+	/** Settings new recipes from this household start with */
+	recipeDefaults: Record<RecipeSwitch, boolean>;
+	/** People in other households can't edit or delete this household's recipes */
+	lockOtherHouseholds: boolean;
 }
 
 export interface Asset {
@@ -109,6 +126,8 @@ export interface Recipe extends RecipeDraft {
 	importSource: string | null;
 	settings: RecipeSettings;
 	createdBy: string | null;
+	/** The household of the person who added it */
+	householdId: string | null;
 }
 
 export interface RecipeSummary {

@@ -10,7 +10,7 @@
  * Handles both camelCase (API) and snake_case (DB / model dumps) field names, Mealie v1–v3.
  */
 import { parseDuration, parseIngredient, parseServings, findTimer, cleanText } from '$lib/parse';
-import type { Ingredient, Meal, Nutrition, RecipeDraft, Step } from '$lib/types';
+import type { Ingredient, Meal, Nutrition, RecipeDraft, RecipeSettings, Step } from '$lib/types';
 import { MEALS } from '$lib/types';
 import type {
 	ImportBundle, ImportedMealPlanEntry, ImportedPantryItem, ImportedRecipe, ImportedShoppingList
@@ -175,8 +175,27 @@ export function normalizeMealieRecipe(r: O): RecipeDraft {
 		tags: (pick(r, 'tags') ?? []).map(nameOf).filter(Boolean),
 		categories: (pick(r, 'recipeCategory', 'recipe_category') ?? []).map(nameOf).filter(Boolean),
 		tools: (pick(r, 'tools') ?? []).map(nameOf).filter(Boolean),
-		createdAt: pick(r, 'dateAdded', 'date_added', 'createdAt', 'created_at') ?? null
+		createdAt: pick(r, 'dateAdded', 'date_added', 'createdAt', 'created_at') ?? null,
+		...mealieSettings(settings)
 	};
+}
+
+/** Mealie's per-recipe switches, when it sent any that differ from ours. ("Public" stays off: share links are made here.) */
+function mealieSettings(s: O): { settings?: RecipeSettings } {
+	const flag = (...keys: string[]) => {
+		const v = pick(s, ...keys);
+		return v == null ? undefined : !!v;
+	};
+	const out: RecipeSettings = {
+		locked: flag('locked'),
+		disableAmounts: flag('disableAmount', 'disable_amount'),
+		showAssets: flag('showAssets', 'show_assets'),
+		landscapeView: flag('landscapeView', 'landscape_view'),
+		disableComments: flag('disableComments', 'disable_comments')
+	};
+	// Only switches that are on are kept; the rest come from the household's defaults.
+	const set = Object.fromEntries(Object.entries(out).filter(([, v]) => v === true));
+	return Object.keys(set).length ? { settings: set } : {};
 }
 
 function mealOf(entryType: unknown): Meal {

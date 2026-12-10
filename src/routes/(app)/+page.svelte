@@ -5,7 +5,7 @@
 	import Plate from '$lib/components/Plate.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { formatMinutes } from '$lib/format';
-	import type { RecipeSummary } from '$lib/types';
+	import { RECIPE_SWITCHES, type RecipeSummary, type RecipeSwitch } from '$lib/types';
 
 	import { enhance } from '$app/forms';
 	let { data, form } = $props();
@@ -14,6 +14,8 @@
 	let selected = $state<string[]>([]);
 	let bulkOp = $state('tag');
 	let bulkName = $state('');
+	const switchLabel = (k: RecipeSwitch): string =>
+		({ public: t('Public'), showAssets: t('Show attachments'), landscapeView: t('Landscape view'), disableComments: t('Turn off notes and comments'), disableAmounts: t('Don’t scale amounts'), hideNutrition: t('Hide nutrition'), locked: t('Locked') })[k];
 	const toggleSel = (id: string) => (selected = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
 	let q = $state(data.filters.q);
 	let more = $state<RecipeSummary[]>([]);
@@ -180,11 +182,14 @@
 		<button type="button" class="btn sm ghost" onclick={() => (selected = selected.length ? [] : [...data.results.items, ...more].map((r) => r.id))}>{selected.length ? t('None') : t('All shown')}</button>
 		<select class="select" name="op" bind:value={bulkOp} aria-label={t('Action')}>
 			<option value="tag">{t('Add tag')}</option><option value="untag">{t('Remove tag')}</option><option value="category">{t('Add category')}</option><option value="tool">{t('Add tool')}</option>
-			<option value="favorite">{t('Favorite')}</option><option value="list">{t('Add to shopping list')}</option><option value="export">{t('Export (.zip)')}</option><option value="delete">{t('Delete')}</option>
+			<option value="favorite">{t('Favorite')}</option><option value="list">{t('Add to shopping list')}</option><option value="export">{t('Export (.zip)')}</option><option value="settings">{t('Change settings')}</option><option value="delete">{t('Delete')}</option>
 		</select>
 		{#if ['tag', 'untag', 'category', 'tool'].includes(bulkOp)}
 			<input class="input" name="name" bind:value={bulkName} placeholder={t('Name')} list="bulk-terms" aria-label={t('Name')} />
 			<datalist id="bulk-terms">{#each bulkOp === 'category' ? data.categories : data.tags as term}<option value={term.name}></option>{/each}</datalist>
+		{:else if bulkOp === 'settings'}
+			<select class="select" name="setting" aria-label={t('Setting')}>{#each RECIPE_SWITCHES as k (k)}<option value={k}>{switchLabel(k)}</option>{/each}</select>
+			<select class="select" name="value" aria-label={t('Turn on or off')}><option value="on">{t('On')}</option><option value="off">{t('Off')}</option></select>
 		{/if}
 		<button class="btn sm solid" class:danger={bulkOp === 'delete'} disabled={!selected.length}>{t('Apply')}</button>
 		{#if bf?.bulkDone}<span class="small muted">{bf.bulkDone}</span>{/if}

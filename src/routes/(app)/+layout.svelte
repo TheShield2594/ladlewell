@@ -65,6 +65,7 @@
 		</div>
 		<div class="grow"></div>
 		<nav class="nav quiet">
+			<a href="/timeline" class:on={page.url.pathname.startsWith('/timeline')}><Icon name="clock" /> {t('Timeline')}</a>
 			<a href="/organize" class:on={page.url.pathname.startsWith('/organize')}><Icon name="filter" /> {t('Organize')}</a>
 			<a href="/import" class:on={page.url.pathname.startsWith('/import')}><Icon name="upload" /> {t('Import')}</a>
 			<a href="/settings" class:on={page.url.pathname.startsWith('/settings')}><Icon name="settings" /> {t('Settings')}</a>
@@ -81,6 +82,7 @@
 		<div class="row" style="gap:2px">
 			<button class="icon-btn" onclick={() => (searchOpen = true)} aria-label={t('Search')}><Icon name="search" /></button>
 			<a class="icon-btn" href="/cookbooks" aria-label={t('Cookbooks')}><Icon name="journal" /></a>
+			<a class="icon-btn" href="/timeline" aria-label={t('Timeline')}><Icon name="clock" /></a>
 			<a class="icon-btn" href="/import" aria-label={t('Import')}><Icon name="upload" /></a>
 			<a class="icon-btn" href="/settings" aria-label={t('Settings')}><Icon name="settings" /></a>
 		</div>

@@ -2,9 +2,10 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
+	import RecipeSwitches from '$lib/components/RecipeSwitches.svelte';
 	import { t, tn, locale } from '$lib/i18n';
 	let { data, form: raw } = $props();
-	type F = { resetToken?: string; resetFor?: string; resetMailed?: string; inviteToken?: string; invitedTo?: string; mailError?: string; memberError?: string; householdError?: string; added?: { email: string; temp: string } };
+	type F = { resetToken?: string; resetFor?: string; resetMailed?: string; inviteToken?: string; invitedTo?: string; mailError?: string; memberError?: string; householdError?: string; preferencesSaved?: string; added?: { email: string; temp: string } };
 	const form = $derived(raw as F | null);
 	const link = (path: string) => `${page.url.origin}${path}`;
 	const copy = (s: string) => navigator.clipboard?.writeText(s);
@@ -24,7 +25,7 @@
 		{#each data.members as m (m.id)}
 			<li>
 				<span class="avatar">{m.name[0]}</span>
-				<span class="grow"><span class="serif">{m.name}</span>{#if m.is_admin}<span class="chip soft tiny">{t('admin')}</span>{/if}<br /><span class="small muted">{m.email}{#if m.auth_provider} · {t('signs in with {provider}', { provider: m.auth_provider.toUpperCase() })}{/if}{#if multi} · {hname(m.household_id)}{/if}</span></span>
+				<span class="grow"><span class="serif">{m.name}</span>{#if m.is_admin}<span class="chip soft tiny">{t('admin')}</span>{/if}<br /><span class="small muted">{m.email}{#if m.username}{' · '}@{m.username}{/if}{#if m.auth_provider} · {t('signs in with {provider}', { provider: m.auth_provider.toUpperCase() })}{/if}{#if multi} · {hname(m.household_id)}{/if}</span></span>
 				{#if multi}
 					<form method="POST" action="?/moveMember" use:enhance class="row" style="gap:4px">
 						<input type="hidden" name="id" value={m.id} />{@render pick(m.household_id)}<button class="btn sm ghost">{t('Move')}</button>
@@ -89,6 +90,7 @@
 	<form method="POST" action="?/add" use:enhance class="row">
 		<input class="input" style="flex:1;min-width:150px" name="name" placeholder={t('Name')} />
 		<input class="input" style="flex:2;min-width:200px" name="email" type="email" placeholder={t('Email')} required />
+		<input class="input" style="flex:1;min-width:140px" name="username" autocapitalize="none" spellcheck="false" maxlength="40" placeholder={t('User name')} title={t('User name (optional)')} />
 		<label class="row small"><input type="checkbox" name="admin" /> {t('Admin')}</label>
 		{@render pick()}
 		<button class="btn sm">{t('Add')}</button>
@@ -123,7 +125,26 @@
 	{#if form?.householdError}<p class="err small">{form.householdError}</p>{/if}
 </section>
 
+<section class="card pane stack">
+	<h2>{t('Recipe settings')}</h2>
+	<p class="muted">{t('What new recipes start with. Each recipe can still change its own settings, and the library can change many at once.')}</p>
+	{#each data.households as h (h.id)}
+		{@const prefs = data.preferences[h.id]}
+		<form method="POST" action="?/preferences" use:enhance={() => async ({ update }) => update({ reset: false })} class="stack prefs">
+			<input type="hidden" name="household" value={h.id} />
+			{#if multi}<h3 class="serif">{h.name}</h3>{/if}
+			<RecipeSwitches values={prefs.recipeDefaults} />
+			<label class="row small lockx"><input type="checkbox" name="lockOtherHouseholds" checked={prefs.lockOtherHouseholds} /> {t('People in other households can’t edit or delete this household’s recipes')}</label>
+			<div class="row"><button class="btn sm">{t('Save')}</button>{#if form?.preferencesSaved === h.id}<span class="muted small">{t('Saved.')}</span>{/if}</div>
+		</form>
+	{/each}
+</section>
+
 <style>
+	.prefs { gap: 8px; }
+	.prefs + .prefs { border-top: 1px solid var(--line); padding-top: 16px; }
+	.lockx { flex-wrap: nowrap; align-items: flex-start; border-top: 1px dotted var(--line-strong); padding-top: 8px; }
+	.lockx input { margin-top: 3px; flex: none; }
 	.avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: var(--surface); font-family: var(--serif); flex: none; }
 	.tiny { height: 22px; font-size: 12px; padding: 0 8px; margin-left: 8px; }
 	@media (max-width: 640px) { .rows li { flex-wrap: wrap; } }

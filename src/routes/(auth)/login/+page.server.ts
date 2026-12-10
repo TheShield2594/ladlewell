@@ -1,6 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { get } from '$lib/server/db';
-import { startSession, userCount, verifyPassword } from '$lib/server/auth';
+import { findLogin, startSession, userCount, verifyPassword } from '$lib/server/auth';
 import { siteSettings } from '$lib/server/settings';
 import { accountFor, ldapConfig, ldapSignIn, oidcConfig, SignInRefused } from '$lib/server/sso';
 import { mailReady } from '$lib/server/mail';
@@ -30,7 +29,7 @@ export const actions = {
 		const f = await request.formData();
 		const email = String(f.get('email') ?? '').trim();
 		const password = String(f.get('password') ?? '');
-		const local = get<{ id: string; password_hash: string; auth_provider: string | null }>('SELECT id, password_hash, auth_provider FROM users WHERE lower(email) = lower(?)', email);
+		const local = findLogin(email);
 		let userId = local && verifyPassword(password, local.password_hash) ? local.id : null;
 		const ldap = ldapConfig();
 		if (!userId && ldap) {
@@ -44,7 +43,7 @@ export const actions = {
 				if (!local) return fail(400, { email, error: translate(locals.locale, 'The directory server didn’t answer. Try again in a moment.') });
 			}
 		}
-		if (!userId) return fail(400, { email, error: ldap ? translate(locals.locale, 'That user name and password don’t match.') : translate(locals.locale, 'That email and password don’t match.') });
+		if (!userId) return fail(400, { email, error: translate(locals.locale, 'That user name or email and password don’t match.') });
 		startSession(userId, cookies, url.protocol === 'https:');
 		const next = url.searchParams.get('next');
 		throw redirect(303, next && next.startsWith('/') && !next.startsWith('//') ? next : '/');

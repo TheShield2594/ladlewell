@@ -2,13 +2,15 @@ import { fail } from '@sveltejs/kit';
 import { translate } from '$lib/i18n/core';
 import { all, get, run, tx } from '$lib/server/db';
 import { mailReady, trySend } from '$lib/server/mail';
-import { siteSettings } from '$lib/server/settings';
-import { createInvite, createReset, createUser } from '$lib/server/auth';
+import { householdPreferences, setHouseholdPreferences, siteSettings } from '$lib/server/settings';
+import { RECIPE_SWITCHES } from '$lib/types';
+import { createInvite, createReset, createUser, usernameProblem } from '$lib/server/auth';
 
 export const load = () => ({
 	mail: mailReady(),
-	members: all<{ id: string; name: string; email: string; is_admin: number; created_at: string; household_id: string; auth_provider: string | null }>(
-		'SELECT id, name, email, is_admin, created_at, household_id, auth_provider FROM users ORDER BY created_at'
+	preferences: Object.fromEntries(all<{ id: string }>('SELECT id FROM households').map((h) => [h.id, householdPreferences(h.id)])),
+	members: all<{ id: string; name: string; email: string; username: string | null; is_admin: number; created_at: string; household_id: string; auth_provider: string | null }>(
+		'SELECT id, name, email, username, is_admin, created_at, household_id, auth_provider FROM users ORDER BY created_at'
 	),
 	invites: all<{ token: string; is_admin: number; uses_left: number; expires_at: number; household_id: string }>(
 		'SELECT token, is_admin, uses_left, expires_at, household_id FROM invites WHERE expires_at > ? AND uses_left > 0 ORDER BY expires_at DESC', Date.now()
@@ -33,8 +35,11 @@ export const actions = {
 		const name = String(f.get('name') ?? '').trim() || email.split('@')[0];
 		if (!email.includes('@')) return fail(400, { memberError: translate(locals.locale, 'Add an email.') });
 		if (get('SELECT 1 FROM users WHERE email = ?', email)) return fail(400, { memberError: translate(locals.locale, 'That person already has an account.') });
+		const username = String(f.get('username') ?? '').trim();
+		const bad = usernameProblem(username, locals.locale);
+		if (bad) return fail(400, { memberError: bad });
 		const temp = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
-		createUser(email, name, temp, f.get('admin') === 'on', household(f));
+		createUser(email, name, temp, f.get('admin') === 'on', household(f), undefined, username);
 		return { added: { email, temp } };
 	},
 	invite: async ({ request, locals, url }) => {
@@ -80,6 +85,15 @@ export const actions = {
 		const f = await request.formData();
 		run('UPDATE users SET household_id = ? WHERE id = ?', household(f), String(f.get('id')));
 	},
+	preferences: async ({ request }) => {
+		const f = await request.formData();
+		const id = household(f);
+		setHouseholdPreferences(id, {
+			recipeDefaults: Object.fromEntries(RECIPE_SWITCHES.map((k) => [k, f.get(k) === 'on'])) as Record<(typeof RECIPE_SWITCHES)[number], boolean>,
+			lockOtherHouseholds: f.get('lockOtherHouseholds') === 'on'
+		});
+		return { preferencesSaved: id };
+	},
 	addHousehold: async ({ request, locals }) => {
 		const name = String((await request.formData()).get('name') ?? '').trim();
 		if (!name) return fail(400, { householdError: translate(locals.locale, 'Name the household.') });
@@ -95,6 +109,7 @@ export const actions = {
 		if (id === 'home') return fail(400, { householdError: translate(locals.locale, 'The first household can’t be deleted.') });
 		if (get('SELECT 1 FROM users WHERE household_id = ?', id)) return fail(400, { householdError: translate(locals.locale, 'Move its members to another household first.') });
 		tx(() => {
+			run('DELETE FROM settings WHERE key IN (?, ?)', `household:${id}`, `tools:${id}`);
 			for (const t of ['meal_plan', 'pantry_items', 'meal_rules', 'webhooks', 'invites']) run(`DELETE FROM ${t} WHERE household_id = ?`, id);
 			run('DELETE FROM shopping_lists WHERE household_id = ?', id);
 			run('DELETE FROM households WHERE id = ?', id);

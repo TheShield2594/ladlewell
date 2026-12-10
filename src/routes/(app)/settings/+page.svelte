@@ -16,6 +16,7 @@
 	<form method="POST" action="?/profile" use:enhance class="grid2">
 		<label class="field"><span>{t('Name')}</span><input class="input" name="name" value={data.user?.name} required /></label>
 		<label class="field"><span>{t('Email')}</span><input class="input" name="email" type="email" value={data.user?.email} required /></label>
+		<label class="field"><span>{t('User name')} <span class="muted small">{t('you can sign in with it or your email')}</span></span><input class="input" name="username" autocapitalize="none" spellcheck="false" minlength="2" maxlength="40" value={data.user?.username} required /></label>
 		<div class="row">
 			<button class="btn sm">{t('Save')}</button>
 			{#if form?.profileSaved}<span class="muted small">{t('Saved.')}</span>{/if}

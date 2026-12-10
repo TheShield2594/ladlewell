@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { isLocale, translate } from '$lib/i18n/core';
 import { all, get, run } from '$lib/server/db';
-import { createApiToken, hashPassword, verifyPassword } from '$lib/server/auth';
+import { createApiToken, hashPassword, usernameProblem, verifyPassword } from '$lib/server/auth';
 import { randomToken } from '$lib/server/settings';
 
 export const load = ({ locals }) => ({
@@ -23,7 +23,11 @@ export const actions = {
 		const email = String(f.get('email') ?? '').trim();
 		if (!name || !email.includes('@')) return fail(400, { profileError: translate(locals.locale, 'Name and a valid email, please.') });
 		if (get('SELECT 1 FROM users WHERE email = ? AND id != ?', email, locals.user!.id)) return fail(400, { profileError: translate(locals.locale, 'Someone already uses that email.') });
-		run('UPDATE users SET name = ?, email = ? WHERE id = ?', name, email, locals.user!.id);
+		const username = String(f.get('username') ?? '').trim();
+		if (!username) return fail(400, { profileError: translate(locals.locale, 'Choose a user name.') });
+		const bad = usernameProblem(username, locals.locale, locals.user!.id);
+		if (bad) return fail(400, { profileError: bad });
+		run('UPDATE users SET name = ?, email = ?, username = ? WHERE id = ?', name, email, username, locals.user!.id);
 		return { profileSaved: true };
 	},
 	language: async ({ request, locals }) => {
