@@ -123,7 +123,7 @@
 <div class="avatar-editor row">
 	{#if img && src}
 		<div class="stack" style="gap:8px">
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex a11y_no_noninteractive_element_interactions -->
+			<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
 			<div class="crop" style:width="{V}px" style:height="{V}px" tabindex="0" role="application" aria-label={t('Crop: drag or use the arrow keys to move the picture, + and − to zoom')}
 				onpointerdown={down} onpointermove={move} onpointerup={() => (drag = null)} onpointercancel={() => (drag = null)} onkeydown={key}
 				onwheel={(e) => { e.preventDefault(); setZoom(Math.min(4, Math.max(1, zoom - e.deltaY * 0.002))); }}>

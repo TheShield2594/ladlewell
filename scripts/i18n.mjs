@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Lists translation keys used in the code and what each catalog is missing.
 //   node scripts/i18n.mjs              summary
-//   node scripts/i18n.mjs --missing de  missing keys for one language, as JSON
+//   node scripts/i18n.mjs --missing de  missing keys for one language, as JSON (a new language: every key)
 //   node scripts/i18n.mjs --prune       drop catalog entries no longer used
 //   node scripts/i18n.mjs --check       exit 1 if any catalog is missing a key (CI)
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -38,11 +38,13 @@ for (const f of files) {
 const langs = readdirSync(dir).filter((f) => /^[a-z]{2}\.json$/.test(f)).map((f) => f.slice(0, 2));
 const args = process.argv.slice(2);
 if (args[0] === '--missing') {
-	if (!langs.includes(args[1])) {
-		console.error(`Usage: node scripts/i18n.mjs --missing <${langs.join('|')}>`);
+	if (!/^[a-z]{2}$/.test(args[1] ?? '')) {
+		console.error(`Usage: node scripts/i18n.mjs --missing <language code, e.g. ${langs.join('|')}>`);
 		process.exit(2);
 	}
-	const cat = JSON.parse(readFileSync(join(dir, `${args[1]}.json`), 'utf8'));
+	// A language without a catalog yet needs every key.
+	const path = join(dir, `${args[1]}.json`);
+	const cat = langs.includes(args[1]) ? JSON.parse(readFileSync(path, 'utf8')) : {};
 	console.log(JSON.stringify([...keys.keys()].filter((k) => !cat[k]), null, 1));
 } else if (args[0] === '--keys') {
 	console.log(JSON.stringify([...keys.keys()], null, 1));
