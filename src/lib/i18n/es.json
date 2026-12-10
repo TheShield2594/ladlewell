@@ -941,5 +941,8 @@
 	"What it does": "Qué hace",
 	"Open the link": "Abrir el enlace",
 	"Send the recipe": "Enviar la receta",
-	"The address must start with http:// or https://, and can’t be this server or a link-local address.": "La dirección debe empezar por http:// o https://, y no puede ser este servidor ni una dirección de enlace local."
+	"The address must start with http:// or https://, and can’t be localhost, a loopback or a link-local address.": "La dirección debe empezar por http:// o https://, y no puede ser localhost ni una dirección de bucle local o de enlace local.",
+	"Two extras are called “{name}”. Rename or remove one.": "Hay dos extras llamados «{name}». Cambia el nombre de uno o quítalo.",
+	"That’s the most for one filter ({n}). Remove one to add another.": "Es el máximo para un filtro ({n}). Quita uno para añadir otro.",
+	"The first {n} of {total} recipes, A–Z": "Las primeras {n} de {total} recetas, A–Z"
 }

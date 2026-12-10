@@ -9,9 +9,9 @@ import type { Recipe } from '$lib/types';
 export const GET = async ({ params, locals }) => {
 	const book = cookbook(params.slug);
 	if (!book) throw error(404);
-	const { items } = listRecipes(locals.user!.id, { ...toQuery(book.filter), sort: 'name', limit: MAX_COOKBOOK_RECIPES });
+	const { items, total } = listRecipes(locals.user!.id, { ...toQuery(book.filter), sort: 'name', limit: MAX_COOKBOOK_RECIPES });
 	const recipes = items.map((s) => getRecipe(s.id, locals.user!.id)).filter((r): r is Recipe => !!r);
-	const pdf = await cookbookPdf(book, recipes, { site: siteSettings().name, locale: locals.locale });
+	const pdf = await cookbookPdf(book, recipes, { site: siteSettings().name, locale: locals.locale, total });
 	return new Response(pdf as BodyInit, {
 		headers: { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="${book.slug}.pdf"`, 'cache-control': 'private, no-store' }
 	});

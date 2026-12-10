@@ -3,6 +3,7 @@ import { slugify } from '$lib/format';
 import { cleanExtras } from '$lib/extras';
 import { importFoodSubstitutes, metaFor, normalizeIngredient } from './foods';
 import { householdPreferences, randomToken } from './settings';
+import { MAX_FILTER } from '$lib/types';
 import type { Ingredient, Note, Recipe, RecipeDraft, RecipeSettings, RecipeSummary, RecipeSwitch, Step } from '$lib/types';
 
 type Row = Record<string, any>;
@@ -244,8 +245,7 @@ export interface ListQuery {
 	offset?: number;
 }
 
-const MAX_FILTER = 30;
-const listParam = (p: URLSearchParams, k: string) => [...new Set(p.getAll(k).flatMap((v) => v.split('|')).map((v) => v.trim()).filter(Boolean))].slice(0, MAX_FILTER);
+const listParam = (p: URLSearchParams, k: string) => [...new Set(p.getAll(k).map((v) => v.trim()).filter(Boolean))].slice(0, MAX_FILTER);
 
 /** The library's filters as they travel in a URL: repeated tag=, category=, tool=, food=, each with an optional …Mode=all. */
 export function queryFromParams(p: URLSearchParams) {
@@ -263,12 +263,15 @@ export function queryFromParams(p: URLSearchParams) {
 		foodsAll: p.get('foodMode') === 'all',
 		favorites: p.get('favorites') === '1',
 		sort,
-		seed: sort === 'random' ? (Number.isInteger(seed) && seed > 0 ? seed % 1_000_000 : 1 + Math.floor(Math.random() * 999_999)) : undefined
+		seed: sort === 'random' ? (Number.isInteger(seed) && seed > 0 ? normSeed(seed) : 1 + Math.floor(Math.random() * 999_999)) : undefined
 	};
 }
 
-const FOOD_NAMES = `(SELECT f.name FROM foods f WHERE f.name = ? OR f.plural = ? COLLATE NOCASE
-	OR EXISTS (SELECT 1 FROM json_each(f.aliases) a WHERE a.value = ? COLLATE NOCASE))`;
+/** Any positive seed → 1…999999 (never 0, which would mean "no seed"). */
+const normSeed = (n: number) => ((Math.floor(n) - 1) % 999_999) + 1;
+
+/** A food record goes by its name, plural and other names. `?` is the name to test. */
+const RECORD_NAMED = (col: string) => `(${col} = f.name OR ${col} = f.plural COLLATE NOCASE OR EXISTS (SELECT 1 FROM json_each(f.aliases) a WHERE a.value = ${col} COLLATE NOCASE))`;
 
 export function listRecipes(userId: string | null, query: ListQuery = {}): { items: RecipeSummary[]; total: number } {
 	const where: string[] = [];
@@ -293,7 +296,9 @@ export function listRecipes(userId: string | null, query: ListQuery = {}): { ite
 	}
 	if (query.foods?.length) {
 		// The food as typed, or the food record it is a plural or other name of.
-		const has = `EXISTS (SELECT 1 FROM recipe_ingredients i WHERE i.recipe_id = r.id AND (i.food = ? COLLATE NOCASE OR i.food IN ${FOOD_NAMES}))`;
+		// The food as typed, or any line whose food is the same record (its name, plural or another name) on either side.
+		const has = `EXISTS (SELECT 1 FROM recipe_ingredients i WHERE i.recipe_id = r.id AND (i.food = ? COLLATE NOCASE
+			OR EXISTS (SELECT 1 FROM foods f WHERE ${RECORD_NAMED('?')} AND ${RECORD_NAMED('i.food')})))`;
 		where.push('(' + query.foods.map(() => has).join((query.foodsAll ?? query.requireAll) ? ' AND ' : ' OR ') + ')');
 		for (const f of query.foods) params.push(f, f, f, f);
 	}
@@ -311,7 +316,7 @@ export function listRecipes(userId: string | null, query: ListQuery = {}): { ite
 	}
 	const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
 	// A seeded shuffle: a fixed permutation of rowids per seed, so pages don't repeat.
-	const seed = Math.max(1, Math.floor(query.seed ?? 0) % 1_000_000);
+	const seed = normSeed(Math.max(1, query.seed ?? 1));
 	const order =
 		{
 			recent: 'r.created_at DESC',

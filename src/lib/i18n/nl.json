@@ -941,5 +941,8 @@
 	"What it does": "Wat het doet",
 	"Open the link": "Link openen",
 	"Send the recipe": "Recept versturen",
-	"The address must start with http:// or https://, and can’t be this server or a link-local address.": "Het adres moet beginnen met http:// of https:// en mag niet deze server of een link-local adres zijn."
+	"The address must start with http:// or https://, and can’t be localhost, a loopback or a link-local address.": "Het adres moet beginnen met http:// of https:// en mag niet localhost, een loopback- of een link-local adres zijn.",
+	"Two extras are called “{name}”. Rename or remove one.": "Twee extra’s heten ‘{name}’. Geef er één een andere naam of verwijder hem.",
+	"That’s the most for one filter ({n}). Remove one to add another.": "Dat is het maximum voor één filter ({n}). Verwijder er één om een andere toe te voegen.",
+	"The first {n} of {total} recipes, A–Z": "De eerste {n} van {total} recepten, A–Z"
 }

@@ -3,7 +3,7 @@ import { all, run, uid, get } from '$lib/server/db';
 import { applySwitches, canEdit, deleteRecipe, duplicateRecipe, getRecipe, recipeSwitches, setShared, setUserRecipe, shareToken } from '$lib/server/recipes';
 import { addEntry, canChangeEntry, deleteEntry, updateEntry } from '$lib/server/journal';
 import { removeAsset, removeImage, storeAsset, storeImage } from '$lib/server/images';
-import { fillUrl, recipeActions, runPostAction } from '$lib/server/recipe-actions';
+import { actionKey, fillUrl, recipeActions, runPostAction } from '$lib/server/recipe-actions';
 import { emit } from '$lib/server/webhooks';
 import { addRecipeToList, ensureList, lists } from '$lib/server/shopping';
 import { pantryUsage, usePantry } from '$lib/server/pantry';
@@ -26,7 +26,7 @@ export const load = ({ params, locals }) => {
 		'SELECT DISTINCT r.slug, r.name FROM recipe_ingredients i JOIN recipes r ON r.id = i.recipe_id WHERE i.ref_recipe_id = ? ORDER BY r.name', recipe.id
 	);
 	// A POST action's address stays on the server: the page only gets its label.
-	const actions = recipeActions().map((a, index) => ({ index, label: a.label, type: a.type, url: a.type === 'link' ? fillUrl(a.url, recipe) : null }));
+	const actions = recipeActions().map((a) => ({ key: actionKey(a), label: a.label, type: a.type, url: a.type === 'link' ? fillUrl(a.url, recipe) : null }));
 	return {
 		recipe, journal, assets, usedIn, actions, lists: lists(locals.user!.householdId), today: isoDate(new Date()), share: shareToken(recipe.id),
 		switches: recipeSwitches(recipe),
@@ -134,7 +134,8 @@ export const actions = {
 	},
 	runAction: async ({ params, request, locals, url }) => {
 		const f = await request.formData();
-		const action = recipeActions()[Number(f.get('index'))];
+		const key = String(f.get('key') ?? '');
+		const action = recipeActions().find((a) => actionKey(a) === key);
 		const r = getRecipe(params.slug, locals.user!.id);
 		if (!r) throw error(404);
 		if (!action || action.type !== 'post') return fail(400, { actionError: translate(locals.locale, 'That action no longer exists.') });

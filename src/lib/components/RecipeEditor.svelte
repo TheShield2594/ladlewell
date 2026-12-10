@@ -5,7 +5,7 @@
 	import Plate from './Plate.svelte';
 	import Icon from './Icon.svelte';
 	import { t } from '$lib/i18n';
-	import { MAX_EXTRAS } from '$lib/extras';
+	import { MAX_EXTRAS, MAX_EXTRA_KEY, MAX_EXTRA_VALUE, extraKey } from '$lib/extras';
 
 	let { recipe, image = null, imageUrl = null, cancelHref = '/', error = '', action = '' }: { recipe: RecipeDraft; action?: string; image?: string | null; imageUrl?: string | null; cancelHref?: string; error?: string } = $props();
 
@@ -22,6 +22,19 @@
 	let showMore = $state(!!(recipe.nutrition || recipe.tools?.length || recipe.notes?.length || extras.length));
 	const nut = $state({ ...(recipe.nutrition ?? {}) } as Record<string, string>);
 
+	// Two fields with the same name would keep only one: say so instead of saving.
+	const dupes = $derived.by(() => {
+		const seen = new Set<string>();
+		const out = new Set<string>();
+		for (const x of extras) {
+			const k = extraKey(x.key).toLowerCase();
+			if (!k) continue;
+			if (seen.has(k)) out.add(k);
+			seen.add(k);
+		}
+		return out;
+	});
+	const extrasError = $derived(dupes.size ? t('Two extras are called “{name}”. Rename or remove one.', { name: extras.find((x) => dupes.has(extraKey(x.key).toLowerCase()))!.key.trim() }) : '');
 	const parsed = $derived(textToIngredients(ingText, recipe.ingredients));
 	const split = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 	const payload = $derived(
@@ -110,8 +123,8 @@
 			<div class="spread"><h2>{t('Extras')}</h2><span class="muted small">{t('Your own fields, like “Wine pairing” or “Freezes well”')}</span></div>
 			{#each extras as x, i}
 				<div class="row extra">
-					<input class="input key" bind:value={x.key} placeholder={t('Field')} aria-label={t('Field name')} maxlength="100" />
-					<input class="input" bind:value={x.value} placeholder={t('Value')} aria-label={t('Value of {field}', { field: x.key || t('Field') })} />
+					<input class="input key" bind:value={x.key} placeholder={t('Field')} aria-label={t('Field name')} maxlength={MAX_EXTRA_KEY} aria-invalid={dupes.has(extraKey(x.key).toLowerCase())} />
+					<input class="input" bind:value={x.value} maxlength={MAX_EXTRA_VALUE} placeholder={t('Value')} aria-label={t('Value of {field}', { field: x.key || t('Field') })} />
 					<button type="button" class="icon-btn" onclick={() => (extras = extras.filter((_, j) => j !== i))} aria-label={t('Remove {field}', { field: x.key || t('Field') })}><Icon name="x" size={16} /></button>
 				</div>
 			{/each}
@@ -120,9 +133,10 @@
 	{/if}
 
 	{#if error}<p class="err" role="alert">{error}</p>{/if}
+	{#if extrasError}<p class="err" role="alert">{extrasError}</p>{/if}
 	<div class="savebar">
 		<a class="btn" href={cancelHref}>{t('Cancel')}</a>
-		<button class="btn solid caps" disabled={saving}>{saving ? t('Saving…') : t('Save recipe')}</button>
+		<button class="btn solid caps" disabled={saving || !!extrasError}>{saving ? t('Saving…') : t('Save recipe')}</button>
 	</div>
 </form>
 

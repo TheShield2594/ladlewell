@@ -1,7 +1,7 @@
 /**
  * Requests Ladlewell makes to addresses people type in (webhooks, recipe actions that POST).
  *
- * The guard: only http(s), no redirects, and never this server itself, link-local addresses
+ * The guard: only http(s), no redirects, and never localhost or loopback, link-local addresses
  * (which include cloud metadata at 169.254.169.254), "any" or multicast addresses. Every address a
  * name resolves to is checked at connect time, so a name can't pass the check and then point elsewhere.
  * Home networks (192.168.x.x, 10.x.x.x…) stay reachable for things like Home Assistant, unless
@@ -112,7 +112,20 @@ export function postJson(raw: string, payload: unknown, opts: { timeoutMs?: numb
 		lookup: guardedLookup as RequestOptions['lookup'],
 		timeout: opts.timeoutMs ?? 10000
 	};
+	const deadlineMs = opts.timeoutMs ?? 10000;
 	return new Promise((resolve, reject) => {
+		let settled = false;
+		const finish = (fn: () => void) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(deadline);
+			fn();
+		};
+		// The socket timeout only notices silence; this bounds the whole exchange, answer included.
+		const deadline = setTimeout(() => {
+			finish(() => reject(new Error('Timed out')));
+			req.destroy();
+		}, deadlineMs);
 		const req = send(url, options, (res) => {
 			const chunks: Buffer[] = [];
 			let size = 0;
@@ -122,12 +135,18 @@ export function postJson(raw: string, payload: unknown, opts: { timeoutMs?: numb
 			});
 			res.on('end', () => {
 				const status = res.statusCode ?? 0;
-				resolve({ ok: status >= 200 && status < 300, status, body: Buffer.concat(chunks).toString('utf8').slice(0, 500) });
+				finish(() => resolve({ ok: status >= 200 && status < 300, status, body: Buffer.concat(chunks).toString('utf8').slice(0, 500) }));
 			});
-			res.on('error', reject);
+			res.on('error', (e) => finish(() => reject(e)));
 		});
 		req.on('timeout', () => req.destroy(new Error('Timed out')));
-		req.on('error', reject);
+		req.on('error', (e) => finish(() => reject(e)));
+		// A "101 Switching Protocols" answer skips the response callback; treat it as a failure.
+		req.on('upgrade', (res, socket) => {
+			socket.destroy();
+			finish(() => reject(new Error(`The server answered ${res.statusCode ?? 101}`)));
+		});
+		req.on('close', () => finish(() => reject(new Error('The connection closed without an answer'))));
 		req.end(data);
 	});
 }

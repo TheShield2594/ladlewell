@@ -145,5 +145,8 @@ export interface RecipeSummary {
 	tags: string[];
 }
 
+/** Most values one library filter (tags, categories, tools or ingredients) takes. */
+export const MAX_FILTER = 30;
+
 export const MEALS = ['breakfast', 'lunch', 'dinner', 'side', 'dessert', 'snack', 'drink'] as const;
 export type Meal = (typeof MEALS)[number];

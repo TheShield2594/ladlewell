@@ -1,4 +1,5 @@
 /** Recipe actions (Settings → Site): links in every recipe's ⋯ menu, or a POST of the recipe as JSON, like Mealie's. */
+import { createHash } from 'node:crypto';
 import { getSetting } from './settings';
 import { postJson, type OutboundResult } from './outbound';
 import type { Recipe } from '$lib/types';
@@ -8,6 +9,9 @@ export interface RecipeAction { label: string; url: string; type: RecipeActionTy
 
 export const recipeActions = (): RecipeAction[] =>
 	getSetting<Partial<RecipeAction>[]>('recipe_actions', []).map((a) => ({ label: String(a.label ?? ''), url: String(a.url ?? ''), type: a.type === 'post' ? 'post' : 'link' }));
+
+/** Names one action's definition, so a menu opened before the actions changed can't run whatever took its place. */
+export const actionKey = (a: RecipeAction) => createHash('sha256').update(JSON.stringify([a.label, a.url, a.type])).digest('hex').slice(0, 16);
 
 /** {name}, {slug}, {id} and {url} (the source page) in an action's address. */
 export const fillUrl = (url: string, r: Pick<Recipe, 'name' | 'slug' | 'id' | 'sourceUrl'>) =>

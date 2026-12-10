@@ -102,7 +102,7 @@ export function normalizeSchemaRecipe(r: O, sourceUrl?: string | null): RecipeDr
 /** PropertyValue pairs, as Ladlewell's own JSON-LD export writes extras. */
 function extrasOf(v: unknown): { extras?: Record<string, string> } {
 	const props = (Array.isArray(v) ? v : v ? [v] : []).filter((p: O) => p && typeof p === 'object' && p.name != null);
-	const extras = cleanExtras(props.map((p: O) => [textOf(p.name), typeof p.value === 'object' ? p.value : p.value ?? '']));
+	const extras = cleanExtras(props.map((p: O) => [typeof p.name === 'string' ? p.name : textOf(p.name), typeof p.value === 'object' ? p.value : p.value ?? '']));
 	return Object.keys(extras).length ? { extras } : {};
 }
 

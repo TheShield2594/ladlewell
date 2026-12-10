@@ -30,7 +30,7 @@ export const actions = {
 	save: async ({ request, locals }) => {
 		const f = await request.formData();
 		const h = read(f);
-		if (!h) return fail(400, { error: translate(locals.locale, 'The address must start with http:// or https://, and can’t be this server or a link-local address.') });
+		if (!h) return fail(400, { error: translate(locals.locale, 'The address must start with http:// or https://, and can’t be localhost, a loopback or a link-local address.') });
 		const id = String(f.get('id') || '');
 		if (id) run('UPDATE webhooks SET name=?, url=?, events=?, daily_at=?, enabled=?, household_id=? WHERE id=?', h.name, h.url, h.events, h.daily, f.get('enabled') === 'on', h.household, id);
 		else run('INSERT INTO webhooks (id, name, url, events, daily_at, household_id) VALUES (?,?,?,?,?,?)', uid(), h.name, h.url, h.events, h.daily, h.household);

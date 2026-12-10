@@ -247,7 +247,8 @@ function footers(doc: Doc, label: string, first: number, t: (key: string, params
 		const keep = doc.page.margins.bottom;
 		doc.page.margins.bottom = 0; // writing in the margin would otherwise start a new page
 		doc.font('Helvetica').fontSize(8).fillColor(MUTED);
-		doc.text(pdfText(label), M, doc.page.height - 34, { width: width(doc) / 2, lineBreak: false, ellipsis: true });
+		// A one-line height, so a long label is cut short instead of running onto a new page.
+		doc.text(pdfText(label), M, doc.page.height - 34, { width: width(doc) / 2 - 10, height: 12, lineBreak: false, ellipsis: true });
 		doc.text(t('Page {n}', { n: i + 1 }), M + width(doc) / 2, doc.page.height - 34, { width: width(doc) / 2, align: 'right', lineBreak: false });
 		doc.page.margins.bottom = keep;
 	}
@@ -270,7 +271,7 @@ export const MAX_COOKBOOK_RECIPES = 500;
 export async function cookbookPdf(
 	book: { name: string; description: string },
 	recipes: Recipe[],
-	opts: { site: string; locale?: string | null }
+	opts: { site: string; locale?: string | null; total?: number }
 ): Promise<Uint8Array> {
 	const t = (key: string, params?: Params) => translate(opts.locale, key, params);
 	const doc = newDoc(book.name, opts.site);
@@ -285,7 +286,7 @@ export async function cookbookPdf(
 	doc.y += 32;
 	if (book.description) doc.font(serifFor(book.description, false)).fontSize(13).fillColor(INK).text(pdfText(book.description), M + 30, doc.y, { width: W - 60, align: 'center', lineGap: 3 });
 	doc.moveDown(2).font('Helvetica').fontSize(10).fillColor(MUTED).text(
-		pdfText(`${recipes.length === 1 ? t('{n} recipe', { n: 1 }) : t('{n} recipes', { n: recipes.length })}   ·   ${new Date().toLocaleDateString(opts.locale ?? 'en', { year: 'numeric', month: 'long', day: 'numeric' })}`),
+		pdfText(`${(opts.total ?? 0) > recipes.length ? t('The first {n} of {total} recipes, A–Z', { n: recipes.length, total: opts.total! }) : recipes.length === 1 ? t('{n} recipe', { n: 1 }) : t('{n} recipes', { n: recipes.length })}   ·   ${new Date().toLocaleDateString(opts.locale ?? 'en', { year: 'numeric', month: 'long', day: 'numeric' })}`),
 		M, doc.y, { width: W, align: 'center' }
 	);
 	doc.font('Helvetica').fontSize(9).fillColor(MUTED).text(pdfText(opts.site), M, doc.page.height - M - 20, { width: W, align: 'center', lineBreak: false });
@@ -295,7 +296,8 @@ export async function cookbookPdf(
 	const firstFits = Math.floor((bottom(doc) - M - 60) / LINE);
 	const laterFits = Math.floor((bottom(doc) - M) / LINE);
 	const contentsPages = recipes.length ? 1 + Math.max(0, Math.ceil((recipes.length - firstFits) / laterFits)) : 0;
-	const contentsStart = 1;
+	// A long description can run the title section onto more pages; the contents start after it.
+	const contentsStart = doc.bufferedPageRange().start + doc.bufferedPageRange().count;
 	for (let i = 0; i < contentsPages; i++) doc.addPage();
 
 	// One recipe per page (long ones run on)
@@ -319,7 +321,7 @@ export async function cookbookPdf(
 		const pageNo = String(starts[n] + 1);
 		doc.font('Helvetica').fontSize(10.5).fillColor(INK);
 		const name = pdfText(r.name);
-		doc.text(name, M, y, { width: W - 50, lineBreak: false, ellipsis: true, goTo: `recipe-${n}` });
+		doc.text(name, M, y, { width: W - 50, height: LINE - 4, lineBreak: false, ellipsis: true, goTo: `recipe-${n}` });
 		const nameEnd = M + Math.min(doc.widthOfString(name), W - 50);
 		doc.moveTo(nameEnd + 6, y + 9).lineTo(M + W - 32, y + 9).dash(1, { space: 2.5 }).lineWidth(0.6).strokeColor(RULE).stroke().undash();
 		doc.fillColor(MUTED).text(pageNo, M + W - 30, y, { width: 30, align: 'right', lineBreak: false, goTo: `recipe-${n}` });

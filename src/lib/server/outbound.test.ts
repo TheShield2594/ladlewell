@@ -26,3 +26,40 @@ describe('checkOutboundUrl', () => {
 			expect(() => checkOutboundUrl(u), u).toThrow();
 	});
 });
+
+describe('postJson', async () => {
+	const { createServer } = await import('node:http');
+	const { networkInterfaces } = await import('node:os');
+	const { postJson } = await import('./outbound');
+	// Loopback is refused, so the test server is reached on this machine's network address.
+	const host = Object.values(networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal)?.address;
+
+	const serve = (handler: Parameters<typeof createServer>[1]) =>
+		new Promise<{ url: string; close: () => void }>((resolve) => {
+			const s = createServer(handler);
+			s.listen(0, '0.0.0.0', () => resolve({ url: `http://${host}:${(s.address() as { port: number }).port}/`, close: () => s.close() }));
+		});
+
+	it.skipIf(!host)('posts JSON and reports the status', async () => {
+		const s = await serve((req, res) => { req.resume(); req.on('end', () => res.writeHead(201).end('made')); });
+		await expect(postJson(s.url, { a: 1 })).resolves.toMatchObject({ ok: true, status: 201, body: 'made' });
+		s.close();
+	});
+
+	it.skipIf(!host)('gives up on an answer that never ends', async () => {
+		let timer: ReturnType<typeof setInterval> | undefined;
+		const s = await serve((_req, res) => { res.writeHead(200); timer = setInterval(() => res.write('.'), 20); });
+		await expect(postJson(s.url, {}, { timeoutMs: 300 })).rejects.toThrow(/Timed out/);
+		clearInterval(timer);
+		s.close();
+	});
+
+	it.skipIf(!host)('fails on a protocol upgrade instead of hanging', async () => {
+		const { createServer: rawServer } = await import('node:net');
+		const raw = rawServer((socket) => socket.once('data', () => socket.end('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n')));
+		await new Promise<void>((r) => raw.listen(0, '0.0.0.0', () => r()));
+		const url = `http://${host}:${(raw.address() as { port: number }).port}/`;
+		await expect(postJson(url, {}, { timeoutMs: 2000 })).rejects.toThrow(/101/);
+		raw.close();
+	});
+});

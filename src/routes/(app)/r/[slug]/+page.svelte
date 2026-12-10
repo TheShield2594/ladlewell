@@ -93,10 +93,10 @@
 				{:else}
 					<form method="POST" action="?/share" use:enhance><button><Icon name="share" size={18} /> {t('Create share link')}</button></form>
 				{/if}
-				{#each data.actions as a (a.index)}
+				{#each data.actions as a (a.key)}
 					{#if a.type === 'post'}
 						<form method="POST" action="?/runAction" use:enhance={() => { panel = ''; flash(t('Sending to “{label}”…', { label: a.label })); return async ({ update }) => update({ reset: false }); }}>
-							<input type="hidden" name="index" value={a.index} /><input type="hidden" name="scale" value={scale} />
+							<input type="hidden" name="key" value={a.key} /><input type="hidden" name="scale" value={scale} />
 							<button><Icon name="share" size={18} /> {a.label}</button>
 						</form>
 					{:else}<a href={a.url} target="_blank" rel="noopener noreferrer"><Icon name="link" size={18} /> {a.label}</a>{/if}

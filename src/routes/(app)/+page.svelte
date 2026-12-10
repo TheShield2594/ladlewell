@@ -5,7 +5,7 @@
 	import Plate from '$lib/components/Plate.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { formatMinutes } from '$lib/format';
-	import { RECIPE_SWITCHES, type RecipeSummary, type RecipeSwitch } from '$lib/types';
+	import { MAX_FILTER, RECIPE_SWITCHES, type RecipeSummary, type RecipeSwitch } from '$lib/types';
 
 	import { enhance } from '$app/forms';
 	let { data, form } = $props();
@@ -76,7 +76,7 @@
 		const typed = adding[k].trim().toLowerCase();
 		const hit = options[k].find((o) => o.name.toLowerCase() === typed || o.value.toLowerCase() === typed);
 		adding[k] = '';
-		if (hit && !picked(k).includes(hit.value)) setList(k, [...picked(k), hit.value]);
+		if (hit && !picked(k).includes(hit.value) && picked(k).length < MAX_FILTER) setList(k, [...picked(k), hit.value]);
 	}
 	function clearFilters() {
 		const u = new URL(location.href);
@@ -193,7 +193,9 @@
 								{#each chosen as v (v)}<button type="button" class="chip on sm-chip" onclick={() => toggle(k, v)} aria-label={t('Remove filter {name}', { name: nameOf(k, v) })}>{nameOf(k, v)} <Icon name="x" size={12} /></button>{/each}
 							</div>
 						{/if}
-						{#if options[k].length}
+						{#if chosen.length >= MAX_FILTER}
+							<span class="muted small" role="status">{t('That’s the most for one filter ({n}). Remove one to add another.', { n: MAX_FILTER })}</span>
+						{:else if options[k].length}
 							<form class="row addf" onsubmit={(e) => { e.preventDefault(); add(k); }}>
 								<input class="input" list="opts-{k}" bind:value={adding[k]} onchange={() => add(k)} placeholder={t('Add…')} aria-label={t('Add a filter: {kind}', { kind: kindLabel(k) })} />
 								<datalist id="opts-{k}">{#each options[k] as o (o.value)}{#if !chosen.includes(o.value)}<option value={o.name}>{o.count}</option>{/if}{/each}</datalist>
