@@ -31,3 +31,27 @@ describe('profile pictures', () => {
 		expect(existsSync(join(IMAGE_DIR, second))).toBe(false);
 	});
 });
+
+describe('reading uploads', () => {
+	it('stops reading a body as soon as it is too large', async () => {
+		const { readCapped, TooLarge, avatarBytes } = await import('./avatars');
+		let pulled = 0;
+		const body = new ReadableStream({
+			pull(c) {
+				pulled++;
+				c.enqueue(new Uint8Array(1024 * 1024));
+				if (pulled > 50) c.close();
+			}
+		});
+		const req = new Request('http://x/', { method: 'POST', body, duplex: 'half' } as RequestInit);
+		await expect(readCapped(req, 2 * 1024 * 1024)).rejects.toBeInstanceOf(TooLarge);
+		expect(pulled).toBeLessThan(10);
+		const form = new FormData();
+		form.set('image', new Blob([png(3)]), 'a.png');
+		expect((await avatarBytes(new Request('http://x/', { method: 'POST', body: form })))?.length).toBe(64);
+	});
+
+	it('refuses a picture for an account that is gone', () => {
+		expect(setAvatar('no-such-user', png(4))).toBe(null);
+	});
+});

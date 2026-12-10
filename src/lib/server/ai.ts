@@ -59,7 +59,8 @@ function migrateSingleProvider() {
 		const baseUrl = getSetting('ai.baseUrl', '');
 		const model = getSetting('ai.model', '');
 		if (baseUrl && model && !get('SELECT 1 FROM ai_providers LIMIT 1')) {
-			const apiKey = getSetting('ai.apiKey', '') || null;
+			// Earlier versions took each field from the environment or the form, so a key may have lived only in AI_API_KEY.
+			const apiKey = getSetting('ai.apiKey', '') || process.env.AI_API_KEY?.trim() || null;
 			const id = uid();
 			run('INSERT INTO ai_providers (id, name, base_url, api_key, model, timeout_seconds, position) VALUES (?,?,?,?,?,120,0)', id, model, baseUrl, apiKey, model);
 			const vision = getSetting('ai.visionModel', '');
@@ -104,7 +105,9 @@ export interface ProviderInput {
 	timeoutSeconds: number;
 }
 
-export function saveProvider(id: string | null, p: ProviderInput): string {
+/** Add a provider (id null) or change one. Null when the provider to change is gone. */
+export function saveProvider(id: string | null, p: ProviderInput): string | null {
+	migrateSingleProvider();
 	const timeout = Math.min(600, Math.max(5, Math.round(p.timeoutSeconds) || 60));
 	if (id && get('SELECT 1 FROM ai_providers WHERE id = ?', id)) {
 		run(
@@ -113,6 +116,7 @@ export function saveProvider(id: string | null, p: ProviderInput): string {
 		);
 		return id;
 	}
+	if (id) return null;
 	const nid = uid();
 	const pos = get<{ n: number }>('SELECT coalesce(max(position) + 1, 0) AS n FROM ai_providers')?.n ?? 0;
 	run('INSERT INTO ai_providers (id, name, base_url, api_key, model, headers, params, timeout_seconds, position) VALUES (?,?,?,?,?,?,?,?,?)',
@@ -121,6 +125,7 @@ export function saveProvider(id: string | null, p: ProviderInput): string {
 }
 
 export function deleteProvider(id: string) {
+	migrateSingleProvider();
 	run('DELETE FROM ai_providers WHERE id = ?', id);
 	for (const t of AI_TASKS) if (getSetting(`ai.task.${t}`, '') === id) setSetting(`ai.task.${t}`, '');
 }

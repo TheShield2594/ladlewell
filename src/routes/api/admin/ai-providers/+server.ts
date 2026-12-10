@@ -11,6 +11,6 @@ export const GET = ({ locals }) => {
 /** Add a provider: {name, baseUrl, model, apiKey?, headers?, params?, timeoutSeconds?} */
 export const POST = async ({ locals, request }) => {
 	adminOnly(locals);
-	const id = saveProvider(null, providerInput(await request.json().catch(() => null)));
+	const id = saveProvider(null, providerInput(await request.json().catch(() => null)))!;
 	return json(publicProvider(findProvider(id)!), { status: 201 });
 };

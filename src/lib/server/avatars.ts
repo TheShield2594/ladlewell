@@ -26,7 +26,11 @@ export function setAvatar(userId: string, bytes: Uint8Array): string | null {
 	const old = fileOf(userId);
 	const name = `avatar-${userId}-${createHash('sha1').update(bytes).digest('hex').slice(0, 10)}.${ext}`;
 	writeFileSync(join(IMAGE_DIR, name), bytes);
-	run('UPDATE users SET avatar = ? WHERE id = ?', name, userId);
+	// The account may have been removed while the upload arrived.
+	if (!run('UPDATE users SET avatar = ? WHERE id = ?', name, userId).changes) {
+		unlinkAvatar(name);
+		return null;
+	}
 	if (old !== name) unlinkAvatar(old);
 	return name;
 }
@@ -37,13 +41,43 @@ export function removeAvatar(userId: string) {
 	unlinkAvatar(old);
 }
 
-/** Read an uploaded picture from a form field or a raw request body. */
+export class TooLarge extends Error {}
+
+/** A request body, but never more than `max` bytes of it: larger bodies stop with TooLarge as soon as they pass it. */
+export async function readCapped(request: Request, max: number): Promise<Uint8Array> {
+	const declared = Number(request.headers.get('content-length'));
+	if (declared > max) throw new TooLarge();
+	if (!request.body) return new Uint8Array();
+	const reader = request.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		size += value.length;
+		if (size > max) {
+			await reader.cancel();
+			throw new TooLarge();
+		}
+		chunks.push(value);
+	}
+	const out = new Uint8Array(size);
+	let at = 0;
+	for (const c of chunks) {
+		out.set(c, at);
+		at += c.length;
+	}
+	return out;
+}
+
+/** Read an uploaded picture from a form field or a raw request body, refusing anything much over MAX_AVATAR. */
 export async function avatarBytes(request: Request): Promise<Uint8Array | null> {
 	const type = request.headers.get('content-type') ?? '';
+	// Room for the multipart wrapping around the picture.
+	const raw = await readCapped(request, MAX_AVATAR + 64 * 1024);
 	if (type.startsWith('multipart/form-data')) {
-		const f = (await request.formData()).get('image') ?? null;
+		const f = (await new Response(new Blob([raw as Uint8Array<ArrayBuffer>]), { headers: { 'content-type': type } }).formData()).get('image') ?? null;
 		return f instanceof File && f.size ? new Uint8Array(await f.arrayBuffer()) : null;
 	}
-	const b = new Uint8Array(await request.arrayBuffer());
-	return b.length ? b : null;
+	return raw.length ? raw : null;
 }

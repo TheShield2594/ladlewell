@@ -705,7 +705,7 @@
 	"Password": "Contraseña",
 	"Saved; leave blank to keep": "Guardada; déjala en blanco para conservarla",
 	"Forget the saved password": "Olvidar la contraseña guardada",
-	"From": "Remitente",
+	"From": "Desde",
 	"Save email settings": "Guardar ajustes de correo",
 	"Send a test to {email}": "Enviar una prueba a {email}",
 	"Send test email": "Enviar correo de prueba",
@@ -1052,5 +1052,6 @@
 	"Send an image.": "Envía una imagen.",
 	"That picture is too large (2 MB at most).": "Esa foto es demasiado grande (2 MB como máximo).",
 	"Reverse proxy sign-in isn’t set up on this server.": "El inicio de sesión mediante proxy inverso no está configurado en este servidor.",
-	"The sign-in proxy didn’t say who you are.": "El proxy de inicio de sesión no indicó quién eres."
+	"The sign-in proxy didn’t say who you are.": "El proxy de inicio de sesión no indicó quién eres.",
+	"Sender": "Remitente"
 }

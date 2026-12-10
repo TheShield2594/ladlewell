@@ -918,7 +918,7 @@
 	"Password": "密码",
 	"Saved; leave blank to keep": "已保存；留空则保持不变",
 	"Forget the saved password": "清除已保存的密码",
-	"From": "发件人",
+	"From": "从",
 	"Save email settings": "保存邮件设置",
 	"Send a test to {email}": "发送测试邮件到 {email}",
 	"Send test email": "发送测试邮件",
@@ -1052,5 +1052,6 @@
 	"serves {n}": "{n} 人份",
 	"Original recipe": "原始食谱",
 	"This link has expired or was turned off.": "此链接已过期或已关闭。",
-	"Shared from Ladlewell": "分享自 Ladlewell"
+	"Shared from Ladlewell": "分享自 Ladlewell",
+	"Sender": "发件人"
 }

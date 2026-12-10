@@ -54,7 +54,7 @@ const toUnit = (r: Row): UnitRecord => ({
 
 /* ---------- lookup cache: every name a record goes by → the record ---------- */
 
-let cache: { foods: Map<string, FoodRecord>; units: Map<string, UnitRecord>; unitsExact: Map<string, UnitRecord>; unitsPhysical: Map<string, UnitRecord>; abbrevKeys: Set<string> } | null = null;
+let cache: { foods: Map<string, FoodRecord>; units: Map<string, UnitRecord>; unitsExact: Map<string, UnitRecord>; unitsPhysical: Map<string, UnitRecord>; physicalSpelling: Map<string, string>; abbrevKeys: Set<string> } | null = null;
 export const invalidate = () => (cache = null);
 
 function lookup() {
@@ -78,15 +78,30 @@ function lookup() {
 			for (const n of names) {
 				if (!n) continue;
 				// Abbreviations are case-sensitive ("T" is not "t"); everything else isn't.
-				if (pass === 2) { abbrevKeys.add(key(n)); if (!unitsExact.has(n.trim())) unitsExact.set(n.trim(), u); }
+				if (pass === 2) { abbrevKeys.add(abbrevKey(n)); if (!unitsExact.has(n.trim())) unitsExact.set(n.trim(), u); }
 				else if (!units.has(key(n))) units.set(key(n), u);
-				// Every spelling the converter knows, so "tbsp" still finds the tablespoon record after
-				// its abbreviation became "c. à s." (a record whose name converts wins).
-				const phys = converterUnit(n);
-				if (phys && !unitsPhysical.has(phys)) unitsPhysical.set(phys, u);
 			}
 		}
-	return (cache = { foods, units, unitsExact, unitsPhysical, abbrevKeys });
+	// The weight or volume each record stands for, so "tbsp" still finds the tablespoon record after its
+	// abbreviation became "c. à s.". The name decides; without a convertible name, the other spellings
+	// must agree ("T" read as tsp doesn't move a tablespoon record). Records whose name converts go first.
+	const physicalSpelling = new Map<string, string>();
+	for (const u of [...unitRows].sort((a, b) => Number(!converterUnit(a.name)) - Number(!converterUnit(b.name)))) {
+		const spelling = converterUnit(u.name) ? u.name : agreedSpelling([u.abbreviation, u.plural, ...u.aliases]);
+		if (!spelling) continue;
+		physicalSpelling.set(u.name, spelling);
+		const phys = converterUnit(spelling)!;
+		if (!unitsPhysical.has(phys)) unitsPhysical.set(phys, u);
+	}
+	return (cache = { foods, units, unitsExact, unitsPhysical, physicalSpelling, abbrevKeys });
+}
+
+const abbrevKey = (s: string) => key(s.trim().replace(/\.$/, ''));
+
+/** The first spelling the converter knows, if every one it knows means the same unit. */
+function agreedSpelling(spellings: (string | null)[]): string | null {
+	const known = spellings.filter((s): s is string => !!s && !!converterUnit(s));
+	return known.length && known.every((s) => converterUnit(s) === converterUnit(known[0])) ? known[0] : null;
 }
 
 export const foodRecord = (name: string | null | undefined) => (name ? (lookup().foods.get(key(name)) ?? null) : null);
@@ -97,7 +112,7 @@ export function unitRecord(name: string | null | undefined, byPhysical = true) {
 	if (exact || !byPhysical) return exact ?? null;
 	// No spelling matches: the record for the same weight or volume, if one is. Not for another
 	// case of an abbreviation ("tl" when a record is "TL"), which stays case-sensitive.
-	if (c.abbrevKeys.has(key(name.trim().replace(/\.$/, '')))) return null;
+	if (c.abbrevKeys.has(abbrevKey(name))) return null;
 	const phys = converterUnit(name);
 	return (phys && c.unitsPhysical.get(phys)) || null;
 }
@@ -107,7 +122,7 @@ export function physicalUnit(u: string | null | undefined): string | null {
 	if (!u) return u ?? null;
 	if (convertible(u)) return u;
 	const r = unitRecord(u);
-	return [r?.abbreviation, r?.name, r?.plural, ...(r?.aliases ?? [])].find((x) => x && convertible(x)) ?? u;
+	return (r && lookup().physicalSpelling.get(r.name)) || u;
 }
 
 /** The record's name for a food or unit, or the text as it was. */
@@ -158,8 +173,9 @@ export function metaFor(food: string | null | undefined, unit: string | null | u
 		if (u.abbreviation) meta.unitAbbreviation = u.abbreviation;
 		if (u.useAbbreviation) meta.useAbbreviation = true;
 		if (!u.fraction) meta.fraction = false;
-		const phys = physicalUnit(u.name);
-		if (phys && phys !== u.name && phys !== u.abbreviation && convertible(phys)) meta.physicalUnit = phys;
+		// The spelling the converter knows, when the unit as stored isn't one ("Gramm" kept as an alias of gram).
+		const phys = lookup().physicalSpelling.get(u.name);
+		if (phys && unit && !convertible(unit)) meta.physicalUnit = phys;
 	}
 	return meta;
 }

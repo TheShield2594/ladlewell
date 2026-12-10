@@ -327,7 +327,7 @@
 	"Import more": "Importovat další",
 	"{n} to get": "Koupit: {n}",
 	"All done": "Všechno hotovo",
-	"Empty": "Vyprázdnit",
+	"Empty": "Prázdný",
 	"Delete “{name}”?": "Smazat „{name}“?",
 	"Delete {name}": "Smazat {name}",
 	"No lists yet. Make one, or add a recipe’s ingredients from its page.": "Zatím žádné seznamy. Vytvoř si jeden, nebo přidej suroviny receptu z jeho stránky.",
@@ -1052,5 +1052,6 @@
 	"serves {n}": "porce: {n}",
 	"Original recipe": "Původní recept",
 	"This link has expired or was turned off.": "Platnost odkazu vypršela nebo byl vypnut.",
-	"Shared from Ladlewell": "Sdíleno z Ladlewellu"
+	"Shared from Ladlewell": "Sdíleno z Ladlewellu",
+	"Sender": "Odesílatel"
 }

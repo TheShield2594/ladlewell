@@ -191,7 +191,7 @@
 			<label class="field" style="flex:1;min-width:180px"><span>{t('Password')}</span><input class="input" name="password" type="password" autocomplete="new-password" placeholder={data.smtp.hasPassword ? t('Saved; leave blank to keep') : ''} /></label>
 		</div>
 		{#if data.smtp.hasPassword}<label class="row small"><input type="checkbox" name="clearPassword" /> {t('Forget the saved password')}</label>{/if}
-		<label class="field"><span>{t('From')}</span><input class="input" name="from" value={data.smtp.from} placeholder="Ladlewell <recipes@example.com>" /></label>
+		<label class="field"><span>{t('Sender')}</span><input class="input" name="from" value={data.smtp.from} placeholder="Ladlewell <recipes@example.com>" /></label>
 		<div class="row"><button class="btn sm solid">{t('Save email settings')}</button>{#if form?.smtpSaved}<span class="small muted">{t('Saved.')}</span>{/if}</div>
 	</form>
 	<form method="POST" action="?/testMail" use:enhance class="row">

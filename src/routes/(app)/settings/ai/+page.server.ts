@@ -35,7 +35,8 @@ export const actions = {
 		const key = String(f.get('apiKey') ?? '');
 		const apiKey = f.get('clearKey') === 'on' ? null : key && key !== '••••••••' ? key.trim() : id ? undefined : null;
 		const saved = saveProvider(id, { name: str(f, 'name') || model, baseUrl, model, apiKey, headers, params, timeoutSeconds: Number(f.get('timeout')) || 60 });
-		return { saved: saved };
+		if (!saved) return err(translate(locals.locale, 'That provider is gone.'));
+		return { saved };
 	},
 	deleteProvider: async ({ request }) => {
 		deleteProvider(str(await request.formData(), 'id'));

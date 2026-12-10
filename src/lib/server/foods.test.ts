@@ -271,3 +271,34 @@ describe('units the converter knows by another spelling', () => {
 		foods.deleteUnitRecord('custom gram');
 	});
 });
+
+describe('unit lookups that must not mix units up', () => {
+	it('does not read a teaspoon as a tablespoon whose abbreviation is T', () => {
+		foods.saveUnit('tablespoon', { abbreviation: 'T' });
+		try {
+			expect(foods.canonUnit('tbsp')).toBe('tablespoon');
+			expect(foods.canonUnit('tsp')).toBe('teaspoon');
+			const t = foods.unitRecords().find((u) => u.name === 'teaspoon')!;
+			foods.deleteUnitRecord('teaspoon');
+			expect(foods.unitRecord('tsp')?.name).not.toBe('tablespoon');
+			foods.saveUnit('teaspoon', { ...t });
+		} finally {
+			foods.saveUnit('tablespoon', { abbreviation: 'tbsp' });
+		}
+	});
+
+	it('keeps abbreviations case-sensitive whatever their final dot', () => {
+		foods.saveUnit('cuillère à soupe', { abbreviation: 'c. à s.' });
+		expect(foods.unitRecord('C. À S.')).toBe(null);
+		expect(foods.canonUnit('c. à s.')).toBe('cuillère à soupe');
+		foods.deleteUnitRecord('cuillère à soupe');
+	});
+
+	it('converts a stored alias spelling of a record named after its unit', () => {
+		foods.saveUnit('ounce', { aliases: 'onza-x' });
+		expect(foods.unitRecord('ounce')?.name).toBe('ounce');
+		expect(foods.metaFor('flour', 'onza-x')?.physicalUnit).toBe('ounce');
+		expect(foods.metaFor('flour', 'ounce')?.physicalUnit).toBeUndefined();
+		foods.saveUnit('ounce', { aliases: '' });
+	});
+});

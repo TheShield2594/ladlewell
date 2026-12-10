@@ -705,7 +705,7 @@
 	"Password": "Wachtwoord",
 	"Saved; leave blank to keep": "Opgeslagen; laat leeg om te behouden",
 	"Forget the saved password": "Opgeslagen wachtwoord vergeten",
-	"From": "Afzender",
+	"From": "Van",
 	"Save email settings": "E-mailinstellingen opslaan",
 	"Send a test to {email}": "Stuur een test naar {email}",
 	"Send test email": "Testmail versturen",
@@ -1052,5 +1052,6 @@
 	"Send an image.": "Stuur een afbeelding.",
 	"That picture is too large (2 MB at most).": "Die foto is te groot (maximaal 2 MB).",
 	"Reverse proxy sign-in isn’t set up on this server.": "Inloggen via een reverse proxy is niet ingesteld op deze server.",
-	"The sign-in proxy didn’t say who you are.": "De inlogproxy gaf niet door wie je bent."
+	"The sign-in proxy didn’t say who you are.": "De inlogproxy gaf niet door wie je bent.",
+	"Sender": "Afzender"
 }

@@ -705,7 +705,7 @@
 	"Password": "Senha",
 	"Saved; leave blank to keep": "Salva; deixe em branco para manter",
 	"Forget the saved password": "Esquecer a senha salva",
-	"From": "Remetente",
+	"From": "De",
 	"Save email settings": "Salvar configurações de e-mail",
 	"Send a test to {email}": "Enviar um teste para {email}",
 	"Send test email": "Enviar e-mail de teste",
@@ -1052,5 +1052,6 @@
 	"Send an image.": "Envie uma imagem.",
 	"That picture is too large (2 MB at most).": "Essa foto é grande demais (no máximo 2 MB).",
 	"Reverse proxy sign-in isn’t set up on this server.": "O login por proxy reverso não está configurado neste servidor.",
-	"The sign-in proxy didn’t say who you are.": "O proxy de login não informou quem você é."
+	"The sign-in proxy didn’t say who you are.": "O proxy de login não informou quem você é.",
+	"Sender": "Remetente"
 }

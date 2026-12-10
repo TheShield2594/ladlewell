@@ -113,10 +113,16 @@
 	async function remove() {
 		if (!confirm(t('Remove the profile picture?'))) return;
 		busy = true;
-		const res = await fetch(endpoint, { method: 'DELETE' });
-		busy = false;
-		if (!res.ok) error = t('Couldn’t remove the picture.');
-		else await invalidateAll();
+		error = null;
+		try {
+			const res = await fetch(endpoint, { method: 'DELETE' });
+			if (!res.ok) throw new Error();
+			await invalidateAll();
+		} catch {
+			error = t('Couldn’t remove the picture.');
+		} finally {
+			busy = false;
+		}
 	}
 </script>
 

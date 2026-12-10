@@ -15,7 +15,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const bearer = auth?.match(/^Bearer\s+(\S+)$/i)?.[1];
 	event.locals.user = bearer ? userFromToken(bearer) : userFromSession(event.cookies.get(SESSION_COOKIE));
 	const path = event.url.pathname;
-	if (!bearer && !path.startsWith('/auth/reverse-proxy')) {
+	// Sign-out always runs, so someone the proxy now refuses can still sign out.
+	if (!bearer && !path.startsWith('/auth/reverse-proxy') && path !== '/logout') {
 		const refused = proxySession(event);
 		if (refused) return new Response(refused, { status: 403, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 	}
@@ -48,7 +49,14 @@ function proxySession(event: Parameters<Handle>[0]['event']): string | null {
 		if (!who) return null;
 		if (event.locals.user) {
 			const linked = get<{ id: string }>("SELECT id FROM users WHERE auth_provider = 'proxy' AND auth_subject = ?", who.subject);
-			if (linked?.id === event.locals.user.id) return null;
+			if (linked?.id === event.locals.user.id) {
+				// Same person: still apply a change of admin group right away.
+				if (who.admin !== null && who.admin !== event.locals.user.isAdmin) {
+					proxySignIn(peer, event.request.headers);
+					event.locals.user = userFromSession(event.cookies.get(SESSION_COOKIE));
+				}
+				return null;
+			}
 			endSession(event.cookies);
 		}
 		const userId = proxySignIn(peer, event.request.headers);
@@ -57,6 +65,7 @@ function proxySession(event: Parameters<Handle>[0]['event']): string | null {
 		return null;
 	} catch (e) {
 		if (e instanceof SignInRefused) {
+			if (event.locals.user) endSession(event.cookies);
 			event.locals.user = null;
 			return e.message;
 		}

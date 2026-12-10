@@ -24,9 +24,10 @@ export interface ProxyAuthConfig {
 export function trustedList(spec: string): BlockList {
 	const list = new BlockList();
 	for (const raw of spec.split(/[\s,]+/).filter(Boolean)) {
-		const [addr, bits] = raw.split('/');
+		const m = raw.match(/^([^/]+)(?:\/(\d{1,3}))?$/);
+		const [addr, bits] = m ? [m[1], m[2]] : [raw, ''];
 		const type = isIP(addr) === 6 ? 'ipv6' : isIP(addr) === 4 ? 'ipv4' : null;
-		if (!type) {
+		if (!type || !m) {
 			console.warn(`reverse proxy auth: "${raw}" isn't an address or range; ignored`);
 			continue;
 		}

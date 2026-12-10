@@ -22,3 +22,24 @@ describe('convertAmount', () => {
 		expect(ingredientColumns({ quantity: 1, unit: 'cup', food: 'milk' }, 2, 'metric')).toEqual({ what: 'milk', amount: '475 ml' });
 	});
 });
+
+describe('findTimer in other languages', async () => {
+	const { findTimer } = await import('./parse');
+	it.each([
+		['simmer for 20 minutes', 1200],
+		['bake 1 hour and 15 minutes', 4500],
+		['20 Minuten köcheln lassen', 1200],
+		['Cuire 1 heure et 30 minutes', 5400],
+		['cocer 10 a 12 minutos', 720],
+		['dusit 20 minut', 1200],
+		['gotuj 1,5 godziny', 5400],
+		['főzd 20 percig', 1200],
+		['варити 20 хвилин', 1200],
+		['20分煮る', 1200],
+		['煮 1小时', 3600],
+		['koka i 30 sekunder', 30],
+		['3 timer i ovnen', 10800],
+		['add 2 tomatoes', null],
+		['use a 9 inch pan', null]
+	])('%s', (text, want) => expect(findTimer(text)).toBe(want));
+});

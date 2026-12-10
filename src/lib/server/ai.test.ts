@@ -48,9 +48,25 @@ describe('AI providers', () => {
 		expect(ai.aiProviders()).toEqual([]);
 	});
 
+	it('keeps the old provider when the first thing done is adding a new one, and an env-only key', () => {
+		setSetting('ai.migrated', false);
+		setSetting('ai.baseUrl', 'https://old.example/v1');
+		setSetting('ai.model', 'old');
+		process.env.AI_API_KEY = 'sk-env';
+		try {
+			const added = ai.saveProvider(null, { name: 'New', baseUrl: 'https://new.example/v1', model: 'new', headers: {}, params: {}, timeoutSeconds: 30 })!;
+			expect(ai.aiProviders().map((p) => [p.model, p.apiKey])).toEqual([['old', 'sk-env'], ['new', '']]);
+			expect(ai.saveProvider('gone', { name: 'x', baseUrl: base, model: 'x', headers: {}, params: {}, timeoutSeconds: 30 })).toBe(null);
+			for (const p of ai.aiProviders()) ai.deleteProvider(p.id);
+			expect(added).toBeTruthy();
+		} finally {
+			delete process.env.AI_API_KEY;
+		}
+	});
+
 	it('uses the provider chosen for a task, with its headers, parameters and key', async () => {
-		const general = ai.saveProvider(null, { name: 'General', baseUrl: base, apiKey: 'sk-general', model: 'general', headers: {}, params: {}, timeoutSeconds: 30 });
-		const parser = ai.saveProvider(null, { name: 'Parser', baseUrl: base, apiKey: 'sk-parser', model: 'parser', headers: { 'X-Extra': 'yes', Authorization: 'Token abc' }, params: { temperature: 0.9, max_tokens: 50 }, timeoutSeconds: 30 });
+		const general = ai.saveProvider(null, { name: 'General', baseUrl: base, apiKey: 'sk-general', model: 'general', headers: {}, params: {}, timeoutSeconds: 30 })!;
+		const parser = ai.saveProvider(null, { name: 'Parser', baseUrl: base, apiKey: 'sk-parser', model: 'parser', headers: { 'X-Extra': 'yes', Authorization: 'Token abc' }, params: { temperature: 0.9, max_tokens: 50 }, timeoutSeconds: 30 })!;
 		ai.setTaskDefault('parse', parser);
 		expect(ai.providerFor('import')?.id).toBe(general);
 		const out = await ai.parseIngredientsAi(['2 cups flour']);

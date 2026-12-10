@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { oidcConfig, startOidc } from '$lib/server/sso';
+import { safeNext } from '$lib/server/next';
 
 export const GET = async ({ url, cookies }) => {
 	const c = oidcConfig();
@@ -12,7 +13,7 @@ export const GET = async ({ url, cookies }) => {
 		throw redirect(303, `/login?direct=1&error=${encodeURIComponent(`Couldn’t reach ${c.providerName}. Try again, or sign in with a password.`)}`);
 	}
 	const next = url.searchParams.get('next');
-	cookies.set('lw_oidc', JSON.stringify({ state: start.state, nonce: start.nonce, verifier: start.verifier, next: next?.startsWith('/') && !next.startsWith('//') ? next : '/' }), {
+	cookies.set('lw_oidc', JSON.stringify({ state: start.state, nonce: start.nonce, verifier: start.verifier, next: safeNext(next) }), {
 		path: '/auth/oidc',
 		httpOnly: true,
 		sameSite: 'lax',

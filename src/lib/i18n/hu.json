@@ -1052,5 +1052,6 @@
 	"serves {n}": "{n} adag",
 	"Original recipe": "Eredeti recept",
 	"This link has expired or was turned off.": "Ez a link lejárt, vagy kikapcsolták.",
-	"Shared from Ladlewell": "Megosztva a Ladlewellből"
+	"Shared from Ladlewell": "Megosztva a Ladlewellből",
+	"Sender": "Feladó"
 }

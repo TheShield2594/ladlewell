@@ -20,7 +20,8 @@ export const GET = ({ params, locals }) => {
 export const PUT = async ({ params, locals, request }) => {
 	adminOnly(locals);
 	const p = editable(params.id);
-	saveProvider(p.id, providerInput(await request.json().catch(() => null), p));
+	// Removed while the request arrived: don't bring it back under a new id.
+	if (!saveProvider(p.id, providerInput(await request.json().catch(() => null), p))) throw error(404, 'No such provider');
 	return json(publicProvider(findProvider(p.id)!));
 };
 

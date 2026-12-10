@@ -67,3 +67,20 @@ describe('reverse proxy sign-in', () => {
 		expect(pa.proxySignIn('10.0.0.1', headers({ 'remote-user': 'sam', 'remote-groups': 'cooks' }))).toBe('user-sam');
 	});
 });
+
+describe('reverse proxy hardening', () => {
+	it('ignores a range with an empty or bad prefix instead of trusting everyone', () => {
+		const list = pa.trustedList('10.0.0.1/, 10.0.0.2/x, 10.0.0.3/33');
+		expect(list.check('8.8.8.8', 'ipv4')).toBe(false);
+		expect(list.check('10.0.0.1', 'ipv4')).toBe(false);
+	});
+
+	it('only sends people back to this site after signing in', async () => {
+		const { safeNext } = await import('./next');
+		expect(safeNext('/plan?week=2')).toBe('/plan?week=2');
+		expect(safeNext('//evil.example')).toBe('/');
+		expect(safeNext('/\\evil.example')).toBe('/');
+		expect(safeNext('https://evil.example')).toBe('/');
+		expect(safeNext(null)).toBe('/');
+	});
+});
