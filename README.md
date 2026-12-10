@@ -75,7 +75,7 @@ npm run check      # type-check
 | `ORIGIN` | | Public URL, needed behind a proxy or on another host/port |
 | `PORT` | `3000` | |
 | `BODY_SIZE_LIMIT` | `Infinity` in Docker | Max upload size, which large Mealie backups need |
-| `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_VISION_MODEL` | | Optional AI provider; overrides Settings → AI |
+| `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_VISION_MODEL` | | Optional AI provider, listed first in Settings → AI (more can be added there, each with its own headers, parameters and timeout) |
 | `LADLEWELL_BLOCK_PRIVATE_NETWORKS` | | Set to `true` to stop webhooks and recipe actions reaching home-network addresses (10.x, 192.168.x…). Localhost and loopback, link-local and cloud-metadata addresses are always refused (the server's own LAN address is a home-network address) |
 | `LADLEWELL_NO_SCHEDULER` | | Set to turn off scheduled backups and daily webhooks (e.g. on a second instance) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY` (`starttls`, `tls` or `none`), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | | Outgoing email; overrides Settings → Site → Email |
