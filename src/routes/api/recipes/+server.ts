@@ -5,12 +5,15 @@ import { fetchImage, storeImage } from '$lib/server/images';
 import { emit } from '$lib/server/webhooks';
 import type { RecipeDraft } from '$lib/types';
 import { findTimer, parseIngredient } from '$lib/parse';
+import { resolveFavorites } from '$lib/server/people';
+
+const withoutPerson = <T extends { person: unknown }>({ person: _p, ...q }: T) => q;
 
 export const GET = ({ url, locals }) => {
 	const p = url.searchParams;
 	return json(
 		listRecipes(locals.user!.id, {
-			...queryFromParams(p),
+			...withoutPerson(resolveFavorites(queryFromParams(p), locals.user!)),
 			limit: Math.min(Number(p.get('limit') ?? 60), 200),
 			offset: Number(p.get('offset') ?? 0)
 		})

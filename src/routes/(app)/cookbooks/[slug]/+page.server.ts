@@ -1,30 +1,41 @@
-import { error, redirect } from '@sveltejs/kit';
-import { cookbook, readFilter, saveCookbook, toQuery } from '$lib/server/cookbooks';
+import { error, fail, redirect } from '@sveltejs/kit';
+import { cookbook, cookbookHouseholds, readFilter, readHousehold, saveCookbook, severalHouseholds, toQuery } from '$lib/server/cookbooks';
+import { siteSettings } from '$lib/server/settings';
 import { listRecipes, listTerms } from '$lib/server/recipes';
-import { run } from '$lib/server/db';
+import { get, run } from '$lib/server/db';
 import { translate } from '$lib/i18n/core';
 
 export const load = ({ params, locals, url }) => {
-	const book = cookbook(params.slug);
+	const book = cookbook(params.slug, locals.user!);
 	if (!book) throw error(404, translate(locals.locale, 'Cookbook not found'));
 	return {
 		book,
 		results: listRecipes(locals.user!.id, { ...toQuery(book.filter), sort: (url.searchParams.get('sort') as never) ?? 'name', limit: 200 }),
 		terms: { categories: listTerms('category'), tags: listTerms('tag'), tools: listTerms('tool') },
-		editing: url.searchParams.has('edit')
+		editing: url.searchParams.has('edit'),
+		households: severalHouseholds() ? cookbookHouseholds(locals.user!) : [],
+		householdName: book.householdId ? (get<{ name: string }>('SELECT name FROM households WHERE id = ?', book.householdId)?.name ?? '') : '',
+		explore: siteSettings().publicExplore
 	};
 };
 
 export const actions = {
-	save: async ({ request, params }) => {
-		const book = cookbook(params.slug);
+	save: async ({ request, params, locals }) => {
+		const book = cookbook(params.slug, locals.user!);
 		if (!book) throw error(404);
 		const f = await request.formData();
-		const slug = saveCookbook({ id: book.id, name: String(f.get('name') ?? ''), description: String(f.get('description') ?? '').trim(), filter: readFilter(f) });
+		const householdId = readHousehold(f, locals.user!);
+		if (householdId === false) return fail(400, { error: translate(locals.locale, 'That household no longer exists.') });
+		const slug = saveCookbook({
+			id: book.id, name: String(f.get('name') ?? ''), description: String(f.get('description') ?? '').trim(), filter: readFilter(f),
+			householdId, public: f.get('public') === 'on'
+		});
 		throw redirect(303, `/cookbooks/${slug}`);
 	},
-	delete: async ({ params }) => {
-		run('DELETE FROM cookbooks WHERE slug = ?', params.slug);
+	delete: async ({ params, locals }) => {
+		const book = cookbook(params.slug, locals.user!);
+		if (!book) throw error(404);
+		run('DELETE FROM cookbooks WHERE id = ?', book.id);
 		throw redirect(303, '/cookbooks');
 	}
 };

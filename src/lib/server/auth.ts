@@ -68,9 +68,48 @@ export function findLogin(login: string) {
 	);
 }
 
-type UserRow = { id: string; name: string; email: string; username: string | null; is_admin: number; household_id: string; locale: string | null };
-const toUser = (r: UserRow) => ({ id: r.id, name: r.name, email: r.email, username: r.username ?? '', isAdmin: !!r.is_admin, householdId: r.household_id, locale: r.locale });
-const USER_COLS = 'u.id, u.name, u.email, u.username, u.is_admin, u.household_id, u.locale';
+/**
+ * What someone may do besides the basics. Admins may do everything.
+ * invite: make invite links to their household. manage: foods, units and aisles (data management).
+ * organize: rename, merge and delete categories, tags and tools. manageHousehold: their household's members' permissions,
+ * recipe defaults and invite links.
+ */
+export const PERMISSIONS = ['invite', 'manage', 'organize', 'manageHousehold'] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+export type Permissions = Record<Permission, boolean>;
+export const PERMISSION_COLUMNS: Record<Permission, string> = { invite: 'can_invite', manage: 'can_manage', organize: 'can_organize', manageHousehold: 'can_manage_household' };
+
+type PermRow = { is_admin: number; can_invite: number; can_manage: number; can_organize: number; can_manage_household: number };
+export const permissionsOf = (r: PermRow): Permissions => {
+	const admin = !!r.is_admin;
+	return { invite: admin || !!r.can_invite, manage: admin || !!r.can_manage, organize: admin || !!r.can_organize, manageHousehold: admin || !!r.can_manage_household };
+};
+
+/** Change some of a person's permissions, leaving the rest. */
+export function setPermissions(userId: string, patch: Partial<Permissions>) {
+	for (const k of PERMISSIONS) if (patch[k] !== undefined) run(`UPDATE users SET ${PERMISSION_COLUMNS[k]} = ? WHERE id = ?`, patch[k], userId);
+}
+
+/** Whether `actor` may change `target`'s permissions: admins anyone's, household managers those of non-admins in their household. */
+export function canEditPermissions(actor: { id: string; isAdmin: boolean; householdId: string; can: Permissions }, target: { is_admin: number; household_id: string }) {
+	if (actor.isAdmin) return true;
+	return actor.can.manageHousehold && !target.is_admin && target.household_id === actor.householdId;
+}
+
+type UserRow = PermRow & { id: string; name: string; email: string; username: string | null; household_id: string; locale: string | null };
+const toUser = (r: UserRow) => ({
+	id: r.id, name: r.name, email: r.email, username: r.username ?? '', isAdmin: !!r.is_admin, householdId: r.household_id, locale: r.locale, can: permissionsOf(r)
+});
+export type SignedInUser = ReturnType<typeof toUser>;
+
+/** Which settings pages someone may open: their own always, Household with invite or household rights, the rest admins only. */
+export function mayOpenSettings(user: SignedInUser | null, path: string) {
+	if (!user) return false;
+	if (user.isAdmin || path === '/settings' || path === '/settings/') return true;
+	if (path === '/settings/household' || path.startsWith('/settings/household/')) return user.can.invite || user.can.manageHousehold;
+	return false;
+}
+const USER_COLS = 'u.id, u.name, u.email, u.username, u.is_admin, u.household_id, u.locale, u.can_invite, u.can_manage, u.can_organize, u.can_manage_household';
 
 export function startSession(userId: string, cookies: Cookies, secure: boolean) {
 	const id = randomBytes(32).toString('base64url');
@@ -117,6 +156,65 @@ export function userFromToken(token: string | undefined) {
 	if (!row) return null;
 	run("UPDATE api_tokens SET last_used_at = datetime('now') WHERE id = ?", row.tid);
 	return toUser(row);
+}
+
+/** Sign-in lockout: after `attempts` wrong passwords in a row an account is locked for `minutes`. 0 attempts turns it off. */
+export interface LockoutSettings { attempts: number; minutes: number }
+
+/** When the account is locked until (ms since epoch), or null when it isn't locked now. */
+export function lockedUntil(userId: string, now = Date.now()): number | null {
+	const r = get<{ locked_until: number | null }>('SELECT locked_until FROM users WHERE id = ?', userId);
+	return r?.locked_until && r.locked_until > now ? r.locked_until : null;
+}
+
+/** Count a wrong password. Returns when the account is now locked until, or null. */
+export function recordFailedSignIn(userId: string, policy: LockoutSettings, now = Date.now()): number | null {
+	if (policy.attempts <= 0) return null;
+	const r = get<{ login_attempts: number; locked_until: number | null }>('SELECT login_attempts, locked_until FROM users WHERE id = ?', userId);
+	if (!r) return null;
+	// A lock still running stays as it is (two attempts can be checked before either finishes).
+	if (r.locked_until && r.locked_until > now) return r.locked_until;
+	// A lock that has run out starts the count again.
+	const attempts = (r.locked_until ? 0 : r.login_attempts) + 1;
+	if (attempts >= policy.attempts) {
+		const until = now + Math.max(1, policy.minutes) * 60_000;
+		run('UPDATE users SET login_attempts = 0, locked_until = ? WHERE id = ?', until, userId);
+		return until;
+	}
+	run('UPDATE users SET login_attempts = ?, locked_until = NULL WHERE id = ?', attempts, userId);
+	return null;
+}
+
+/**
+ * Names that match no account count and lock the same way, in memory, so the answer to a wrong password
+ * never tells whether an account exists.
+ */
+const unknown = new Map<string, { attempts: number; until: number | null }>();
+const unknownKey = (login: string) => login.trim().toLowerCase();
+
+export function unknownLockedUntil(login: string, now = Date.now()): number | null {
+	const u = unknown.get(unknownKey(login));
+	return u?.until && u.until > now ? u.until : null;
+}
+
+export function recordUnknownFailure(login: string, policy: LockoutSettings, now = Date.now()): number | null {
+	if (policy.attempts <= 0) return null;
+	const k = unknownKey(login);
+	const u = unknown.get(k);
+	if (u?.until && u.until > now) return u.until;
+	const attempts = (u && !u.until ? u.attempts : 0) + 1;
+	if (unknown.size >= 10_000 && !u) {
+		// Forget the oldest names rather than grow without bound.
+		for (const key of [...unknown.keys()].slice(0, 1000)) unknown.delete(key);
+	}
+	const until = attempts >= policy.attempts ? now + Math.max(1, policy.minutes) * 60_000 : null;
+	unknown.set(k, { attempts: until ? 0 : attempts, until });
+	return until;
+}
+
+/** A good sign-in, a password reset or an admin's unlock clears the count and any lock. */
+export function unlockUser(userId: string) {
+	run('UPDATE users SET login_attempts = 0, locked_until = NULL WHERE id = ?', userId);
 }
 
 /** One-time links for invites and password resets. */

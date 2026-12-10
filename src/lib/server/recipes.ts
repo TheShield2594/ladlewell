@@ -225,6 +225,12 @@ export interface ListQuery {
 	tag?: string;
 	category?: string;
 	favorites?: boolean;
+	/** With favorites: whose favorites (a user id); the viewer's own when left out */
+	favoritesOf?: string | null;
+	/** Whose ratings the results show and sort by; the viewer's own (or the average) when left out */
+	ratingsOf?: string | null;
+	/** Only recipes with the Public setting on (a share link): for the explore pages */
+	publicOnly?: boolean;
 	/** A recipe matches if it has any of the listed terms or foods (all of them with the kind's *All flag, or requireAll) */
 	tags?: string[];
 	categories?: string[];
@@ -261,7 +267,9 @@ export function queryFromParams(p: URLSearchParams) {
 		categoriesAll: p.get('categoryMode') === 'all',
 		toolsAll: p.get('toolMode') === 'all',
 		foodsAll: p.get('foodMode') === 'all',
-		favorites: p.get('favorites') === '1',
+		favorites: !!p.get('favorites') && p.get('favorites') !== '0',
+		/** favorites=<user name>: someone else's favorites (checked against who may see them by the caller) */
+		favoritesOf: p.get('favorites') && p.get('favorites') !== '1' && p.get('favorites') !== '0' ? p.get('favorites')!.trim() : '',
 		sort,
 		seed: sort === 'random' ? (Number.isInteger(seed) && seed > 0 ? normSeed(seed) : 1 + Math.floor(Math.random() * 999_999)) : undefined
 	};
@@ -272,6 +280,11 @@ const normSeed = (n: number) => ((Math.floor(n) - 1) % 999_999) + 1;
 
 /** A food record goes by its name, plural and other names. `?` is the name to test. */
 const RECORD_NAMED = (col: string) => `(${col} = f.name OR ${col} = f.plural COLLATE NOCASE OR EXISTS (SELECT 1 FROM json_each(f.aliases) a WHERE a.value = ${col} COLLATE NOCASE))`;
+
+/** Whether recipe `r` has an ingredient line of a food (by name, plural or another name of its record). Takes foodParams(name). */
+export const RECIPE_HAS_FOOD = `EXISTS (SELECT 1 FROM recipe_ingredients i WHERE i.recipe_id = r.id AND (i.food = ? COLLATE NOCASE
+	OR EXISTS (SELECT 1 FROM foods f WHERE ${RECORD_NAMED('?')} AND ${RECORD_NAMED('i.food')})))`;
+export const foodParams = (food: string) => [food, food, food, food];
 
 export function listRecipes(userId: string | null, query: ListQuery = {}): { items: RecipeSummary[]; total: number } {
 	const where: string[] = [];
@@ -297,10 +310,8 @@ export function listRecipes(userId: string | null, query: ListQuery = {}): { ite
 	if (query.foods?.length) {
 		// The food as typed, or the food record it is a plural or other name of.
 		// The food as typed, or any line whose food is the same record (its name, plural or another name) on either side.
-		const has = `EXISTS (SELECT 1 FROM recipe_ingredients i WHERE i.recipe_id = r.id AND (i.food = ? COLLATE NOCASE
-			OR EXISTS (SELECT 1 FROM foods f WHERE ${RECORD_NAMED('?')} AND ${RECORD_NAMED('i.food')})))`;
-		where.push('(' + query.foods.map(() => has).join((query.foodsAll ?? query.requireAll) ? ' AND ' : ' OR ') + ')');
-		for (const f of query.foods) params.push(f, f, f, f);
+		where.push('(' + query.foods.map(() => RECIPE_HAS_FOOD).join((query.foodsAll ?? query.requireAll) ? ' AND ' : ' OR ') + ')');
+		for (const f of query.foods) params.push(...foodParams(f));
 	}
 	if (query.maxMinutes) {
 		where.push('coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes, r.cook_minutes, r.prep_minutes) <= ?');
@@ -310,10 +321,11 @@ export function listRecipes(userId: string | null, query: ListQuery = {}): { ite
 		where.push(`r.id IN (${query.ids.map(() => '?').join(',') || "''"})`);
 		params.push(...query.ids);
 	}
-	if (query.favorites && userId) {
+	if (query.favorites && (query.favoritesOf || userId)) {
 		where.push('EXISTS (SELECT 1 FROM user_recipes ur WHERE ur.recipe_id = r.id AND ur.user_id = ? AND ur.favorite = 1)');
-		params.push(userId);
+		params.push(query.favoritesOf || userId);
 	}
+	if (query.publicOnly) where.push(PUBLIC_RECIPE);
 	const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
 	// A seeded shuffle: a fixed permutation of rowids per seed, so pages don't repeat.
 	const seed = normSeed(Math.max(1, query.seed ?? 1));
@@ -331,12 +343,14 @@ export function listRecipes(userId: string | null, query: ListQuery = {}): { ite
 	const rows = all<Row>(
 		`SELECT r.id, r.slug, r.name, r.description, r.image,
 		   coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes, r.cook_minutes, r.prep_minutes) AS minutes,
-		   coalesce((SELECT rating FROM user_recipes WHERE recipe_id = r.id AND user_id = ?), (SELECT avg(rating) FROM user_recipes WHERE recipe_id = r.id AND rating > 0)) AS rating,
+		   ${query.ratingsOf
+				? '(SELECT rating FROM user_recipes WHERE recipe_id = r.id AND user_id = ? AND rating > 0)'
+				: 'coalesce((SELECT rating FROM user_recipes WHERE recipe_id = r.id AND user_id = ?), (SELECT avg(rating) FROM user_recipes WHERE recipe_id = r.id AND rating > 0))'} AS rating,
 		   (SELECT favorite FROM user_recipes WHERE recipe_id = r.id AND user_id = ?) AS favorite,
 		   (SELECT max(at) FROM journal j WHERE j.recipe_id = r.id AND j.kind = 'made') AS last_made,
 		   (SELECT group_concat(t.name, '|') FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.kind = 'tag') AS tags
 		 FROM recipes r ${w} ORDER BY ${order} LIMIT ? OFFSET ?`,
-		userId, userId, ...params, query.limit ?? 60, query.offset ?? 0
+		query.ratingsOf || userId, userId, ...params, query.limit ?? 60, query.offset ?? 0
 	);
 	return {
 		total,
@@ -368,13 +382,18 @@ export function deleteRecipe(id: string): string | null {
 	return r?.image ?? null;
 }
 
-export function listTerms(kind: 'tag' | 'category' | 'tool') {
+/** The terms of a kind that recipes use, with counts; with publicOnly, only those public recipes use. */
+export function listTerms(kind: 'tag' | 'category' | 'tool', opts: { publicOnly?: boolean } = {}) {
 	return all<{ name: string; slug: string; count: number }>(
-		`SELECT t.name, t.slug, count(rt.recipe_id) AS count FROM terms t LEFT JOIN recipe_terms rt ON rt.term_id = t.id
+		`SELECT t.name, t.slug, count(r.id) AS count FROM terms t LEFT JOIN recipe_terms rt ON rt.term_id = t.id
+		 LEFT JOIN recipes r ON r.id = rt.recipe_id ${opts.publicOnly ? `AND ${PUBLIC_RECIPE}` : ''}
 		 WHERE t.kind = ? GROUP BY t.id HAVING count > 0 ORDER BY t.name COLLATE NOCASE`,
 		kind
 	);
 }
+
+/** A recipe is public when its Public setting is on, which is when it has a share link. `r` is the recipes table. */
+export const PUBLIC_RECIPE = "EXISTS (SELECT 1 FROM settings ps WHERE ps.key = 'share:' || r.id)";
 
 /** Copy a recipe with its photo reference, terms and settings. Returns the new slug. */
 export function duplicateRecipe(id: string, userId: string): { id: string; slug: string } | null {

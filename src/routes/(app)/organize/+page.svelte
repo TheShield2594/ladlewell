@@ -33,6 +33,8 @@
 	<input class="input" bind:value={filter} placeholder={t('Filter…')} aria-label={t('Filter')} />
 	{#if form?.done}<p class="ok small">{form.done}</p>{/if}
 	{#if form?.error}<p class="err small">{form.error}</p>{/if}
+	{#if !data.allowed}<p class="note small">{['categories', 'tags', 'tools'].includes(data.tab) ? t('You can look, but changing categories, tags and tools needs the Organize permission. Ask an admin or your household’s manager.') : t('You can look, but changing foods, units and aisles needs the Manage data permission. Ask an admin or your household’s manager.')}</p>{/if}
+	<fieldset class="plain" disabled={!data.allowed}>
 
 	{#if data.terms.length || ['categories', 'tags', 'tools'].includes(data.tab)}
 		<ul class="rows card pane">
@@ -162,9 +164,12 @@
 			</ul>
 		{/if}
 	{/if}
+</fieldset>
 </div>
 
 <style>
+	.plain { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 20px; }
+	.note { padding: 10px 14px; border-radius: 10px; background: var(--surface); }
 	.inline { width: 100%; border: 1px solid transparent; background: none; padding: 6px 8px; border-radius: 8px; font-family: var(--serif); font-size: 16px; color: inherit; }
 	.inline:hover { border-color: var(--line); }
 	.inline:focus { outline: none; border-color: var(--text); background: var(--surface); }

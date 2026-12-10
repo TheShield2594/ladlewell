@@ -97,6 +97,16 @@
 		<label class="field"><span>{t('Name shown in the browser tab and on sign-in')}</span><input class="input" name="name" value={data.site.name} maxlength="60" /></label>
 		<label class="row"><input type="checkbox" name="allowSignup" checked={data.site.allowSignup} /> {t('Let anyone with the address create an account')}</label>
 		<p class="small muted">{t('Leave this off and use invite links from Household instead, unless Ladlewell is only reachable on your home network.')}</p>
+		<label class="row"><input type="checkbox" name="publicExplore" checked={data.site.publicExplore} /> {t('Public explore pages: anyone can browse recipes marked public, and public cookbooks, without signing in')}</label>
+		<p class="small muted">{t('Only recipes with the Public setting on and cookbooks marked public show up, at {url}. Nothing else is shown: no meal plans, lists, ratings or names.', { url: `${page.url.origin}/explore` })}</p>
+		<fieldset class="stack lockout">
+			<legend class="small">{t('Sign-in lockout')}</legend>
+			<div class="row small">
+				<label class="row">{t('Lock an account after')} <input class="input num" type="number" name="lockoutAttempts" min="0" max="100" value={data.site.lockoutAttempts} /> {t('wrong passwords in a row,')}</label>
+				<label class="row">{t('for')} <input class="input num" type="number" name="lockoutMinutes" min="1" max="10080" value={data.site.lockoutMinutes} /> {t('minutes')}</label>
+			</div>
+			<p class="small muted">{t('0 turns the lockout off. It doesn’t apply to signing in with OIDC. Admins can unlock an account early in Household.')}</p>
+		</fieldset>
 		<div class="row"><button class="btn sm solid">{t('Save')}</button>{#if form?.saved}<span class="small muted">{t('Saved.')}</span>{/if}</div>
 	</form>
 </section>
@@ -219,4 +229,6 @@
 <style>
 	.brand-row { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
 	.appicon { border-radius: 22%; box-shadow: var(--shadow); background: var(--blush); }
+	.lockout { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; gap: 8px; }
+	.num { width: 80px; }
 </style>

@@ -1,3 +1,3 @@
 import { cookbooks } from '$lib/server/cookbooks';
 
-export const load = () => ({ cookbooks: cookbooks().map((c) => ({ slug: c.slug, name: c.name })) });
+export const load = ({ locals }) => ({ cookbooks: cookbooks(locals.user!).map((c) => ({ slug: c.slug, name: c.name })) });

@@ -1,7 +1,7 @@
 declare global {
 	namespace App {
 		interface Locals {
-			user: { id: string; name: string; email: string; username: string; isAdmin: boolean; householdId: string; locale: string | null } | null;
+			user: import('$lib/server/auth').SignedInUser | null;
 			locale: string;
 		}
 	}
