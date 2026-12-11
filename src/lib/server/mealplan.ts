@@ -1,5 +1,5 @@
 import { all, get, run, tx, uid } from './db';
-import { foodParams, RECIPE_HAS_FOOD } from './recipes';
+import { recipeWhere, type RecipeFilter } from './recipe-filter';
 import { addRecipeToList } from './shopping';
 import { emit } from './webhooks';
 import { isIsoDate, isoDate } from '$lib/format';
@@ -173,47 +173,21 @@ export function ruleFor(date: string, meal: string, hid: string): MealRule | nul
 	return best ? toRule(best) : null;
 }
 
-/** The SQL conditions a rule puts on recipes `r`. */
-export function ruleWhere(rule: MealRule): { where: string[]; params: unknown[] } {
-	const where: string[] = [];
-	const params: unknown[] = [];
-	for (const [kind, values] of [['category', rule.categories], ['tag', rule.tags]] as const) {
-		if (!values.length) continue;
-		where.push(`EXISTS (SELECT 1 FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.kind = ? AND t.slug IN (${values.map(() => '?').join(',')}))`);
-		params.push(kind, ...values);
-	}
-	if (rule.foods.length) {
-		where.push('(' + rule.foods.map(() => RECIPE_HAS_FOOD).join(' OR ') + ')');
-		for (const f of rule.foods) params.push(...foodParams(f));
-	}
-	for (const f of rule.excludeFoods) {
-		where.push(`NOT ${RECIPE_HAS_FOOD}`);
-		params.push(...foodParams(f));
-	}
-	if (rule.households.length) {
-		where.push(`r.household_id IN (${rule.households.map(() => '?').join(',')})`);
-		params.push(...rule.households);
-	}
-	return { where, params };
-}
+/** The recipes a rule allows: any of its categories, tags and foods, none of its excluded foods, from its households. */
+export const ruleFilter = (rule: MealRule): RecipeFilter => ({
+	categories: rule.categories, tags: rule.tags, foods: rule.foods, excludeFoods: rule.excludeFoods, households: rule.households
+});
 
 /** A recipe for a slot: one that fits the rule and hasn't been planned or made lately if there is one, else any that fits. */
 export function pickRecipe(date: string, meal: string, hid: string): string | null {
 	const rule = ruleFor(date, meal, hid);
-	let where: string[] = [];
-	let params: unknown[] = [];
-	if (rule) ({ where, params } = ruleWhere(rule));
-	else if (meal !== 'dinner') {
-		// No rule: a category named after the meal ("Breakfast", "Dessert") is a good hint when it exists
-		where.push(`EXISTS (SELECT 1 FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.kind = 'category' AND t.slug = ?)`);
-		params.push(meal);
-	}
-	const base = where.length ? where.join(' AND ') : '1';
+	// No rule: a category named after the meal ("Breakfast", "Dessert") is a good hint when it exists.
+	const { sql, params } = recipeWhere(rule ? ruleFilter(rule) : meal !== 'dinner' ? { categories: [meal] } : null);
 	const fresh = `r.id NOT IN (SELECT recipe_id FROM meal_plan WHERE household_id = ? AND recipe_id IS NOT NULL AND date > date(?, '-21 days') AND date < date(?, '+7 days'))
 		AND r.id NOT IN (SELECT recipe_id FROM journal WHERE kind = 'made' AND at > datetime('now', '-14 days'))`;
 	return (
-		get<{ id: string }>(`SELECT r.id FROM recipes r WHERE ${base} AND ${fresh} ORDER BY random() LIMIT 1`, ...params, hid, date, date)?.id ??
-		get<{ id: string }>(`SELECT r.id FROM recipes r WHERE ${base} ORDER BY random() LIMIT 1`, ...params)?.id ??
+		get<{ id: string }>(`SELECT r.id FROM recipes r WHERE ${sql} AND ${fresh} ORDER BY random() LIMIT 1`, ...params, hid, date, date)?.id ??
+		get<{ id: string }>(`SELECT r.id FROM recipes r WHERE ${sql} ORDER BY random() LIMIT 1`, ...params)?.id ??
 		(rule ? null : (get<{ id: string }>('SELECT id FROM recipes ORDER BY random() LIMIT 1')?.id ?? null))
 	);
 }

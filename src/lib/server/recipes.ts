@@ -8,6 +8,7 @@ import { MAX_FILTER } from '$lib/types';
 import { removeImage } from './images';
 import { removeAsset } from './assets';
 import { emit } from './webhooks';
+import { PUBLIC_RECIPE, recipeWhere, type RecipeFilter } from './recipe-filter';
 import type { Ingredient, Note, Recipe, RecipeDraft, RecipeSettings, RecipeSummary, RecipeSwitch, Step } from '$lib/types';
 
 type Row = Record<string, any>;
@@ -235,31 +236,15 @@ function withMeta(food: string | null, unit: string | null) {
 export const SORTS = ['recent', 'updated', 'made', 'name', 'rating', 'quick', 'random'] as const;
 export type Sort = (typeof SORTS)[number];
 
-export interface ListQuery {
-	q?: string;
-	/** Single tag or category slug (older links); merged into the lists below */
-	tag?: string;
-	category?: string;
+/** A page of the library: a filter plus whose favorites and ratings, order and paging. */
+export interface ListQuery extends Omit<RecipeFilter, 'favoritedBy'> {
 	favorites?: boolean;
 	/** With favorites: whose favorites (a user id); the viewer's own when left out */
 	favoritesOf?: string | null;
 	/** Whose ratings the results show and sort by; the viewer's own (or the average) when left out */
 	ratingsOf?: string | null;
-	/** Only recipes with the Public setting on (a share link): for the explore pages */
-	publicOnly?: boolean;
-	/** A recipe matches if it has any of the listed terms or foods (all of them with the kind's *All flag, or requireAll) */
-	tags?: string[];
-	categories?: string[];
-	tools?: string[];
-	/** Food names, matched against the recipe's ingredient lines (plurals and other names of a food count) */
-	foods?: string[];
-	requireAll?: boolean;
-	tagsAll?: boolean;
-	categoriesAll?: boolean;
-	toolsAll?: boolean;
-	foodsAll?: boolean;
-	maxMinutes?: number | null;
-	ids?: string[];
+	/** A second filter the results must also match, such as a cookbook's around a search */
+	within?: RecipeFilter;
 	sort?: Sort;
 	/** With sort "random": the same seed gives the same order, so "Show more" carries on without repeats */
 	seed?: number;
@@ -294,55 +279,10 @@ export function queryFromParams(p: URLSearchParams) {
 /** Any positive seed → 1…999999 (never 0, which would mean "no seed"). */
 const normSeed = (n: number) => ((Math.floor(n) - 1) % 999_999) + 1;
 
-/** A food record goes by its name, plural and other names. `?` is the name to test. */
-const RECORD_NAMED = (col: string) => `(${col} = f.name OR ${col} = f.plural COLLATE NOCASE OR EXISTS (SELECT 1 FROM json_each(f.aliases) a WHERE a.value = ${col} COLLATE NOCASE))`;
-
-/** Whether recipe `r` has an ingredient line of a food (by name, plural or another name of its record). Takes foodParams(name). */
-export const RECIPE_HAS_FOOD = `EXISTS (SELECT 1 FROM recipe_ingredients i WHERE i.recipe_id = r.id AND (i.food = ? COLLATE NOCASE
-	OR EXISTS (SELECT 1 FROM foods f WHERE ${RECORD_NAMED('?')} AND ${RECORD_NAMED('i.food')})))`;
-export const foodParams = (food: string) => [food, food, food, food];
-
 export function listRecipes(userId: string | null, query: ListQuery = {}): { items: RecipeSummary[]; total: number } {
-	const where: string[] = [];
-	const params: unknown[] = [];
-	if (query.q?.trim()) {
-		const like = `%${query.q.trim().replace(/[%_]/g, '')}%`;
-		where.push(`(r.name LIKE ? OR r.description LIKE ? OR EXISTS (SELECT 1 FROM recipe_ingredients i WHERE i.recipe_id = r.id AND (i.food LIKE ? OR i.note LIKE ?))
-			OR EXISTS (SELECT 1 FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.name LIKE ?))`);
-		params.push(like, like, like, like, like);
-	}
-	const merge = (one: string | undefined, many: string[] | undefined) => [...new Set([...(one ? [one] : []), ...(many ?? [])])];
-	const groups = [
-		['tag', merge(query.tag, query.tags), query.tagsAll],
-		['category', merge(query.category, query.categories), query.categoriesAll],
-		['tool', query.tools ?? [], query.toolsAll]
-	] as const;
-	for (const [kind, values, all_] of groups) {
-		if (!values.length) continue;
-		const has = 'EXISTS (SELECT 1 FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.kind = ? AND t.slug = ?)';
-		where.push('(' + values.map(() => has).join((all_ ?? query.requireAll) ? ' AND ' : ' OR ') + ')');
-		for (const v of values) params.push(kind, v);
-	}
-	if (query.foods?.length) {
-		// The food as typed, or the food record it is a plural or other name of.
-		// The food as typed, or any line whose food is the same record (its name, plural or another name) on either side.
-		where.push('(' + query.foods.map(() => RECIPE_HAS_FOOD).join((query.foodsAll ?? query.requireAll) ? ' AND ' : ' OR ') + ')');
-		for (const f of query.foods) params.push(...foodParams(f));
-	}
-	if (query.maxMinutes) {
-		where.push('coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes, r.cook_minutes, r.prep_minutes) <= ?');
-		params.push(query.maxMinutes);
-	}
-	if (query.ids) {
-		where.push(`r.id IN (${query.ids.map(() => '?').join(',') || "''"})`);
-		params.push(...query.ids);
-	}
-	if (query.favorites && (query.favoritesOf || userId)) {
-		where.push('EXISTS (SELECT 1 FROM user_recipes ur WHERE ur.recipe_id = r.id AND ur.user_id = ? AND ur.favorite = 1)');
-		params.push(query.favoritesOf || userId);
-	}
-	if (query.publicOnly) where.push(PUBLIC_RECIPE);
-	const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
+	// A query is a filter too; "favorites" means the viewer's own unless it names someone (none without an account).
+	const { sql, params } = recipeWhere({ ...query, favoritedBy: query.favorites ? query.favoritesOf || userId : undefined }, query.within);
+	const w = `WHERE ${sql}`;
 	// A seeded shuffle: a fixed permutation of rowids per seed, so pages don't repeat.
 	const seed = normSeed(Math.max(1, query.seed ?? 1));
 	const order =
@@ -418,7 +358,6 @@ export function listTerms(kind: 'tag' | 'category' | 'tool', opts: { publicOnly?
 }
 
 /** A recipe is public when its Public setting is on, which is when it has a share link. `r` is the recipes table. */
-export const PUBLIC_RECIPE = 'r.share_token IS NOT NULL';
 
 /** Copy a recipe with its photo reference, terms and settings. Returns the new slug. */
 export function duplicateRecipe(id: string, userId: string): { id: string; slug: string } | null {

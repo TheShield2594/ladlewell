@@ -1,0 +1,110 @@
+/**
+ * Which recipes match: the one place that turns a filter into SQL on recipes `r`.
+ * The library, cookbooks, the explore pages, the API and meal-plan rules all describe
+ * what they want as a RecipeFilter; several filters together must all match.
+ */
+
+/** Recipes anyone may see without an account: those with a share link (the Public setting). */
+export const PUBLIC_RECIPE = 'r.share_token IS NOT NULL';
+
+/** A food record goes by its name, plural and other names. `?` is the name to test. */
+const RECORD_NAMED = (col: string) => `(${col} = f.name OR ${col} = f.plural COLLATE NOCASE OR EXISTS (SELECT 1 FROM json_each(f.aliases) a WHERE a.value = ${col} COLLATE NOCASE))`;
+
+/** Whether recipe `r` has an ingredient line of a food: the food as typed, or any line whose food is the same record. */
+const HAS_FOOD = `EXISTS (SELECT 1 FROM recipe_ingredients i WHERE i.recipe_id = r.id AND (i.food = ? COLLATE NOCASE
+	OR EXISTS (SELECT 1 FROM foods f WHERE ${RECORD_NAMED('?')} AND ${RECORD_NAMED('i.food')})))`;
+const foodParams = (food: string) => [food, food, food, food];
+
+const HAS_TERM = 'EXISTS (SELECT 1 FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.kind = ? AND t.slug = ?)';
+
+const SEARCH = `(r.name LIKE ? OR r.description LIKE ? OR EXISTS (SELECT 1 FROM recipe_ingredients i WHERE i.recipe_id = r.id AND (i.food LIKE ? OR i.note LIKE ?))
+	OR EXISTS (SELECT 1 FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.name LIKE ?))`;
+
+const MINUTES = 'coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes, r.cook_minutes, r.prep_minutes)';
+
+export interface RecipeFilter {
+	/** Text to find in the name, description, ingredient lines or term names */
+	q?: string | null;
+	/** Term slugs and food names. A recipe matches with any of a kind's values; all of them with that kind's *All flag, or requireAll */
+	categories?: string[];
+	tags?: string[];
+	tools?: string[];
+	/** Food names: plurals and other names of the same food record count */
+	foods?: string[];
+	requireAll?: boolean;
+	categoriesAll?: boolean;
+	tagsAll?: boolean;
+	toolsAll?: boolean;
+	foodsAll?: boolean;
+	/** Foods a recipe must not have */
+	excludeFoods?: string[];
+	/** Recipes added by these households */
+	households?: string[];
+	maxMinutes?: number | null;
+	/** Only these recipes (an empty list matches none) */
+	ids?: string[];
+	/** Recipes this person marked as favorite. Null matches none: someone without an account has no favorites. */
+	favoritedBy?: string | null;
+	/** Only recipes with the Public setting on */
+	publicOnly?: boolean;
+}
+
+export interface RecipeWhere {
+	/** Conditions on `r`, joined with AND; "1" when nothing narrows */
+	sql: string;
+	params: unknown[];
+}
+
+const placeholders = (n: number) => Array(n).fill('?').join(',') || "''";
+
+function conditions(f: RecipeFilter, where: string[], params: unknown[]) {
+	const q = f.q?.trim().replace(/[%_]/g, '');
+	if (q) {
+		where.push(SEARCH);
+		params.push(...Array(5).fill(`%${q}%`));
+	}
+	for (const [kind, values, all] of [
+		['category', f.categories, f.categoriesAll],
+		['tag', f.tags, f.tagsAll],
+		['tool', f.tools, f.toolsAll]
+	] as const) {
+		const v = [...new Set(values ?? [])];
+		if (!v.length) continue;
+		where.push('(' + v.map(() => HAS_TERM).join((all ?? f.requireAll) ? ' AND ' : ' OR ') + ')');
+		for (const x of v) params.push(kind, x);
+	}
+	const foods = [...new Set(f.foods ?? [])];
+	if (foods.length) {
+		where.push('(' + foods.map(() => HAS_FOOD).join((f.foodsAll ?? f.requireAll) ? ' AND ' : ' OR ') + ')');
+		for (const x of foods) params.push(...foodParams(x));
+	}
+	for (const x of new Set(f.excludeFoods ?? [])) {
+		where.push(`NOT ${HAS_FOOD}`);
+		params.push(...foodParams(x));
+	}
+	if (f.households?.length) {
+		where.push(`r.household_id IN (${placeholders(f.households.length)})`);
+		params.push(...f.households);
+	}
+	if (f.maxMinutes) {
+		where.push(`${MINUTES} <= ?`);
+		params.push(f.maxMinutes);
+	}
+	if (f.ids) {
+		where.push(`r.id IN (${placeholders(f.ids.length)})`);
+		params.push(...f.ids);
+	}
+	if (f.favoritedBy !== undefined) {
+		where.push('EXISTS (SELECT 1 FROM user_recipes ur WHERE ur.recipe_id = r.id AND ur.user_id = ? AND ur.favorite = 1)');
+		params.push(f.favoritedBy ?? '');
+	}
+	if (f.publicOnly) where.push(PUBLIC_RECIPE);
+}
+
+/** The SQL for recipes `r` that match every one of the filters. */
+export function recipeWhere(...filters: (RecipeFilter | null | undefined)[]): RecipeWhere {
+	const where: string[] = [];
+	const params: unknown[] = [];
+	for (const f of filters) if (f) conditions(f, where, params);
+	return { sql: where.length ? where.join(' AND ') : '1', params };
+}
