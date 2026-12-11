@@ -87,7 +87,7 @@
 	</div>
 
 	<div class="cols">
-		<section class="stack" style="gap:8px">
+		<section class="col">
 			<div class="head"><h2>{t('Ingredients')}</h2><span class="muted small">{t('One per line · “## Sauce” starts a section · [[Recipe]] links one')}</span></div>
 			<textarea class="textarea mono" bind:value={ingText} rows="14" placeholder={t('1 beef filet mignon\nsalt, to taste\n2 cloves garlic, crushed\n\n## For the sauce\n200 ml cream')}></textarea>
 			{#if parsed.length}
@@ -97,7 +97,7 @@
 				</details>
 			{/if}
 		</section>
-		<section class="stack" style="gap:8px">
+		<section class="col">
 			<div class="head"><h2>{t('Method')}</h2><span class="muted small">{t('Blank line between steps')}</span></div>
 			<textarea class="textarea" bind:value={stepText} rows="14" placeholder={t('Season the steak and seal it in a bag.\n\nCook in the water bath at 54°C for 1 hour 30 minutes.\n\nSear in a smoking-hot pan, 45 seconds a side.')}></textarea>
 			<span class="muted small">{t('Times like “simmer for 20 minutes” become timers in cook mode.')}</span>
@@ -149,7 +149,9 @@
 	.title { font-family: var(--serif); font-size: 22px; }
 	.grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
 	.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-	.cols { display: grid; grid-template-columns: 1fr 1.3fr; gap: 24px; align-items: start; }
+	/* Both columns share row tracks (subgrid), so the textareas start at the same height even when one hint wraps. */
+	.cols { display: grid; grid-template-columns: 1fr 1.3fr; gap: 8px 24px; align-items: start; }
+	.col { display: grid; grid-row: span 3; grid-template-rows: subgrid; gap: 8px; align-content: start; }
 	.head { display: grid; gap: 2px; }
 	.mono { font-family: var(--serif); font-size: 15px; line-height: 1.7; }
 	.check ul { margin: 8px 0 0; padding-left: 18px; columns: 2; }
@@ -162,7 +164,8 @@
 	@media (max-width: 800px) {
 		.top { flex-direction: column; align-items: stretch; }
 		.photo { width: 150px; align-self: center; }
-		.cols { grid-template-columns: 1fr; }
+		.cols { grid-template-columns: 1fr; row-gap: 24px; }
+		.col { grid-row: auto; grid-template-rows: none; }
 		.savebar { bottom: 90px; }
 	}
 </style>
