@@ -1,7 +1,8 @@
-import { writeFileSync, unlinkSync, existsSync, mkdirSync } from 'node:fs';
+import { writeFileSync, unlinkSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { IMAGE_DIR, get } from './db';
+import { download } from './outbound';
 
 const TYPES: [string, (b: Uint8Array) => boolean][] = [
 	['jpg', (b) => b[0] === 0xff && b[1] === 0xd8],
@@ -41,31 +42,14 @@ export function removeImage(name: string | null | undefined) {
 	if (existsSync(p)) unlinkSync(p);
 }
 
+/** Download a photo from an address someone gave, through the outbound guard. Null unless it is an image. */
 export async function fetchImage(url: string, headers: Record<string, string> = {}): Promise<Uint8Array | null> {
 	try {
-		const res = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (Ladlewell recipe importer)', ...headers }, signal: AbortSignal.timeout(20000) });
+		const res = await download(url, { headers: { 'user-agent': 'Mozilla/5.0 (Ladlewell recipe importer)', ...headers }, maxBytes: MAX_IMAGE });
 		if (!res.ok) return null;
-		const buf = new Uint8Array(await res.arrayBuffer());
+		const buf = new Uint8Array(res.body);
 		return sniffImage(buf) ? buf : null;
 	} catch {
 		return null;
 	}
-}
-
-export const ASSET_DIR = join(IMAGE_DIR, '..', 'assets');
-const MAX_ASSET = 50 * 1024 * 1024;
-
-/** Recipe attachments (PDFs, scans, videos…) are stored under an opaque id, never the user's file name. */
-export function storeAsset(bytes: Uint8Array): string | null {
-	if (bytes.length > MAX_ASSET) return null;
-	mkdirSync(ASSET_DIR, { recursive: true });
-	const file = crypto.randomUUID();
-	writeFileSync(join(ASSET_DIR, file), bytes);
-	return file;
-}
-
-export function removeAsset(file: string) {
-	if (!/^[0-9a-f-]{36}$/.test(file)) return;
-	const p = join(ASSET_DIR, file);
-	if (existsSync(p)) unlinkSync(p);
 }

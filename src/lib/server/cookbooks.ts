@@ -1,4 +1,5 @@
-import { all, get, run, uid } from './db';
+import { all, get, run, tx, uid } from './db';
+import { householdExists } from './households';
 import { slugify } from '$lib/format';
 import type { ListQuery } from './recipes';
 
@@ -46,7 +47,7 @@ export function saveCookbook(input: { id?: string; name: string; description: st
 	const name = input.name.trim() || 'Cookbook';
 	let slug = slugify(name);
 	for (let i = 2; get('SELECT 1 FROM cookbooks WHERE slug = ? AND id != ?', slug, input.id ?? ''); i++) slug = `${slugify(name)}-${i}`;
-	const household = input.householdId && get('SELECT 1 FROM households WHERE id = ?', input.householdId) ? input.householdId : null;
+	const household = input.householdId && householdExists(input.householdId) ? input.householdId : null;
 	if (input.id) {
 		run('UPDATE cookbooks SET name = ?, slug = ?, description = ?, filter = ?, household_id = ?, public = ? WHERE id = ?',
 			name, slug, input.description, JSON.stringify(input.filter), household, !!input.public, input.id);
@@ -58,6 +59,16 @@ export function saveCookbook(input: { id?: string; name: string; description: st
 	return slug;
 }
 
+export function deleteCookbook(id: string) {
+	run('DELETE FROM cookbooks WHERE id = ?', id);
+}
+
+/** Put the viewer's cookbooks in the given order; ids they can't see are ignored. */
+export function reorderCookbooks(viewer: Viewer, ids: string[]) {
+	const mine = new Set(cookbooks(viewer).map((c) => c.id));
+	tx(() => ids.filter((id) => mine.has(id)).forEach((id, i) => run('UPDATE cookbooks SET position = ? WHERE id = ?', i, id)));
+}
+
 /**
  * Who sees a cookbook, from the form: "" is everyone; a household only by someone in it, or an admin.
  * False when the chosen household no longer exists, so the cookbook isn't quietly shared with everyone.
@@ -66,7 +77,7 @@ export function readHousehold(f: FormData, viewer: Viewer): string | null | fals
 	const h = String(f.get('household') ?? '');
 	if (!h) return null;
 	const id = viewer.isAdmin || h === viewer.householdId ? h : viewer.householdId;
-	return get('SELECT 1 FROM households WHERE id = ?', id) ? id : false;
+	return householdExists(id) ? id : false;
 }
 
 /** The households someone may give a cookbook to: all for admins, otherwise their own. */

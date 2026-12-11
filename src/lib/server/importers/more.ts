@@ -6,7 +6,7 @@ import { parse as parseHtml, type HTMLElement } from 'node-html-parser';
 import { unzipSync } from 'fflate';
 import { cleanText, findTimer, parseDuration, parseIngredient, parseServings } from '$lib/parse';
 import type { Ingredient, Note, Nutrition, RecipeDraft, Step } from '$lib/types';
-import type { ImportBundle, ImportedRecipe } from './types';
+import type { ImportBundle, ImportedRecipe, ImportItem } from './types';
 import { parseCsv } from './others';
 import { basename, dirname, text, unzip, type Files } from './zip';
 
@@ -137,7 +137,7 @@ export function chowdown(files: Files): ImportBundle {
 		if (data.title) components.set(String(data.title).toLowerCase(), data);
 		components.set(slug.toLowerCase(), data);
 	}
-	function* recipes(): Generator<ImportedRecipe> {
+	function* recipes(): Generator<ImportItem> {
 		for (const k of keys.filter((k) => /(^|\/)_recipes\/[^/]+\.(md|markdown)$/i.test(k))) {
 			const slug = basename(k).replace(/\.\w+$/, '');
 			try {
@@ -147,7 +147,7 @@ export function chowdown(files: Files): ImportBundle {
 				const image = !img ? null : isUrl(img) ? remoteImage(img) : inArchive(files, root, `images/${img.replace(/^\/?images\//, '')}`) ?? inArchive(files, root, img);
 				yield { externalId: slug, slug, draft: chowdownRecipe(data, body, components), image };
 			} catch (e) {
-				yield { externalId: slug, draft: { name: slug, ingredients: [], steps: [] }, error: `${slug}: ${(e as Error).message}` };
+				yield { failed: `${slug}: ${(e as Error).message}` };
 			}
 		}
 	}
@@ -217,7 +217,7 @@ export function copyMeThatRecipe(div: HTMLElement): { draft: RecipeDraft; image:
 const tidyAttrs = (html: string) => html.replace(/<[^>]+>/g, (tag) => tag.replace(/\s*=\s*(?=["'])/g, '='));
 
 export function copyMeThat(files: Files): ImportBundle {
-	function* recipes(): Generator<ImportedRecipe> {
+	function* recipes(): Generator<ImportItem> {
 		for (const k of htmlFiles(files)) {
 			const root = parseHtml(tidyAttrs(text(files[k])));
 			const dir = dirname(k);
@@ -226,7 +226,7 @@ export function copyMeThat(files: Files): ImportBundle {
 				try {
 					r = copyMeThatRecipe(div);
 				} catch (e) {
-					yield { externalId: `${k}#${Math.random()}`, draft: { name: 'Untitled recipe', ingredients: [], steps: [] }, error: `Couldn't read a recipe in ${basename(k)}: ${(e as Error).message}` };
+					yield { failed: `Couldn't read a recipe in ${basename(k)}: ${(e as Error).message}` };
 					continue;
 				}
 				yield {
@@ -323,7 +323,7 @@ export function recipeKeeperRecipe(div: HTMLElement): { id: string | null; draft
 }
 
 export function recipeKeeper(files: Files): ImportBundle {
-	function* recipes(): Generator<ImportedRecipe> {
+	function* recipes(): Generator<ImportItem> {
 		for (const k of htmlFiles(files)) {
 			const root = parseHtml(text(files[k]));
 			const dir = dirname(k);
@@ -332,7 +332,7 @@ export function recipeKeeper(files: Files): ImportBundle {
 				try {
 					r = recipeKeeperRecipe(div);
 				} catch (e) {
-					yield { externalId: `${k}#${Math.random()}`, draft: { name: 'Untitled recipe', ingredients: [], steps: [] }, error: `Couldn't read a recipe in ${basename(k)}: ${(e as Error).message}` };
+					yield { failed: `Couldn't read a recipe in ${basename(k)}: ${(e as Error).message}` };
 					continue;
 				}
 				const image = r.images.map((src) => inArchive(files, dir, src)).find(Boolean) ?? null;
@@ -517,7 +517,7 @@ function decode(bytes: Uint8Array, charset: string): string {
 
 const EXT: Record<string, string> = { jpeg: 'jpg', 'svg+xml': 'svg' };
 
-export function cooknBook(files: Files, dir: string, warnings: string[]): ImportedRecipe[] {
+export function cooknBook(files: Files, dir: string, warnings: string[]): ImportItem[] {
 	const charsetFile = files[`${dir}cp1252`];
 	const charset = charsetFile && /1252/.test(text(charsetFile)) ? 'windows-1252' : 'utf-8';
 	const table = (name: string): Table => {
@@ -540,7 +540,7 @@ export function cooknBook(files: Files, dir: string, warnings: string[]): Import
 	const media = groupBy(table('temp_media'), 'ENTITY_ID');
 	const ingredientsBy = groupBy(table('temp_ingredient'), 'PARENT_ID');
 
-	const out: ImportedRecipe[] = [];
+	const out: ImportItem[] = [];
 	for (const r of table('temp_recipe')) {
 		const id = r.ID;
 		const d = desc.get(id) ?? {};
@@ -614,7 +614,7 @@ export function cooknBook(files: Files, dir: string, warnings: string[]): Import
 				image
 			});
 		} catch (e) {
-			out.push({ externalId: id, draft: { name, ingredients: [], steps: [] }, error: `${name}: ${(e as Error).message}` });
+			out.push({ failed: `${name}: ${(e as Error).message}` });
 		}
 	}
 	if (!out.length) warnings.push(`No recipes found in Cook'n export${dir ? ` ${dir}` : ''}`);
@@ -623,7 +623,7 @@ export function cooknBook(files: Files, dir: string, warnings: string[]): Import
 
 export function cookn(files: Files): ImportBundle {
 	const warnings: string[] = [];
-	function* recipes(): Generator<ImportedRecipe> {
+	function* recipes(): Generator<ImportItem> {
 		for (const k of Object.keys(files).filter((k) => COOKN_KEY.test(k))) yield* cooknBook(files, dirname(k), warnings);
 		for (const k of Object.keys(files).filter((k) => k.endsWith('.zip'))) {
 			if (!zipNames(files[k]).some((n) => COOKN_KEY.test(n))) continue;

@@ -125,6 +125,13 @@ export function endSession(cookies: Cookies) {
 	cookies.delete(SESSION_COOKIE, { path: '/' });
 }
 
+/** Sign out every other session but this browser's: one person's (a password change), or everyone's. */
+export function endOtherSessions(cookies: Cookies, userId?: string) {
+	const keep = cookies.get(SESSION_COOKIE) ?? '';
+	if (userId) run('DELETE FROM sessions WHERE user_id = ? AND id != ?', userId, keep);
+	else run('DELETE FROM sessions WHERE id != ?', keep);
+}
+
 export function userFromSession(id: string | undefined) {
 	if (!id) return null;
 	const row = get<UserRow & { expires_at: number }>(

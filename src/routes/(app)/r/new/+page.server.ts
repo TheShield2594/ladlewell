@@ -2,11 +2,10 @@ import { fail, redirect } from '@sveltejs/kit';
 import { extractFromHtml, findRecipeNodes, normalizeSchemaRecipe, scrapeUrl } from '$lib/server/importers/schemaorg';
 import { aiEnabled, recipeFromImages, recipeFromPrompt, recipeFromText } from '$lib/server/ai';
 import { sniffImage, MIME } from '$lib/server/images';
-import { saveRecipe, setRecipeImage } from '$lib/server/recipes';
+import { saveRecipe, setRecipeImage, slugForSource } from '$lib/server/recipes';
 import { fetchImage, storeImage } from '$lib/server/images';
 import { handleRecipeForm } from '$lib/server/recipe-form';
 import { startImport } from '$lib/server/importers';
-import { get } from '$lib/server/db';
 import { parseRecipeText } from '$lib/server/text-recipe';
 import { translate } from '$lib/i18n/core';
 
@@ -49,8 +48,8 @@ export const actions = {
 		const f = await request.formData();
 		const url = validUrl(String(f.get('url') ?? ''));
 		if (!url) return fail(400, { tab: 'link', error: translate(locals.locale, 'That doesn’t look like a web address.') });
-		const dupe = get<{ slug: string }>('SELECT slug FROM recipes WHERE source_url = ?', url);
-		if (dupe && f.get('force') !== '1') return fail(409, { tab: 'link', url, dupe: dupe.slug, error: translate(locals.locale, 'You already have this one.') });
+		const dupe = slugForSource(url);
+		if (dupe && f.get('force') !== '1') return fail(409, { tab: 'link', url, dupe, error: translate(locals.locale, 'You already have this one.') });
 		let scraped;
 		try {
 			scraped = await scrapeUrl(url);
@@ -78,7 +77,7 @@ export const actions = {
 							const s = await scrapeUrl(url);
 							yield { externalId: url, draft: s.draft, image: s.imageUrl ? () => fetchImage(s.imageUrl!) : null };
 						} catch (e) {
-							yield { externalId: url, draft: { name: '', ingredients: [], steps: [] }, image: null, error: `${url}: ${(e as Error).message}` } as never;
+							yield { failed: `${url}: ${(e as Error).message}` };
 						}
 					}
 				})()

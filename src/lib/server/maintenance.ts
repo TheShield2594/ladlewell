@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { all, db, DATA_DIR, IMAGE_DIR, run } from './db';
-import { ASSET_DIR } from './images';
+import { ASSET_DIR } from './assets';
 
 const dirSize = (dir: string) => (existsSync(dir) ? readdirSync(dir).reduce((n, f) => n + statSync(join(dir, f)).size, 0) : 0);
 

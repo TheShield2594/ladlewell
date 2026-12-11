@@ -1,8 +1,10 @@
 /**
- * Requests Ladlewell makes to addresses people type in (webhooks, recipe actions that POST).
+ * Requests Ladlewell makes to addresses people type in: webhooks, recipe actions that POST, and
+ * recipe pages and photos it downloads.
  *
- * The guard: only http(s), no redirects, and never localhost or loopback, link-local addresses
- * (which include cloud metadata at 169.254.169.254), "any" or multicast addresses. Every address a
+ * The guard: only http(s), and never localhost or loopback, link-local addresses (which include
+ * cloud metadata at 169.254.169.254), "any" or multicast addresses. POSTs don't follow redirects;
+ * downloads follow a few, each checked like the first address. Every address a
  * name resolves to is checked at connect time, so a name can't pass the check and then point elsewhere.
  * Home networks (192.168.x.x, 10.x.x.x…) stay reachable for things like Home Assistant, unless
  * LADLEWELL_BLOCK_PRIVATE_NETWORKS=true.
@@ -148,5 +150,86 @@ export function postJson(raw: string, payload: unknown, opts: { timeoutMs?: numb
 		});
 		req.on('close', () => finish(() => reject(new Error('The connection closed without an answer'))));
 		req.end(data);
+	});
+}
+
+export interface Download {
+	ok: boolean;
+	status: number;
+	/** Where the answer came from, after redirects */
+	url: string;
+	contentType: string;
+	body: Buffer;
+}
+
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * GET a URL through the guard, following up to `maxRedirects` redirects (each checked like the first).
+ * Stops with an error past `maxBytes` or `timeoutMs` for the whole exchange. Throws on a blocked address.
+ */
+export async function download(
+	raw: string,
+	opts: { headers?: Record<string, string>; timeoutMs?: number; maxBytes?: number; maxRedirects?: number } = {}
+): Promise<Download> {
+	const end = Date.now() + (opts.timeoutMs ?? 20_000);
+	let url = checkOutboundUrl(raw);
+	for (let hops = 0; ; hops++) {
+		// Bodies are read as sent, so ask for them uncompressed.
+		const res = await getOnce(url, { 'accept-encoding': 'identity', ...opts.headers }, Math.max(1, end - Date.now()), opts.maxBytes ?? 10 * 1024 * 1024);
+		if (REDIRECTS.has(res.status) && res.location) {
+			if (hops >= (opts.maxRedirects ?? 5)) throw new Error('Too many redirects');
+			url = checkOutboundUrl(new URL(res.location, url).href);
+			continue;
+		}
+		return { ok: res.status >= 200 && res.status < 300, status: res.status, url: url.href, contentType: res.contentType, body: res.body };
+	}
+}
+
+function getOnce(url: URL, headers: Record<string, string>, timeoutMs: number, maxBytes: number) {
+	const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
+	return new Promise<{ status: number; location: string | null; contentType: string; body: Buffer }>((resolve, reject) => {
+		let settled = false;
+		const finish = (fn: () => void) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(deadline);
+			fn();
+		};
+		const deadline = setTimeout(() => {
+			finish(() => reject(new Error('Timed out')));
+			req.destroy();
+		}, timeoutMs);
+		const req = send(url, { method: 'GET', headers, lookup: guardedLookup as RequestOptions['lookup'], timeout: timeoutMs }, (res) => {
+			const status = res.statusCode ?? 0;
+			const meta = { status, location: res.headers.location ?? null, contentType: String(res.headers['content-type'] ?? '') };
+			if (REDIRECTS.has(status)) {
+				res.resume();
+				finish(() => resolve({ ...meta, body: Buffer.alloc(0) }));
+				req.destroy();
+				return;
+			}
+			const chunks: Buffer[] = [];
+			let size = 0;
+			res.on('data', (c: Buffer) => {
+				size += c.length;
+				if (size > maxBytes) {
+					finish(() => reject(new Error('The answer is too large')));
+					req.destroy();
+					return;
+				}
+				chunks.push(c);
+			});
+			res.on('end', () => finish(() => resolve({ ...meta, body: Buffer.concat(chunks) })));
+			res.on('error', (e) => finish(() => reject(e)));
+		});
+		req.on('timeout', () => req.destroy(new Error('Timed out')));
+		req.on('error', (e) => finish(() => reject(e)));
+		req.on('upgrade', (res, socket) => {
+			socket.destroy();
+			finish(() => reject(new Error(`The server answered ${res.statusCode ?? 101}`)));
+		});
+		req.on('close', () => finish(() => reject(new Error('The connection closed without an answer'))));
+		req.end();
 	});
 }

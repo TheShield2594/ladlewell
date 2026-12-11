@@ -1,22 +1,16 @@
-import { error, fail, redirect } from '@sveltejs/kit';
-import { canEdit, getRecipe, saveRecipe } from '$lib/server/recipes';
+import { fail, redirect } from '@sveltejs/kit';
+import { saveRecipe } from '$lib/server/recipes';
+import { recipeFor } from '$lib/server/recipe-access';
 import { aiEnabled, parseIngredientsAi } from '$lib/server/ai';
 import { emit } from '$lib/server/webhooks';
 import type { Ingredient } from '$lib/types';
 import { translate } from '$lib/i18n/core';
 
-function editable(slug: string, user: App.Locals['user'], locale: App.Locals['locale']) {
-	const r = getRecipe(slug, user!.id);
-	if (!r) throw error(404, translate(locale, 'Recipe not found'));
-	if (!canEdit(r, user!)) throw error(403, translate(locale, 'This recipe is locked by its owner.'));
-	return r;
-}
-
-export const load = ({ params, locals }) => ({ recipe: editable(params.slug, locals.user, locals.locale), ai: aiEnabled() });
+export const load = ({ params, locals }) => ({ recipe: recipeFor(locals, params.slug, { edit: true }), ai: aiEnabled() });
 
 export const actions = {
 	save: async ({ request, params, locals }) => {
-		const r = editable(params.slug, locals.user, locals.locale);
+		const r = recipeFor(locals, params.slug, { edit: true });
 		let body: { ingredients: Ingredient[]; links: (number[] | null)[] };
 		try {
 			body = JSON.parse(String((await request.formData()).get('payload')));
@@ -43,7 +37,7 @@ export const actions = {
 		throw redirect(303, `/r/${slug}`);
 	},
 	ai: async ({ request, params, locals }) => {
-		editable(params.slug, locals.user, locals.locale);
+		recipeFor(locals, params.slug, { edit: true });
 		const lines = JSON.parse(String((await request.formData()).get('lines') ?? '[]')) as string[];
 		if (!Array.isArray(lines) || !lines.length) return fail(400, { error: translate(locals.locale, 'Nothing to parse.') });
 		try {

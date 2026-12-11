@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { get } from '$lib/server/db';
+import { resettableAccount } from '$lib/server/accounts';
 import { createReset } from '$lib/server/auth';
 import { mailReady, trySend } from '$lib/server/mail';
 import { siteSettings } from '$lib/server/settings';
@@ -23,8 +23,8 @@ export const actions = {
 		const keys = [`e:${email}`, `ip:${getClientAddress()}`];
 		if (keys.some((k) => recent.has(k))) return { sent: true };
 		keys.forEach((k) => recent.set(k, now));
-		const u = get<{ id: string; name: string; password_hash: string }>('SELECT id, name, password_hash FROM users WHERE lower(email) = ?', email);
-		if (u && u.password_hash !== '!') {
+		const u = resettableAccount(email);
+		if (u) {
 			const link = `${url.origin}/reset/${createReset(u.id, 2)}`;
 			const site = siteSettings().name;
 			await trySend({

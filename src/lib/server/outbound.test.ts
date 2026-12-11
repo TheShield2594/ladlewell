@@ -63,3 +63,54 @@ describe('postJson', async () => {
 		raw.close();
 	});
 });
+
+describe('download', async () => {
+	const { createServer } = await import('node:http');
+	const { networkInterfaces } = await import('node:os');
+	const { download } = await import('./outbound');
+	const host = Object.values(networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal)?.address;
+
+	const serve = (handler: Parameters<typeof createServer>[1]) =>
+		new Promise<{ url: string; close: () => void }>((resolve) => {
+			const s = createServer(handler);
+			s.listen(0, '0.0.0.0', () => resolve({ url: `http://${host}:${(s.address() as { port: number }).port}/`, close: () => s.close() }));
+		});
+
+	it('refuses this server and cloud metadata before connecting', async () => {
+		await expect(download('http://127.0.0.1/x')).rejects.toThrow(/won’t send requests/);
+		await expect(download('http://169.254.169.254/latest/meta-data/')).rejects.toThrow(/won’t send requests/);
+		await expect(download('http://localhost:9/x')).rejects.toThrow(/itself/);
+	});
+
+	it.skipIf(!host)('follows redirects to allowed addresses and reports where it ended', async () => {
+		const s = await serve((req, res) => {
+			if (req.url === '/') res.writeHead(302, { location: '/page' }).end();
+			else res.writeHead(200, { 'content-type': 'text/html' }).end('<p>hi</p>');
+		});
+		await expect(download(s.url)).resolves.toMatchObject({ ok: true, status: 200, url: `${s.url}page`, contentType: 'text/html' });
+		s.close();
+	});
+
+	it.skipIf(!host)('asks for an uncompressed answer', async () => {
+		const s = await serve((req, res) => res.writeHead(200).end(String(req.headers['accept-encoding'])));
+		await expect(download(s.url).then((r) => r.body.toString())).resolves.toBe('identity');
+		s.close();
+	});
+
+	it.skipIf(!host)('won’t be redirected to a blocked address', async () => {
+		const s = await serve((_req, res) => res.writeHead(301, { location: 'http://169.254.169.254/latest/meta-data/' }).end());
+		await expect(download(s.url)).rejects.toThrow(/won’t send requests/);
+		s.close();
+	});
+
+	it.skipIf(!host)('stops at endless redirects and oversized answers', async () => {
+		const s = await serve((req, res) => {
+			if (req.url === '/big') res.writeHead(200).end(Buffer.alloc(2048));
+			else res.writeHead(302, { location: '/' }).end();
+		});
+		await expect(download(s.url, { maxRedirects: 3 })).rejects.toThrow(/Too many redirects/);
+		await expect(download(`${s.url}big`, { maxBytes: 1000 })).rejects.toThrow(/too large/);
+		await expect(download(`${s.url}big`, { maxBytes: 4096 })).resolves.toMatchObject({ body: Buffer.alloc(2048) });
+		s.close();
+	});
+});

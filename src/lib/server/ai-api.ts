@@ -2,9 +2,6 @@ import { error } from '@sveltejs/kit';
 import { aiProviders, parseHeaders, type AiProvider, type ProviderInput } from './ai';
 
 /** Shared by the /api/admin/ai-providers routes. */
-export const adminOnly = (locals: App.Locals) => {
-	if (!locals.user?.isAdmin) throw error(403, 'Only admins can manage AI providers.');
-};
 
 /** A provider for the API: the key is never sent back. */
 export const publicProvider = ({ apiKey, ...p }: AiProvider) => ({ ...p, hasKey: !!apiKey });

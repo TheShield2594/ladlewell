@@ -1,5 +1,6 @@
 import { all, get, run, uid } from './db';
 import { removeImage } from './images';
+import { emit } from './webhooks';
 
 export type JournalKind = 'made' | 'comment' | 'note';
 
@@ -49,6 +50,13 @@ export function addEntry(recipeId: string, userId: string, kind: JournalKind, su
 	return id;
 }
 
+/** Log "I made this" for a recipe and tell webhooks. Cook mode and the recipe page both come here. */
+export function markMade(recipe: { id: string; slug: string }, user: { id: string; name: string }, opts: { body?: string; image?: string | null; day?: string | null } = {}) {
+	const id = addEntry(recipe.id, user.id, 'made', 'Made this', opts.body ?? '', opts);
+	emit('recipe.made', { recipe: recipe.slug, by: user.name });
+	return id;
+}
+
 /** Change an entry's text and, optionally, its day (keeping its time of day). False when not allowed or not found. */
 export function updateEntry(id: string, user: Who, patch: { body?: string; day?: string | null }): boolean {
 	const e = get<{ user_id: string | null; at: string }>('SELECT user_id, at FROM journal WHERE id = ?', id);
@@ -67,6 +75,27 @@ export function deleteEntry(id: string, user: Who): boolean {
 	run('DELETE FROM journal WHERE id = ?', id);
 	removeImage(e.image);
 	return true;
+}
+
+/** A recipe's journal entry, as its page shows it. */
+export interface RecipeJournalEntry {
+	id: string;
+	kind: JournalKind;
+	subject: string;
+	body: string;
+	at: string;
+	image: string | null;
+	who: string | null;
+	avatar: string | null;
+	canChange: boolean;
+}
+
+/** A recipe's latest 50 entries, newest first; with `madeOnly` (comments turned off), only "I made this". */
+export function recipeJournal(recipeId: string, user: Who, opts: { madeOnly?: boolean } = {}): RecipeJournalEntry[] {
+	return all<Omit<RecipeJournalEntry, 'canChange'> & { user_id: string | null }>(
+		`SELECT j.id, j.kind, j.subject, j.body, j.at, j.image, j.user_id, u.name AS who, u.avatar FROM journal j LEFT JOIN users u ON u.id = j.user_id
+		 WHERE j.recipe_id = ? ${opts.madeOnly ? "AND j.kind = 'made'" : ''} ORDER BY j.at DESC LIMIT 50`, recipeId
+	).map(({ user_id, ...j }) => ({ ...j, canChange: canChangeEntry({ user_id }, user) }));
 }
 
 export interface TimelineQuery {

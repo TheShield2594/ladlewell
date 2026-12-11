@@ -10,7 +10,7 @@ process.env.LADLEWELL_DB = join(dir, 'test.db');
 const { get, run } = await import('./db');
 const auth = await import('./auth');
 const recipes = await import('./recipes');
-const { householdPreferences, setHouseholdPreferences } = await import('./settings');
+const { householdPreferences, setHouseholdPreferences } = await import('./households');
 const journal = await import('./journal');
 
 run("INSERT INTO households (id, name) VALUES ('away', 'Away')");
@@ -64,7 +64,7 @@ describe('recipe settings', () => {
 		const token = recipes.shareToken(id)!;
 		recipes.applySwitches(id, { public: false });
 		expect(recipes.shareToken(id)).toBeNull();
-		expect(get('SELECT 1 FROM settings WHERE key = ?', `sharetoken:${token}`)).toBeUndefined();
+		expect(recipes.recipeByShareToken(token)).toBeNull();
 	});
 
 	it('locks a household’s recipes against other households when it asks to', () => {

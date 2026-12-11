@@ -10,10 +10,18 @@ export interface ImportedRecipe {
 	image?: Uint8Array | (() => Promise<Uint8Array | null>) | null;
 	rating?: number | null;
 	favorite?: boolean;
-	/** Set when the source item couldn't be read; logged and counted as failed. */
-	error?: string;
 	journal?: { kind: 'made' | 'comment' | 'note'; subject: string; body: string; at: string | null }[];
 }
+
+/** A source item that couldn't be read: logged and counted as failed, never saved. */
+export interface ImportFailure {
+	failed: string;
+}
+
+/** What an importer yields for each recipe it finds. */
+export type ImportItem = ImportedRecipe | ImportFailure;
+
+export const isFailure = (item: ImportItem): item is ImportFailure => 'failed' in item;
 
 export interface ImportedMealPlanEntry {
 	date: string;
@@ -41,7 +49,7 @@ export interface ImportedPantryItem {
 
 export interface ImportBundle {
 	source: string;
-	recipes: AsyncIterable<ImportedRecipe> | Iterable<ImportedRecipe>;
+	recipes: AsyncIterable<ImportItem> | Iterable<ImportItem>;
 	/** Called after recipes, so recipe references can be resolved. */
 	extras?: () => Promise<{
 		mealPlan?: ImportedMealPlanEntry[];

@@ -1,8 +1,8 @@
-import { get } from './db';
 import { cookbooks, cookbook as findCookbook, toQuery, type Cookbook } from './cookbooks';
-import { getRecipe, listRecipes, listTerms, queryFromParams, type ListQuery } from './recipes';
+import { getRecipe, isPublic, listRecipes, listTerms, queryFromParams } from './recipes';
+import type { RecipeFilter } from './recipe-filter';
 import { siteSettings } from './settings';
-import type { Ingredient } from '$lib/types';
+import type { Ingredient, Recipe } from '$lib/types';
 
 /**
  * The public explore pages: read-only, for people who aren't signed in, and only when an admin turns them on.
@@ -20,25 +20,20 @@ export function pageNumber(params: URLSearchParams) {
 }
 export const pageOffset = (params: URLSearchParams) => (pageNumber(params) - 1) * EXPLORE_PAGE;
 
-const isPublic = (recipeId: string) => !!get('SELECT 1 FROM settings WHERE key = ?', `share:${recipeId}`);
-
 /** A recipe summary without anyone's rating or favorite. */
 const strip = <T extends { rating: number | null; favorite: boolean }>(r: T) => ({ ...r, rating: null, favorite: false });
 
 /** Public recipes for a search from the URL (q, tag, category, tool, food, sort). */
-export function exploreRecipes(params: URLSearchParams, page: { limit?: number; offset?: number } = {}, within: ListQuery = {}) {
+/** Within a cookbook, results match both its filter and the URL's. Favorites and ratings are personal, so they never apply here. */
+export function exploreRecipes(params: URLSearchParams, page: { limit?: number; offset?: number } = {}, within?: RecipeFilter) {
 	if (!exploreEnabled()) return null;
 	const { q, tags, categories, tools, foods, tagsAll, categoriesAll, toolsAll, foodsAll, sort, seed } = queryFromParams(params);
-	const query: ListQuery = {
-		...within, q: [within.q, q].filter(Boolean).join(' ') || undefined,
-		tags: [...(within.tags ?? []), ...tags], categories: [...(within.categories ?? []), ...categories], tools: [...(within.tools ?? []), ...tools], foods,
-		// A cookbook keeps its own match mode; the URL's applies to plain searches.
-		...(within.requireAll === undefined ? { tagsAll, categoriesAll, toolsAll, foodsAll } : {}),
+	const res = listRecipes(null, {
+		q, tags, categories, tools, foods, tagsAll, categoriesAll, toolsAll, foodsAll, publicOnly: true,
+		within: within && { ...within, favoritedBy: undefined },
 		sort: sort === 'rating' || sort === 'made' ? 'name' : sort, seed,
-		favorites: false, favoritesOf: null, ratingsOf: null, publicOnly: true,
 		limit: Math.min(Math.max(1, page.limit ?? 48), 200), offset: Math.max(0, page.offset ?? 0)
-	};
-	const res = listRecipes(null, query);
+	});
 	return { total: res.total, items: res.items.map(strip) };
 }
 
@@ -50,23 +45,27 @@ export const exploreTerms = () =>
 export function exploreRecipe(slug: string) {
 	if (!exploreEnabled()) return null;
 	const r = getRecipe(slug, null);
-	if (!r || !isPublic(r.id)) return null;
-	const settings = r.settings;
-	const ingredients = r.ingredients.map(({ refSlug, refName, ...i }): Ingredient => {
-		// A sub-recipe links only when it's public too.
-		const ref = refSlug ? getRecipe(refSlug, null) : null;
-		return ref && isPublic(ref.id) ? { ...i, refSlug, refName } : refName && !i.food ? { ...i, food: refName } : i;
-	});
+	return r && isPublic(r.id) ? publicRecipe(r) : null;
+}
+
+/**
+ * What anyone without an account may see of a recipe (the explore pages and share links): no one's ratings,
+ * settings or who added it, nutrition only when it's shown, and sub-recipe links only to other public recipes.
+ */
+export function publicRecipe(r: Recipe) {
+	const ingredients = r.ingredients.map(({ refSlug, refName, ...i }): Ingredient =>
+		refSlug && isPublic(refSlug) ? { ...i, refSlug, refName } : refName && !i.food ? { ...i, food: refName } : i
+	);
 	return {
 		slug: r.slug, name: r.name, description: r.description, image: r.image, sourceUrl: r.sourceUrl,
 		prepMinutes: r.prepMinutes, cookMinutes: r.cookMinutes, totalMinutes: r.totalMinutes, servings: r.servings, yieldText: r.yieldText, cookTemp: r.cookTemp,
-		nutrition: settings.hideNutrition ? null : r.nutrition,
+		nutrition: r.settings.hideNutrition ? null : r.nutrition,
 		ingredients,
 		steps: r.steps.map(({ text, section, timerSeconds }) => ({ text, section, timerSeconds })),
 		notes: r.notes, tags: r.tags, categories: r.categories, tools: r.tools
 	};
 }
-export type PublicRecipe = NonNullable<ReturnType<typeof exploreRecipe>>;
+export type PublicRecipe = ReturnType<typeof publicRecipe>;
 
 const publicBook = (c: Cookbook) => ({ slug: c.slug, name: c.name, description: c.description });
 
@@ -87,9 +86,8 @@ export function exploreCookbook(slug: string, params: URLSearchParams) {
 	if (!exploreEnabled()) return null;
 	const c = findCookbook(slug);
 	if (!c?.public) return null;
-	const within = { ...toQuery(c.filter), requireAll: !!c.filter.requireAll, favorites: false };
 	// Only the sort comes from the URL: the cookbook's own filter decides what's in it.
 	const sort = new URLSearchParams({ sort: params.get('sort') ?? 'name' });
-	const results = c.filter.favorites ? { total: 0, items: [] } : exploreRecipes(sort, { limit: EXPLORE_PAGE, offset: pageOffset(params) }, within)!;
+	const results = c.filter.favorites ? { total: 0, items: [] } : exploreRecipes(sort, { limit: EXPLORE_PAGE, offset: pageOffset(params) }, toQuery(c.filter))!;
 	return { book: publicBook(c), results };
 }
