@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// A fresh database for these tests, made before the db module opens one.
+const dir = mkdtempSync(join(tmpdir(), 'ladlewell-test-'));
+process.env.LADLEWELL_DATA = dir;
+process.env.LADLEWELL_DB = join(dir, 'test.db');
+const { get } = await import('./db');
+const auth = await import('./auth');
+const accounts = await import('./accounts');
+const households = await import('./households');
+
+const cookies = (keep = '') => ({ get: () => keep, set: () => {}, delete: () => {} }) as never;
+const owner = auth.createUser('Owner@x.test', 'Owner', 'password123', true);
+
+describe('accounts', () => {
+	it('compare emails without case', () => {
+		expect(accounts.emailTaken('owner@X.test')).toBe(true);
+		expect(accounts.emailTaken('owner@x.test', owner)).toBe(false);
+		expect(accounts.resettableAccount('OWNER@x.test')?.id).toBe(owner);
+		const sso = auth.createUser('sso@x.test', 'Sso', null);
+		expect(accounts.resettableAccount('sso@x.test')).toBeUndefined();
+		expect(accounts.emailTaken('sso@x.test')).toBe(true);
+	});
+
+	it('change a password and sign out other browsers', () => {
+		const here = auth.startSession(owner, cookies(), false);
+		const there = auth.startSession(owner, cookies(), false);
+		expect(accounts.passwordMatches(owner, 'password123')).toBe(true);
+		accounts.changePassword(owner, 'newpassword', cookies(here));
+		expect(accounts.passwordMatches(owner, 'password123')).toBe(false);
+		expect(accounts.passwordMatches(owner, 'newpassword')).toBe(true);
+		expect(auth.userFromSession(here)?.id).toBe(owner);
+		expect(auth.userFromSession(there)).toBeNull();
+	});
+
+	it('only keep known languages', () => {
+		accounts.setLocale(owner, 'xx');
+		expect(get<{ locale: string | null }>('SELECT locale FROM users WHERE id = ?', owner)!.locale).toBeNull();
+	});
+
+	it('use up an invite as people sign up with it', () => {
+		const away = households.addHousehold('Away');
+		const token = auth.createInvite(owner, false, 1, 7, away);
+		expect(accounts.openInvite(token)?.by).toBe('Owner');
+		const id = accounts.register({ email: 'a@x.test', name: 'A', password: 'password123', username: 'a' }, token);
+		expect(auth.userFromSession(auth.startSession(id!, cookies(), false))).toMatchObject({ householdId: away, isAdmin: false });
+		expect(accounts.openInvite(token)).toBeNull();
+		expect(accounts.register({ email: 'b@x.test', name: 'B', password: 'password123', username: 'b' }, token)).toBeNull();
+		expect(accounts.emailTaken('b@x.test')).toBe(false);
+	});
+
+	it('give an invite back if the account cannot be made', () => {
+		const token = auth.createInvite(owner, false, 1);
+		expect(() => accounts.register({ email: 'a@x.test', name: 'A2', password: 'password123', username: 'a2' }, token)).toThrow();
+		expect(accounts.openInvite(token)).not.toBeNull();
+	});
+
+	it('use a reset link once', () => {
+		const token = auth.createReset(owner);
+		const session = auth.startSession(owner, cookies(), false);
+		expect(accounts.openReset(token)?.name).toBe('Owner');
+		expect(accounts.completeReset(token, 'resetpassword')).toBe(owner);
+		expect(accounts.passwordMatches(owner, 'resetpassword')).toBe(true);
+		expect(auth.userFromSession(session)).toBeNull();
+		expect(accounts.completeReset(token, 'again12345')).toBeNull();
+	});
+});

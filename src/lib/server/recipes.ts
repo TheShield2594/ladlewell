@@ -496,3 +496,11 @@ export function bulkTerms(ids: string[], kind: 'tag' | 'category' | 'tool', name
 		}
 	});
 }
+
+/** Counts for the settings page: the whole collection, and the household's plan. */
+export const kitchenStats = (householdId: string) =>
+	get<{ recipes: number; photos: number; cooked: number; planned: number }>(
+		`SELECT (SELECT count(*) FROM recipes) AS recipes, (SELECT count(*) FROM recipes WHERE image IS NOT NULL) AS photos,
+		 (SELECT count(*) FROM journal WHERE kind = 'made') AS cooked, (SELECT count(*) FROM meal_plan WHERE household_id = ?) AS planned`,
+		householdId
+	)!;

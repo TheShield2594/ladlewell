@@ -1,0 +1,89 @@
+import type { Cookies } from '@sveltejs/kit';
+import { all, get, run, tx } from './db';
+import { createUser, endOtherSessions, hashPassword, unlockUser, verifyPassword } from './auth';
+import { isLocale } from '$lib/i18n/core';
+
+/** What a person changes about their own account, and how accounts are made from invites and reset links. */
+
+export const MIN_PASSWORD = 8;
+
+/** Whether another account uses this email (emails compare without case). */
+export const emailTaken = (email: string, exceptId = '') => !!get('SELECT 1 FROM users WHERE email = ? AND id != ?', email.trim(), exceptId);
+
+export function updateProfile(userId: string, p: { name: string; email: string; username: string }) {
+	run('UPDATE users SET name = ?, email = ?, username = ? WHERE id = ?', p.name.trim(), p.email.trim(), p.username.trim(), userId);
+}
+
+/** Set someone's language; anything not a known locale means "follow the browser". */
+export function setLocale(userId: string, locale: string) {
+	run('UPDATE users SET locale = ? WHERE id = ?', isLocale(locale) ? locale : null, userId);
+}
+
+export function passwordMatches(userId: string, password: string) {
+	const u = get<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', userId);
+	return !!u && verifyPassword(password, u.password_hash);
+}
+
+/** Change a password and sign out everywhere else. */
+export function changePassword(userId: string, password: string, cookies: Cookies) {
+	run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(password), userId);
+	endOtherSessions(cookies, userId);
+}
+
+export const apiTokens = (userId: string) =>
+	all<{ id: string; name: string; created_at: string; last_used_at: string | null }>(
+		'SELECT id, name, created_at, last_used_at FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC', userId
+	);
+
+export function revokeApiToken(userId: string, id: string) {
+	run('DELETE FROM api_tokens WHERE id = ? AND user_id = ?', id, userId);
+}
+
+/** The account a forgotten-password email may go to: one that signs in with a password. */
+export const resettableAccount = (email: string) =>
+	get<{ id: string; name: string }>("SELECT id, name FROM users WHERE email = ? AND password_hash != '!'", email.trim());
+
+export type Invite = { token: string; is_admin: number; household_id: string; by: string | null };
+
+/** An invite that can still be used, with who made it. */
+export const openInvite = (token: string | undefined, now = Date.now()) =>
+	token
+		? (get<Invite>(
+				'SELECT i.token, i.is_admin, i.household_id, u.name AS by FROM invites i LEFT JOIN users u ON u.id = i.created_by WHERE i.token = ? AND i.uses_left > 0 AND i.expires_at > ?',
+				token, now
+			) ?? null)
+		: null;
+
+/**
+ * Make an account, through an invite if there is one: the invite's household and role, and one use of it.
+ * Returns the new account's id, or null if the invite ran out in the meantime.
+ */
+export function register(p: { email: string; name: string; password: string; username: string }, inviteToken?: string, now = Date.now()): string | null {
+	return tx(() => {
+		let inv: { is_admin: number; household_id: string } | undefined;
+		if (inviteToken) {
+			inv = get('UPDATE invites SET uses_left = uses_left - 1 WHERE token = ? AND uses_left > 0 AND expires_at > ? RETURNING is_admin, household_id', inviteToken, now);
+			if (!inv) return null;
+		}
+		return createUser(p.email, p.name, p.password, !!inv?.is_admin, inv?.household_id ?? 'home', undefined, p.username);
+	});
+}
+
+/** Who a reset link is for, while it still works. */
+export const openReset = (token: string, now = Date.now()) =>
+	get<{ user_id: string; name: string }>(
+		'SELECT p.user_id, u.name FROM password_resets p JOIN users u ON u.id = p.user_id WHERE p.token = ? AND p.expires_at > ?', token, now
+	);
+
+/** Use a reset link: new password, the link and any lock gone, every session signed out. Returns whose account it was. */
+export function completeReset(token: string, password: string, now = Date.now()): string | null {
+	return tx(() => {
+		const r = openReset(token, now);
+		if (!r) return null;
+		run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(password), r.user_id);
+		run('DELETE FROM password_resets WHERE user_id = ?', r.user_id);
+		unlockUser(r.user_id);
+		run('DELETE FROM sessions WHERE user_id = ?', r.user_id);
+		return r.user_id;
+	});
+}

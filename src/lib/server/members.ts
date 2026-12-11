@@ -34,8 +34,6 @@ export type Member = ReturnType<typeof memberList>[number];
 export const findMember = (id: string) =>
 	get<{ id: string; name: string; email: string; is_admin: number; household_id: string }>('SELECT id, name, email, is_admin, household_id FROM users WHERE id = ?', id);
 
-export const emailTaken = (email: string) => !!get('SELECT 1 FROM users WHERE email = ?', email);
-
 /** A password for an account an admin makes, to hand over and change: no look-alike characters. */
 export const temporaryPassword = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 

@@ -5,7 +5,8 @@ import { siteSettings } from '$lib/server/settings';
 import {
 	addHousehold, allHouseholds, deleteHousehold, householdExists, householdPreferences, householdSummaries, renameHousehold, setHouseholdPreferences
 } from '$lib/server/households';
-import { emailTaken, findMember, memberList, moveMember, openInvites, removeMember, revokeInvite, setAdmin, temporaryPassword } from '$lib/server/members';
+import { emailTaken } from '$lib/server/accounts';
+import { findMember, memberList, moveMember, openInvites, removeMember, revokeInvite, setAdmin, temporaryPassword } from '$lib/server/members';
 import { RECIPE_SWITCHES } from '$lib/types';
 import { canEditPermissions, createInvite, createReset, createUser, permissionsOf, PERMISSIONS, setPermissions, unlockUser, usernameProblem } from '$lib/server/auth';
 
