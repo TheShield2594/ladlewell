@@ -33,7 +33,7 @@ What it does:
 2. `npm run build` when `build/index.js` is missing or anything under `src/`, `static/` or the configs is newer. Build output goes to `.verify/build.log`.
 3. Picks a free port in 4300-4399 (never 3000 or 5173, where the user's own instance may run) and starts `node build` with:
    `LADLEWELL_DATA=.verify/<RUN_ID>/data`, `ORIGIN=http://127.0.0.1:<port>`, `HOST=127.0.0.1`, `LADLEWELL_NO_SCHEDULER=1` (no backups or webhooks fire), `BODY_SIZE_LIMIT=Infinity`.
-4. Ready = `GET /` answers `303 -> /setup`. That only happens once the SQLite database has been opened and migrated, so the instance is usable, not just listening.
+4. Ready = `GET /` answers `303 -> /setup`. That only happens once the SQLite database has been opened and migrated, so the instance is usable, not just listening. Each readiness request times out after 5 s and the whole wait after 30 s, so a server that accepts connections but never answers fails the launch instead of hanging it (setup and seeding requests time out after 15 s, doctor's after 5 s).
 5. Seeds through the real first-run path: POSTs the `/setup` form (name `Verify Cook`, email `cook@verify.test`, user name `cook`, password `verify-pass-123`; this account is admin, household `home`), then `POST /api/recipes` with **Verify Tomato Soup** (slug `verify-tomato-soup`, serves 4, five parsed ingredients: olive oil, onion, tomatoes, chicken stock, salt; three steps, the first two with 5 and 20 minute timers, the last with none; tag `verify`).
 6. Writes `.verify/<RUN_ID>/state.env` (PID and its start time, PORT, URL, DATA, cookie jar, Playwright storage state, git rev, build mtime; `state.json` holds the same for `drive.mjs`) and prints the RUN_ID and URL.
 

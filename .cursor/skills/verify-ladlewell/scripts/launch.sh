@@ -40,11 +40,14 @@ PID_START=$(proc_start "$PID")
 node -e 'const o={};for(const a of process.argv.slice(2)){const i=a.indexOf("=");o[a.slice(0,i)]=a.slice(i+1)}require("fs").writeFileSync(process.argv[1],JSON.stringify(o,null,2))' \
   "$RUN_DIR/state.json" "RUN_ID=$RUN_ID" "PID=$PID" "PORT=$PORT" "URL=$URL" "DATA=$RUN_DIR/data" "STORAGE=$RUN_DIR/storage.json" "GIT_REV=$(git rev-parse --short HEAD)"
 # Ready = our own process answers the first-run redirect (DB opened and migrated).
+# Each request has its own timeout and the whole wait has a 30 s deadline, so a server that accepts
+# connections but never answers cannot hang launch.
 ready=0
-for i in $(seq 1 60); do
+deadline=$((SECONDS + 30))
+while [ "$SECONDS" -lt "$deadline" ]; do
   kill -0 "$PID" 2>/dev/null || { echo "server exited:"; cat "$RUN_DIR/server.log"; false; }
   if [ "$(listener_pid "$PORT")" = "$PID" ]; then
-    code=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$URL/" || true)
+    code=$(curl -s --max-time 5 -o /dev/null -w '%{http_code} %{redirect_url}' "$URL/" || true)
     case "$code" in "303 $URL/setup"|"303 $URL/login"*) ready=1; break;; esac
   fi
   sleep 0.5
@@ -53,13 +56,13 @@ done
 if [ "${SEED:-1}" != 1 ]; then trap - ERR; echo "RUN_ID=$RUN_ID"; echo "URL=$URL  PID=$PID  (unseeded: open $URL/setup)"; exit 0; fi
 # Seed through the real first-run form (Origin header satisfies SvelteKit's CSRF check).
 C="$RUN_DIR/cookies.txt"
-code=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -c "$C" -H "Origin: $URL" -H 'x-sveltekit-action: true' \
+code=$(curl -s --max-time 15 -o /dev/null -w '%{http_code} %{redirect_url}' -c "$C" -H "Origin: $URL" -H 'x-sveltekit-action: true' \
   --data-urlencode 'name=Verify Cook' --data-urlencode 'email=cook@verify.test' --data-urlencode 'username=cook' --data-urlencode 'password=verify-pass-123' \
   "$URL/setup")
 grep -q ladlewell_session "$C" || { echo "setup failed: $code"; false; }
 # Seed recipe: ingredients that parse; steps 1-2 carry timers, step 3 has none (cook mode only offers
 # "Done · I made this" on a last step without a timer).
-curl -sf -b "$C" -H 'content-type: application/json' "$URL/api/recipes" -d '{
+curl -sf --max-time 15 -b "$C" -H 'content-type: application/json' "$URL/api/recipes" -d '{
   "name":"Verify Tomato Soup","description":"Seed recipe for verification runs.","servings":4,
   "ingredients":["2 tbsp olive oil","1 onion, chopped","800 g tomatoes","500 ml chicken stock","1 tsp salt"],
   "steps":["Soften the onion in the olive oil for 5 minutes.","Add the tomatoes and stock and simmer for 20 minutes, then blend.","Season with the salt and serve."],

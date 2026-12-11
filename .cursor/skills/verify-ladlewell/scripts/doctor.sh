@@ -8,9 +8,9 @@ source "$STATE"
 if kill -0 "$PID" 2>/dev/null && [ "$(proc_start "$PID")" = "$PID_START" ]; then ok "pid $PID alive (started $PID_START)"; else bad "pid $PID is not the server this run started"; fi
 owner=$(listener_pid "$PORT")
 [ "$owner" = "$PID" ] && ok "port $PORT owned by our pid" || bad "port $PORT owned by '${owner:-nobody}', not $PID"
-curl -s "$URL/login" "$URL/setup" | grep -q '· Ladlewell</title>' && ok "$URL serves Ladlewell" || bad "$URL is not Ladlewell"
+curl -s --max-time 5 "$URL/login" "$URL/setup" | grep -q '· Ladlewell</title>' && ok "$URL serves Ladlewell" || bad "$URL is not Ladlewell"
 if [ -f "$COOKIES" ]; then
-  code=$(curl -s -o /dev/null -w '%{http_code}' -b "$COOKIES" "$URL/api/lists")
+  code=$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' -b "$COOKIES" "$URL/api/lists")
   [ "$code" = 200 ] && ok "session cookie valid (/api/lists 200)" || bad "session rejected (/api/lists $code)"
 else
   skip "no seeded session (launched with SEED=0)"
