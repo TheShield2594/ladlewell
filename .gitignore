@@ -7,3 +7,4 @@ build
 .DS_Store
 test-results
 mealie_demo_backup.zip
+/.verify
