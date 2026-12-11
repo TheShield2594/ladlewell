@@ -34,10 +34,38 @@ export const householdMembers = (householdId: string) =>
 /** Tables whose rows belong to a household (they predate a foreign key to it). Shopping items go with their lists. */
 const HOUSEHOLD_TABLES = ['meal_plan', 'pantry_items', 'meal_rules', 'webhooks', 'invites', 'shopping_lists'] as const;
 
-/** Delete a household that no one belongs to any more, with everything it kept. Its cookbooks go by foreign key. */
-export function deleteHousehold(id: string) {
+export const householdExists = (id: string) => !!get('SELECT 1 FROM households WHERE id = ?', id);
+
+export function addHousehold(name: string): string {
+	const id = crypto.randomUUID();
+	run('INSERT INTO households (id, name) VALUES (?, ?)', id, name.trim().slice(0, 60));
+	return id;
+}
+
+export function renameHousehold(id: string, name: string) {
+	if (name.trim()) run('UPDATE households SET name = ? WHERE id = ?', name.trim().slice(0, 60), id);
+}
+
+/**
+ * Delete a household with everything it kept; its cookbooks go by foreign key.
+ * The first household stays, and so does one people still belong to.
+ */
+export function deleteHousehold(id: string): 'deleted' | 'first' | 'occupied' {
+	if (id === 'home') return 'first';
+	if (get('SELECT 1 FROM users WHERE household_id = ?', id)) return 'occupied';
 	tx(() => {
 		for (const t of HOUSEHOLD_TABLES) run(`DELETE FROM ${t} WHERE household_id = ?`, id);
 		run('DELETE FROM households WHERE id = ?', id);
 	});
+	return 'deleted';
 }
+
+/** Households `viewer` may see, oldest first, with how much each holds. */
+export function householdSummaries(viewer: { isAdmin: boolean; householdId: string }) {
+	const s = viewer.isAdmin ? { where: '', params: [] as string[] } : { where: 'h.id = ?', params: [viewer.householdId] };
+	return all<{ id: string; name: string; members: number; meals: number; lists: number }>(
+		`SELECT h.id, h.name, (SELECT count(*) FROM users WHERE household_id = h.id) AS members, (SELECT count(*) FROM meal_plan WHERE household_id = h.id) AS meals,
+		 (SELECT count(*) FROM shopping_lists WHERE household_id = h.id) AS lists FROM households h ${s.where && `WHERE ${s.where}`} ORDER BY h.created_at`, ...s.params
+	);
+}
+
