@@ -320,6 +320,18 @@ export const MIGRATIONS: string[] = [
 	UPDATE recipes SET share_token = (SELECT value FROM settings WHERE key = 'share:' || recipes.id);
 	CREATE UNIQUE INDEX recipes_share_token ON recipes(share_token) WHERE share_token IS NOT NULL;
 	DELETE FROM settings WHERE key LIKE 'share:%' OR key LIKE 'sharetoken:%';
+	`,
+	/* 11: calendar links, household preferences and kitchen tools move from settings rows onto their user or household */ `
+	ALTER TABLE users ADD COLUMN ical_token TEXT;
+	UPDATE users SET ical_token = (SELECT substr(key, 6) FROM settings WHERE key LIKE 'ical:%' AND value = users.id LIMIT 1);
+	CREATE UNIQUE INDEX users_ical_token ON users(ical_token) WHERE ical_token IS NOT NULL;
+	ALTER TABLE households ADD COLUMN preferences TEXT NOT NULL DEFAULT '{}';
+	-- NULL: the household hasn't picked its tools yet, so the pantry's finder doesn't consider them.
+	ALTER TABLE households ADD COLUMN kitchen_tools TEXT;
+	UPDATE households SET
+		preferences = coalesce((SELECT value FROM settings WHERE key = 'household:' || households.id), '{}'),
+		kitchen_tools = (SELECT value FROM settings WHERE key = 'tools:' || households.id);
+	DELETE FROM settings WHERE key LIKE 'ical:%' OR key LIKE 'household:%' OR key LIKE 'tools:%';
 	`
 ];
 

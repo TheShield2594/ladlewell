@@ -4,22 +4,11 @@ import { ensureList, guessAisle, lists } from '$lib/server/shopping';
 import { parseIngredient } from '$lib/parse';
 import { canonFood, normalizeIngredient } from '$lib/server/foods';
 import { listTerms } from '$lib/server/recipes';
-
-/** The kitchen tools a household has, for the finder. Until someone picks them, tools aren't considered. */
-type ToolPrefs = { picked: boolean; owned: string[]; hideMissing: boolean };
-function toolPrefs(hid: string): ToolPrefs {
-	try {
-		const v = JSON.parse(get<{ value: string }>('SELECT value FROM settings WHERE key = ?', `tools:${hid}`)?.value ?? 'null');
-		if (v) return { picked: true, owned: Array.isArray(v.owned) ? v.owned.map(String) : [], hideMissing: !!v.hideMissing };
-	} catch {
-		/* fall through */
-	}
-	return { picked: false, owned: [], hideMissing: false };
-}
+import { kitchenTools, setKitchenTools, type KitchenTools } from '$lib/server/pantry';
 
 const STAPLES = ['salt', 'pepper', 'water', 'oil', 'olive oil', 'black pepper', 'sugar', 'ice'];
 
-function finder(extra: string[], hid: string, tools: ToolPrefs) {
+function finder(extra: string[], hid: string, tools: KitchenTools) {
 	const have = new Set([
 		...all<{ f: string }>('SELECT food AS f FROM pantry_items WHERE household_id = ? AND (quantity IS NULL OR quantity > 0) UNION SELECT name FROM foods WHERE on_hand = 1', hid).map((r) => canonFood(r.f)!.toLowerCase()),
 		...extra.map((e) => canonFood(e)!.toLowerCase())
@@ -57,7 +46,7 @@ function finder(extra: string[], hid: string, tools: ToolPrefs) {
 export const load = ({ url, locals }) => {
 	const hid = locals.user!.householdId;
 	const extra = (url.searchParams.get('with') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-	const tools = toolPrefs(hid);
+	const tools = kitchenTools(hid);
 	return {
 		tools,
 		allTools: listTerms('tool'),
@@ -76,7 +65,7 @@ export const actions = {
 		const f = await request.formData();
 		const known = new Set(listTerms('tool').map((t) => t.slug));
 		const owned = [...new Set(f.getAll('tool').map(String))].filter((s) => known.has(s));
-		run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', `tools:${locals.user!.householdId}`, JSON.stringify({ owned, hideMissing: f.get('hideMissing') === 'on' }));
+		setKitchenTools(locals.user!.householdId, { owned, hideMissing: f.get('hideMissing') === 'on' });
 		return { toolsSaved: true };
 	},
 	add: async ({ request, locals }) => {

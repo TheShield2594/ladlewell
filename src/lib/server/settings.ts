@@ -1,5 +1,4 @@
 import { get, run } from './db';
-import { RECIPE_SWITCHES, type HouseholdPreferences, type RecipeSwitch } from '$lib/types';
 
 /** Site-wide settings live in the key/value table under "site:" keys. */
 export function getSetting<T>(key: string, fallback: T): T {
@@ -39,26 +38,3 @@ export const siteSettings = (): SiteSettings => ({
 });
 
 export const randomToken = (bytes = 24) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString('base64url');
-
-/** Defaults that match how recipes behaved before households had preferences. */
-const RECIPE_DEFAULTS: Record<RecipeSwitch, boolean> = {
-	public: false, showAssets: true, landscapeView: false, disableComments: false, disableAmounts: false, hideNutrition: false, locked: false
-};
-
-/** A household's preferences, stored under "household:<id>". */
-export function householdPreferences(householdId: string | null | undefined): HouseholdPreferences {
-	let stored: Partial<HouseholdPreferences> = {};
-	const row = householdId ? get<{ value: string }>('SELECT value FROM settings WHERE key = ?', `household:${householdId}`) : undefined;
-	try {
-		if (row) stored = JSON.parse(row.value);
-	} catch {
-		/* keep the defaults */
-	}
-	const defaults = { ...RECIPE_DEFAULTS };
-	for (const k of RECIPE_SWITCHES) if (typeof stored.recipeDefaults?.[k] === 'boolean') defaults[k] = stored.recipeDefaults[k];
-	return { recipeDefaults: defaults, lockOtherHouseholds: !!stored.lockOtherHouseholds };
-}
-
-export function setHouseholdPreferences(householdId: string, prefs: HouseholdPreferences) {
-	run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', `household:${householdId}`, JSON.stringify(prefs));
-}

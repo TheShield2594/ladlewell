@@ -1,9 +1,10 @@
 import { removeAvatar } from '$lib/server/avatars';
 import { fail } from '@sveltejs/kit';
 import { translate } from '$lib/i18n/core';
-import { all, get, run, tx } from '$lib/server/db';
+import { all, get, run } from '$lib/server/db';
 import { mailReady, trySend } from '$lib/server/mail';
-import { householdPreferences, setHouseholdPreferences, siteSettings } from '$lib/server/settings';
+import { siteSettings } from '$lib/server/settings';
+import { deleteHousehold, householdPreferences, setHouseholdPreferences } from '$lib/server/households';
 import { RECIPE_SWITCHES } from '$lib/types';
 import { canEditPermissions, createInvite, createReset, createUser, permissionsOf, PERMISSIONS, setPermissions, unlockUser, usernameProblem } from '$lib/server/auth';
 
@@ -162,12 +163,7 @@ export const actions = {
 		const id = String((await request.formData()).get('id'));
 		if (id === 'home') return fail(400, { householdError: translate(locals.locale, 'The first household can’t be deleted.') });
 		if (get('SELECT 1 FROM users WHERE household_id = ?', id)) return fail(400, { householdError: translate(locals.locale, 'Move its members to another household first.') });
-		tx(() => {
-			run('DELETE FROM settings WHERE key IN (?, ?)', `household:${id}`, `tools:${id}`);
-			for (const t of ['meal_plan', 'pantry_items', 'meal_rules', 'webhooks', 'invites']) run(`DELETE FROM ${t} WHERE household_id = ?`, id);
-			run('DELETE FROM shopping_lists WHERE household_id = ?', id);
-			run('DELETE FROM households WHERE id = ?', id);
-		});
+		deleteHousehold(id);
 	},
 	remove: async ({ request, locals }) => {
 		if (!locals.user!.isAdmin) return refuse(locals.locale);

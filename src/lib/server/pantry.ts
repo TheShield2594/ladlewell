@@ -1,4 +1,4 @@
-import { all, run, tx } from './db';
+import { all, get, run, tx } from './db';
 import { getRecipe } from './recipes';
 import { foodKey, physicalUnit, unitKey } from './foods';
 import { convertTo } from '$lib/format';
@@ -61,4 +61,21 @@ export function usePantry(householdId: string, uses: { id: string; quantity: num
 		}
 	});
 	return n;
+}
+
+/** The kitchen tools a household has, for the pantry's recipe finder. Until someone picks them, tools aren't considered. */
+export type KitchenTools = { picked: boolean; owned: string[]; hideMissing: boolean };
+
+export function kitchenTools(householdId: string): KitchenTools {
+	try {
+		const v = JSON.parse(get<{ t: string | null }>('SELECT kitchen_tools AS t FROM households WHERE id = ?', householdId)?.t ?? 'null');
+		if (v) return { picked: true, owned: Array.isArray(v.owned) ? v.owned.map(String) : [], hideMissing: !!v.hideMissing };
+	} catch {
+		/* fall through */
+	}
+	return { picked: false, owned: [], hideMissing: false };
+}
+
+export function setKitchenTools(householdId: string, tools: Omit<KitchenTools, 'picked'>) {
+	run('UPDATE households SET kitchen_tools = ? WHERE id = ?', JSON.stringify({ owned: tools.owned, hideMissing: tools.hideMissing }), householdId);
 }

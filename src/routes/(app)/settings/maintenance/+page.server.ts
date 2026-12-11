@@ -1,5 +1,6 @@
 import { translate } from '$lib/i18n/core';
-import { all, run } from '$lib/server/db';
+import { all } from '$lib/server/db';
+import { endOtherSessions } from '$lib/server/auth';
 import { cleanOrphans, cleanTerms, report, vacuum } from '$lib/server/maintenance';
 
 export const load = () => ({
@@ -15,7 +16,7 @@ export const actions = {
 		return { done: translate(locals.locale, 'Database compacted.') };
 	},
 	sessions: async ({ cookies, locals }) => {
-		run('DELETE FROM sessions WHERE id != ?', cookies.get('ladlewell_session') ?? '');
+		endOtherSessions(cookies);
 		return { done: translate(locals.locale, 'Everyone else was signed out.') };
 	}
 };

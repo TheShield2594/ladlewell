@@ -10,7 +10,7 @@ process.env.LADLEWELL_DB = join(dir, 'test.db');
 const { get, run } = await import('./db');
 const auth = await import('./auth');
 const recipes = await import('./recipes');
-const { householdPreferences, setHouseholdPreferences } = await import('./settings');
+const { householdPreferences, setHouseholdPreferences } = await import('./households');
 const journal = await import('./journal');
 
 run("INSERT INTO households (id, name) VALUES ('away', 'Away')");
