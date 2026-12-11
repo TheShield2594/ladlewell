@@ -133,3 +133,5 @@ The palette is ink `#000000`, cream `#FFFAEF` and blush `#F5E2D4`, with a single
 SvelteKit 2 + Svelte 5, Node's built-in SQLite, no ORM, and fflate for archives. It ships as one small Node server.
 
 See [PARITY.md](PARITY.md) for how this compares, feature by feature, with the Mealie fork it replaces.
+
+<!-- repo_gate smoke test -->
