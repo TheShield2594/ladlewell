@@ -5,6 +5,7 @@ import { cleanText, findTimer, parseDuration, parseIngredient, parseServings } f
 import type { Nutrition, RecipeDraft, Step } from '$lib/types';
 import type { ImportBundle, ImportedRecipe } from './types';
 import { json, type Files } from './zip';
+import { download } from '../outbound';
 
 type O = Record<string, any>;
 
@@ -107,18 +108,17 @@ function extrasOf(v: unknown): { extras?: Record<string, string> } {
 }
 
 /** Fetch a web page and pull its recipe out. */
-export async function scrapeUrl(url: string, fetchImpl: typeof fetch = fetch): Promise<{ draft: RecipeDraft; imageUrl: string | null }> {
-	const res = await fetchImpl(url, {
+/** Fetch a recipe page through the outbound guard and read the recipe from it. */
+export async function scrapeUrl(url: string): Promise<{ draft: RecipeDraft; imageUrl: string | null }> {
+	const res = await download(url, {
 		headers: {
 			'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36',
 			accept: 'text/html,application/xhtml+xml'
 		},
-		redirect: 'follow',
-		signal: AbortSignal.timeout(20000)
+		maxBytes: 5 * 1024 * 1024
 	});
 	if (!res.ok) throw new Error(`The site answered ${res.status}`);
-	const html = await res.text();
-	return extractFromHtml(html, res.url || url);
+	return extractFromHtml(res.body.toString('utf8'), res.url);
 }
 
 export function extractFromHtml(html: string, url: string): { draft: RecipeDraft; imageUrl: string | null } {

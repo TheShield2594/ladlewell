@@ -2,6 +2,7 @@ import { writeFileSync, unlinkSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { IMAGE_DIR, get } from './db';
+import { download } from './outbound';
 
 const TYPES: [string, (b: Uint8Array) => boolean][] = [
 	['jpg', (b) => b[0] === 0xff && b[1] === 0xd8],
@@ -41,11 +42,12 @@ export function removeImage(name: string | null | undefined) {
 	if (existsSync(p)) unlinkSync(p);
 }
 
+/** Download a photo from an address someone gave, through the outbound guard. Null unless it is an image. */
 export async function fetchImage(url: string, headers: Record<string, string> = {}): Promise<Uint8Array | null> {
 	try {
-		const res = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (Ladlewell recipe importer)', ...headers }, signal: AbortSignal.timeout(20000) });
+		const res = await download(url, { headers: { 'user-agent': 'Mozilla/5.0 (Ladlewell recipe importer)', ...headers }, maxBytes: MAX_IMAGE });
 		if (!res.ok) return null;
-		const buf = new Uint8Array(await res.arrayBuffer());
+		const buf = new Uint8Array(res.body);
 		return sniffImage(buf) ? buf : null;
 	} catch {
 		return null;
