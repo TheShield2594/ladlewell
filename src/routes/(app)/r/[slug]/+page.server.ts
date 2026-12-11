@@ -1,9 +1,9 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { all, run, uid, get } from '$lib/server/db';
-import { applySwitches, canEdit, duplicateRecipe, recipeSwitches, removeRecipe, setShared, setUserRecipe, shareToken } from '$lib/server/recipes';
+import { applySwitches, canEdit, duplicateRecipe, recipeSwitches, recipesUsing, removeRecipe, setShared, setUserRecipe, shareToken } from '$lib/server/recipes';
 import { recipeFor } from '$lib/server/recipe-access';
-import { addEntry, canChangeEntry, deleteEntry, markMade, updateEntry } from '$lib/server/journal';
-import { removeAsset, storeAsset, storeImage } from '$lib/server/images';
+import { addEntry, deleteEntry, markMade, recipeJournal, updateEntry } from '$lib/server/journal';
+import { storeImage } from '$lib/server/images';
+import { addRecipeAsset, recipeAssets, removeRecipeAsset } from '$lib/server/assets';
 import { actionKey, fillUrl, recipeActions, runPostAction } from '$lib/server/recipe-actions';
 import { emit } from '$lib/server/webhooks';
 import { addRecipeToList, ensureList, lists } from '$lib/server/shopping';
@@ -15,17 +15,9 @@ import { translate } from '$lib/i18n/core';
 
 export const load = ({ params, locals }) => {
 	const recipe = recipeFor(locals, params.slug);
-	type J = { id: string; kind: string; subject: string; body: string; at: string; image: string | null; user_id: string | null; who: string | null; avatar: string | null };
-	const journal = all<J>(
-		`SELECT j.id, j.kind, j.subject, j.body, j.at, j.image, j.user_id, u.name AS who, u.avatar FROM journal j LEFT JOIN users u ON u.id = j.user_id
-		 WHERE j.recipe_id = ? ${recipe.settings.disableComments ? "AND j.kind = 'made'" : ''} ORDER BY j.at DESC LIMIT 50`, recipe.id
-	).map(({ user_id, ...j }) => ({ ...j, canChange: canChangeEntry({ user_id }, locals.user!) }));
-	const assets = all<{ id: string; name: string; mime: string; size: number }>(
-		'SELECT id, name, mime, size FROM recipe_assets WHERE recipe_id = ? ORDER BY created_at', recipe.id
-	);
-	const usedIn = all<{ slug: string; name: string }>(
-		'SELECT DISTINCT r.slug, r.name FROM recipe_ingredients i JOIN recipes r ON r.id = i.recipe_id WHERE i.ref_recipe_id = ? ORDER BY r.name', recipe.id
-	);
+	const journal = recipeJournal(recipe.id, locals.user!, { madeOnly: !!recipe.settings.disableComments });
+	const assets = recipeAssets(recipe.id);
+	const usedIn = recipesUsing(recipe.id);
 	// A POST action's address stays on the server: the page only gets its label.
 	const actions = recipeActions().map((a) => ({ key: actionKey(a), label: a.label, type: a.type, url: a.type === 'link' ? fillUrl(a.url, recipe) : null }));
 	return {
@@ -74,19 +66,13 @@ export const actions = {
 		const f = await request.formData();
 		const file = f.get('file');
 		if (!(file instanceof File) || !file.size) return fail(400, { assetError: translate(locals.locale, 'Choose a file.') });
-		const stored = storeAsset(new Uint8Array(await file.arrayBuffer()));
-		if (!stored) return fail(400, { assetError: translate(locals.locale, 'Files can be up to 50 MB.') });
 		const name = String(f.get('name') || '').trim() || file.name || 'Attachment';
-		run('INSERT INTO recipe_assets (id, recipe_id, name, file, mime, size) VALUES (?,?,?,?,?,?)', uid(), r.id, name.slice(0, 200), stored, file.type || 'application/octet-stream', file.size);
+		if (!addRecipeAsset(r.id, new Uint8Array(await file.arrayBuffer()), name, file.type)) return fail(400, { assetError: translate(locals.locale, 'Files can be up to 50 MB.') });
 		return { assetAdded: true };
 	},
 	removeAsset: async ({ params, locals, request }) => {
 		const r = recipeFor(locals, params.slug, { edit: true });
-		const id = String((await request.formData()).get('id'));
-		const a = get<{ file: string }>('SELECT file FROM recipe_assets WHERE id = ? AND recipe_id = ?', id, r.id);
-		if (!a) return fail(404);
-		run('DELETE FROM recipe_assets WHERE id = ?', id);
-		removeAsset(a.file);
+		if (!removeRecipeAsset(r.id, String((await request.formData()).get('id')))) return fail(404);
 	},
 	comment: async ({ params, locals, request }) => {
 		const body = String((await request.formData()).get('body') ?? '').trim();

@@ -27,6 +27,10 @@ export function setHouseholdPreferences(householdId: string, prefs: HouseholdPre
 /** Every household, oldest first. */
 export const allHouseholds = () => all<{ id: string; name: string }>('SELECT id, name FROM households ORDER BY created_at');
 
+/** The people in a household, by name. */
+export const householdMembers = (householdId: string) =>
+	all<{ id: string; name: string }>('SELECT id, name FROM users WHERE household_id = ? ORDER BY name COLLATE NOCASE', householdId);
+
 /** Tables whose rows belong to a household (they predate a foreign key to it). Shopping items go with their lists. */
 const HOUSEHOLD_TABLES = ['meal_plan', 'pantry_items', 'meal_rules', 'webhooks', 'invites', 'shopping_lists'] as const;
 

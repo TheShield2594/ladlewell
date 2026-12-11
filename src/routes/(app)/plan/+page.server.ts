@@ -1,8 +1,7 @@
 import { fail } from '@sveltejs/kit';
-import { get } from '$lib/server/db';
 import { ensureList, lists } from '$lib/server/shopping';
 import { isIsoDate, isoDate } from '$lib/format';
-import { findRecipeId, listRecipeFoods, listTerms } from '$lib/server/recipes';
+import { findRecipeId, hasRecipes, listRecipeFoods, listTerms } from '$lib/server/recipes';
 import { allHouseholds } from '$lib/server/households';
 import { translate } from '$lib/i18n/core';
 import {
@@ -48,7 +47,7 @@ export const actions = {
 		const meal = f.get('meal') ?? 'dinner';
 		if (!isIsoDate(date) || !isMeal(meal)) return fail(400);
 		if (!planRandomMeal(locals.user!.householdId, locals.user!.id, date, meal))
-			return fail(400, { error: get('SELECT 1 FROM recipes') ? t('No recipe fits the rule for that day.') : t('Add some recipes first.') });
+			return fail(400, { error: hasRecipes() ? t('No recipe fits the rule for that day.') : t('Add some recipes first.') });
 	},
 	fill: async ({ request, locals }) => {
 		const start = (await request.formData()).get('start');

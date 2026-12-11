@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { all } from '$lib/server/db';
+import { householdMembers } from '$lib/server/households';
 import { deleteEntry, householdTimeline, updateEntry } from '$lib/server/journal';
 import { isoDate } from '$lib/format';
 
@@ -13,7 +13,7 @@ export const load = ({ locals, url }) => {
 	const { items, total } = householdTimeline(hid, locals.user!, { ...filters, limit: PAGE, offset: (page - 1) * PAGE });
 	return {
 		items, total, page, pages: Math.max(1, Math.ceil(total / PAGE)), filters, today: isoDate(new Date()),
-		people: all<{ id: string; name: string }>('SELECT id, name FROM users WHERE household_id = ? ORDER BY name COLLATE NOCASE', hid)
+		people: householdMembers(hid)
 	};
 };
 

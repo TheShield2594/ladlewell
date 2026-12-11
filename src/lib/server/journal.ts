@@ -77,6 +77,27 @@ export function deleteEntry(id: string, user: Who): boolean {
 	return true;
 }
 
+/** A recipe's journal entry, as its page shows it. */
+export interface RecipeJournalEntry {
+	id: string;
+	kind: JournalKind;
+	subject: string;
+	body: string;
+	at: string;
+	image: string | null;
+	who: string | null;
+	avatar: string | null;
+	canChange: boolean;
+}
+
+/** A recipe's latest 50 entries, newest first; with `madeOnly` (comments turned off), only "I made this". */
+export function recipeJournal(recipeId: string, user: Who, opts: { madeOnly?: boolean } = {}): RecipeJournalEntry[] {
+	return all<Omit<RecipeJournalEntry, 'canChange'> & { user_id: string | null }>(
+		`SELECT j.id, j.kind, j.subject, j.body, j.at, j.image, j.user_id, u.name AS who, u.avatar FROM journal j LEFT JOIN users u ON u.id = j.user_id
+		 WHERE j.recipe_id = ? ${opts.madeOnly ? "AND j.kind = 'made'" : ''} ORDER BY j.at DESC LIMIT 50`, recipeId
+	).map(({ user_id, ...j }) => ({ ...j, canChange: canChangeEntry({ user_id }, user) }));
+}
+
 export interface TimelineQuery {
 	kind?: string;
 	person?: string;

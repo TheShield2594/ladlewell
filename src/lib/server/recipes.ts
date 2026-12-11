@@ -5,7 +5,8 @@ import { importFoodSubstitutes, metaFor, normalizeIngredient } from './foods';
 import { randomToken } from './settings';
 import { householdPreferences } from './households';
 import { MAX_FILTER } from '$lib/types';
-import { removeAsset, removeImage } from './images';
+import { removeImage } from './images';
+import { removeAsset } from './assets';
 import { emit } from './webhooks';
 import type { Ingredient, Note, Recipe, RecipeDraft, RecipeSettings, RecipeSummary, RecipeSwitch, Step } from '$lib/types';
 
@@ -164,6 +165,15 @@ function termsFor(recipeId: string) {
 		tools: rows.filter((r) => r.kind === 'tool').map((r) => r.name)
 	};
 }
+
+/** Whether there are any recipes at all. */
+export const hasRecipes = () => !!get('SELECT 1 FROM recipes LIMIT 1');
+
+/** Recipes that use this one as a sub-recipe in an ingredient line. */
+export const recipesUsing = (recipeId: string) =>
+	all<{ slug: string; name: string }>(
+		'SELECT DISTINCT r.slug, r.name FROM recipe_ingredients i JOIN recipes r ON r.id = i.recipe_id WHERE i.ref_recipe_id = ? ORDER BY r.name', recipeId
+	);
 
 /** The id of the recipe a slug or id names, or null. */
 export const findRecipeId = (slugOrId: string) => get<{ id: string }>('SELECT id FROM recipes WHERE slug = ? OR id = ?', slugOrId, slugOrId)?.id ?? null;

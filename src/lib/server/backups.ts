@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSy
 import { join } from 'node:path';
 import { zipSync, unzipSync } from 'fflate';
 import { DATA_DIR, IMAGE_DIR, db } from './db';
-import { ASSET_DIR } from './images';
+import { ASSET_DIR } from './assets';
 import { BRAND_DIR } from './brand';
 import { siteSettings } from './settings';
 import { RESTORE_FILE } from './restore';

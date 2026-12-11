@@ -13,7 +13,8 @@ const auth = await import('./auth');
 const recipes = await import('./recipes');
 const { recipeFor } = await import('./recipe-access');
 const { publicRecipe } = await import('./explore');
-const { ASSET_DIR, storeAsset, storeImage } = await import('./images');
+const { storeImage } = await import('./images');
+const { ASSET_DIR, storeAsset } = await import('./assets');
 const journal = await import('./journal');
 
 const owner = auth.createUser('owner@x.test', 'Owner', 'password1');
@@ -118,5 +119,35 @@ describe('markMade', () => {
 		const { id, slug } = recipes.saveRecipe({ name: 'Toast', ingredients: [], steps: [] }, { userId: owner });
 		const entry = journal.markMade({ id, slug }, { id: other, name: 'Other' }, { body: 'Crisp' });
 		expect(get('SELECT kind, user_id, body FROM journal WHERE id = ?', entry)).toEqual({ kind: 'made', user_id: other, body: 'Crisp' });
+	});
+});
+
+describe('attachments', () => {
+	it('are added, found by the recipe’s slug or id, and removed with their file', async () => {
+		const { addRecipeAsset, recipeAssets, recipeAssetFile, removeRecipeAsset } = await import('./assets');
+		const { id, slug } = recipes.saveRecipe({ name: 'Scanned card', ingredients: [], steps: [] }, { userId: owner });
+		const a = addRecipeAsset(id, new Uint8Array([1, 2, 3]), 'Card.pdf', 'application/pdf')!;
+		expect(recipeAssets(id)).toEqual([{ id: a, name: 'Card.pdf', mime: 'application/pdf', size: 3 }]);
+		const file = recipeAssetFile(slug, a)!;
+		expect(file).toMatchObject({ name: 'Card.pdf', mime: 'application/pdf' });
+		expect(recipeAssetFile('another-recipe', a)).toBeNull();
+		expect(removeRecipeAsset('another-id', a)).toBe(false);
+		expect(removeRecipeAsset(id, a)).toBe(true);
+		expect(existsSync(file.path)).toBe(false);
+		expect(recipeAssets(id)).toEqual([]);
+	});
+});
+
+describe('a recipe’s journal', () => {
+	it('shows who can change each entry, and only “made” entries when comments are off', () => {
+		const { id, slug } = recipes.saveRecipe({ name: 'Porridge', ingredients: [], steps: [] }, { userId: owner });
+		journal.markMade({ id, slug }, { id: owner, name: 'Owner' });
+		journal.addEntry(id, other, 'comment', 'Other', 'Needs salt');
+		const asOwner = { id: owner, isAdmin: false };
+		expect(journal.recipeJournal(id, asOwner).map((e) => [e.kind, e.canChange])).toEqual(
+			expect.arrayContaining([['made', true], ['comment', false]])
+		);
+		expect(journal.recipeJournal(id, asOwner, { madeOnly: true }).map((e) => e.kind)).toEqual(['made']);
+		expect(recipes.recipesUsing(id)).toEqual([]);
 	});
 });
