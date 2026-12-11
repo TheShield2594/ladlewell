@@ -23,7 +23,8 @@ Preconditions:
 - **Paste.** `page.goto('/r/new')`, click `getByRole('tab', { name: 'Paste' })`, fill the textarea (`page.locator('textarea[name=text]')`, it has no label) with a recipe whose lines are a title, `Serves 8`, `Ingredients`, `350g self-raising flour`, `85g butter, cubed`, `Method`, `1. Heat the oven to 220°C.` Click `Sort it out`. The `Write it` tab opens with the editor filled: textbox `Name` holds the title.
 - **Save.** Click `Save recipe`. The URL becomes `/r/<slug>` and heading level 1 is the title.
 - **Read back.** `api('/api/recipes/<slug>')`: `ingredients[]` have parsed `quantity`, `unit`, `food`.
-- **Scale.** On the recipe page click `More servings`; the amounts in the ingredient list change in proportion. Proof is a shot before and after plus the ARIA snapshot of the list.
+- **Scale.** On the recipe page click `More servings` eight times (8 → 16); the `listitem` containing `self-raising flour` goes from `350 g` to `700 g`. Proof: the before/after row text saved as JSON plus shots.
+- **Journey:** `../journeys/recipe-create.mjs` covers paste, draft-not-stored check, save, read-back (350 g flour, 85 butter, 150 ml milk, 12 minute timer on step 2, 8 servings) and scaling. `recipe-link` is not covered (network).
 - **Link import.** `From a link` tab, textbox `Recipe URL`, button `Import`. Success redirects to `/r/<slug>?imported=1`. In a sandbox without network expect an alert with the fetch error: report it as blocked.
 
 ## Gotchas

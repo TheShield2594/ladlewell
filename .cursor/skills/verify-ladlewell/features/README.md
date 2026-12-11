@@ -12,7 +12,7 @@ The maintained source for verifying Ladlewell's user-facing behavior. Read this 
 
 ## Driving conventions
 
-- Journeys are `.mjs` files run with `scripts/drive.mjs <file>`; keep proven ones in `../journeys/`.
+- Journeys are `.mjs` files run with `scripts/drive.mjs <file>` or `scripts/run-journeys.sh <name>`; keep proven ones in `../journeys/`. Each assumes the baseline, so run each on a fresh launch (run-journeys.sh does).
 - Roles and accessible names first (`getByRole`), then visible text. No CSS classes, no coordinates.
 - Browser locale is `en-US`; labels below are the English strings.
 - Start from the baseline. A journey that mutates shared seed data (deletes or edits the seed recipe) launches its own run.
@@ -31,12 +31,12 @@ Each feature file: H1 title, one paragraph, then exactly `Sub-features`, `How to
 
 ## Features
 
-- [Shopping list](./shopping-list.md): recipe → list, merged aisles, ticking, manual items. **Proven:** `../journeys/shopping-from-recipe.mjs`.
-- [Create a recipe](./recipe-create.md): paste text, write by hand, import from a link.
-- [Cook mode](./cook-mode.md): step-by-step full screen, timers, "Done · I made this".
-- [Meal plan](./meal-plan.md): plan from a recipe, week view, notes, shop for the week.
-- [Pantry](./pantry.md): add items, use one, skip pantry items when shopping.
+- [Shopping list](./shopping-list.md): recipe → list, merged aisles, ticking, manual items. Journey: `../journeys/shopping-from-recipe.mjs`.
+- [Create a recipe](./recipe-create.md): paste text, save, scale; import from a link. Journey: `../journeys/recipe-create.mjs`.
+- [Cook mode](./cook-mode.md): step-by-step full screen, timers, "Done · I made this". Journey: `../journeys/cook-mode.mjs`.
+- [Meal plan](./meal-plan.md): plan from a recipe, week view, notes, random dinner, shop for the week. Journey: `../journeys/meal-plan.mjs`.
+- [Pantry](./pantry.md): add, use one, skip pantry items when shopping, remove. Journey: `../journeys/pantry.mjs`.
 
-The selectors in recipe-create, cook-mode, meal-plan and pantry were smoke-checked against a live instance at rev 519c7b8 (paste+save, pantry add, plan+shop, cook timer and made-it all passed) but have no committed journey yet: write one in `../journeys/` the first time you rely on them.
+All five journeys passed on fresh instances via `scripts/run-journeys.sh`. Sub-features a journey does not cover are named in its header comment and in the feature file.
 
 Not yet mapped: Import (Mealie backup via `npm run demo:mealie` → Import → From a file), Cookbooks, Organize, Timeline/journal, Settings (households, invites, API tokens, backups, webhooks, AI), share links and `/explore`, PDF/print.

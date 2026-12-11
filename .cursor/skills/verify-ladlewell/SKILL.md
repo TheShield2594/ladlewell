@@ -15,7 +15,8 @@ Everything lives in this directory:
 | `scripts/doctor.sh` | Read-only health check of that instance |
 | `scripts/drive.mjs` | Runs a journey file in Playwright with the seeded session and writes evidence |
 | `scripts/stop.sh` | Stops the instance this run started and deletes its data; keeps evidence |
-| `journeys/*.mjs` | Journeys that already ran green (start from these) |
+| `scripts/run-journeys.sh` | Runs journeys, each on its own fresh launch, and stops each instance |
+| `journeys/*.mjs` | One green journey per mapped feature (start from these) |
 | `features/` | The feature map: what to drive and what proves it. Read `features/README.md` first |
 
 All commands below run from the repo root. Runs live in `.verify/<RUN_ID>/` (git-ignored); `.verify/latest` names the newest run, and every script uses it unless `RUN_ID` is set.
@@ -71,11 +72,20 @@ export default async ({ page, url, state, step, shot, aria, api, save, expect })
 };
 ```
 
-Exit code is 0 only when the journey printed `RESULT PASS`. Browser `console.error`, page errors and accepted `confirm()` dialogs are logged to `journey.log` (dialogs are auto-accepted, because delete/remove buttons in the app ask for confirmation).
+To run every journey (or some, by name), each against a fresh baseline instance:
+
+```bash
+.cursor/skills/verify-ladlewell/scripts/run-journeys.sh                       # all
+.cursor/skills/verify-ladlewell/scripts/run-journeys.sh pantry cook-mode      # some
+```
+
+It prints `PASS|FAIL <journey>  evidence: <dir>` per journey and exits 1 if any failed. A full run takes about 30 seconds after the build.
+
+Exit code of `drive.mjs` is 0 only when the journey printed `RESULT PASS`. Browser `console.error`, page errors and accepted `confirm()` dialogs are logged to `journey.log` (dialogs are auto-accepted, because delete/remove buttons in the app ask for confirmation).
 
 Selector rules for this app:
 
-- Use roles and accessible names. The app labels icon buttons well: `Add to favorites`, `More`, `Got onion`, `Put onion back`, `Remove onion`, `Previous step`, `Next step`, `Step 2`, `Leave cook mode`, `Random dinner for Mon`, `Use one rice`, `All lists`, `Recipes on this list` (region), `Add item` (textbox), `List name`.
+- Use roles and accessible names. Inputs with a `list=` datalist (pantry `Location`) are `combobox`, not `textbox`. The app labels icon buttons well: `Add to favorites`, `More`, `Got onion`, `Put onion back`, `Remove onion`, `Previous step`, `Next step`, `Step 2`, `Leave cook mode`, `Random dinner for Mon`, `Use one rice`, `All lists`, `Recipes on this list` (region), `Add item` (textbox), `List name`.
 - Text buttons are matched by their English label (`Add to list`, `Add to plan`, `Plan it`, `I made this`, `Log it`, `Save recipe`, `Sort it out`). The browser locale is pinned to `en-US` so labels stay English; the user's language is per account (Settings) and the seeded account has none set.
 - Main nav links: `Recipes` (/), `Plan` (/plan), `Shopping` (/lists), `Pantry` (/pantry), `New recipe` (/r/new), `Timeline`, `Organize`, `Import`, `Settings`.
 - Recipe pages are `/r/<slug>`, cook mode is `/r/<slug>/cook` (optional `?step=<n>`).
