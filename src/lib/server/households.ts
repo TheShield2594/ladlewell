@@ -36,6 +36,8 @@ const HOUSEHOLD_TABLES = ['meal_plan', 'pantry_items', 'meal_rules', 'webhooks',
 
 export const householdExists = (id: string) => !!get('SELECT 1 FROM households WHERE id = ?', id);
 
+export const householdName = (id: string) => get<{ name: string }>('SELECT name FROM households WHERE id = ?', id)?.name ?? '';
+
 export function addHousehold(name: string): string {
 	const id = crypto.randomUUID();
 	run('INSERT INTO households (id, name) VALUES (?, ?)', id, name.trim().slice(0, 60));

@@ -1,8 +1,8 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { cookbook, cookbookHouseholds, readFilter, readHousehold, saveCookbook, severalHouseholds, toQuery } from '$lib/server/cookbooks';
+import { cookbook, cookbookHouseholds, deleteCookbook, readFilter, readHousehold, saveCookbook, severalHouseholds, toQuery } from '$lib/server/cookbooks';
 import { siteSettings } from '$lib/server/settings';
 import { listRecipes, listTerms } from '$lib/server/recipes';
-import { get, run } from '$lib/server/db';
+import { householdName } from '$lib/server/households';
 import { translate } from '$lib/i18n/core';
 
 export const load = ({ params, locals, url }) => {
@@ -14,7 +14,7 @@ export const load = ({ params, locals, url }) => {
 		terms: { categories: listTerms('category'), tags: listTerms('tag'), tools: listTerms('tool') },
 		editing: url.searchParams.has('edit'),
 		households: severalHouseholds() ? cookbookHouseholds(locals.user!) : [],
-		householdName: book.householdId ? (get<{ name: string }>('SELECT name FROM households WHERE id = ?', book.householdId)?.name ?? '') : '',
+		householdName: book.householdId ? householdName(book.householdId) : '',
 		explore: siteSettings().publicExplore
 	};
 };
@@ -35,7 +35,7 @@ export const actions = {
 	delete: async ({ params, locals }) => {
 		const book = cookbook(params.slug, locals.user!);
 		if (!book) throw error(404);
-		run('DELETE FROM cookbooks WHERE id = ?', book.id);
+		deleteCookbook(book.id);
 		throw redirect(303, '/cookbooks');
 	}
 };

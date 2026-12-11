@@ -1,4 +1,4 @@
-import { all } from '$lib/server/db';
+import { planEntries } from '$lib/server/mealplan';
 import { householdPeople, resolveFavorites } from '$lib/server/people';
 import { fail } from '@sveltejs/kit';
 import { applySwitches, bulkTerms, canEdit, getRecipe, listRecipeFoods, listRecipes, listTerms, queryFromParams, removeRecipe, setUserRecipe } from '$lib/server/recipes';
@@ -12,12 +12,7 @@ export const load = ({ locals, url }) => {
 	const today = new Date();
 	const end = new Date(today);
 	end.setDate(end.getDate() + 6);
-	const plan = all<Record<string, any>>(
-		`SELECT m.id, m.date, m.meal, m.title, m.note, r.slug, r.name, r.image, coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes) AS minutes
-		 FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.household_id = ? AND m.date BETWEEN ? AND ?
-		 ORDER BY m.date, CASE m.meal WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END`,
-		locals.user!.householdId, isoDate(today), isoDate(end)
-	);
+	const plan = planEntries(locals.user!.householdId, isoDate(today), isoDate(end));
 	const { person, ...filters } = resolveFavorites(queryFromParams(p), locals.user!);
 	const filtered = !!(filters.q || filters.favorites || filters.tags.length || filters.categories.length || filters.tools.length || filters.foods.length);
 	return {

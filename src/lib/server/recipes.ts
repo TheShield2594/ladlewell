@@ -504,3 +504,6 @@ export const kitchenStats = (householdId: string) =>
 		 (SELECT count(*) FROM journal WHERE kind = 'made') AS cooked, (SELECT count(*) FROM meal_plan WHERE household_id = ?) AS planned`,
 		householdId
 	)!;
+
+/** The slug of a recipe already imported from this address, if any. */
+export const slugForSource = (url: string) => get<{ slug: string }>('SELECT slug FROM recipes WHERE source_url = ?', url)?.slug ?? null;

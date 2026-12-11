@@ -106,3 +106,28 @@ describe('pantry', () => {
 		expect(ideas.map((i) => [i.slug, i.have.length, i.missing.length])).toEqual([['soup', 2, 0]]);
 	});
 });
+
+describe('a day’s plan', () => {
+	it('comes in meal order, with how long each recipe takes', () => {
+		run('UPDATE recipes SET total_minutes = 25 WHERE id = ?', soup.id);
+		plan.addMeal('home', cook, { date: '2026-05-01', meal: 'dessert', title: 'Fruit' });
+		plan.addMeal('home', cook, { date: '2026-05-01', meal: 'dinner', recipeId: soup.id });
+		plan.addMeal('home', cook, { date: '2026-05-01', meal: 'breakfast', title: 'Toast' });
+		expect(plan.planEntries('home', '2026-05-01', '2026-05-01').map((m) => [m.meal, m.minutes])).toEqual([
+			['breakfast', null], ['dinner', 25], ['dessert', null]
+		]);
+	});
+});
+
+describe('lists', () => {
+	it('are made and deleted only within their household', () => {
+		run("INSERT OR IGNORE INTO households (id, name) VALUES ('other', 'Other')");
+		const id = shopping.createList('home', 'Party');
+		shopping.addListItem(id, { food: 'Ice' });
+		shopping.deleteList(id, 'other');
+		expect(shopping.ownList(id, 'home')?.name).toBe('Party');
+		shopping.deleteList(id, 'home');
+		expect(shopping.ownList(id, 'home')).toBeNull();
+		expect(get('SELECT 1 FROM shopping_items WHERE list_id = ?', id)).toBeUndefined();
+	});
+});

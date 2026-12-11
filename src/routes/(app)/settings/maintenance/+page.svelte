@@ -37,7 +37,7 @@
 	<h2>{t('Recent imports')}</h2>
 	<ul class="rows">
 		{#each data.imports as i (i.id)}
-			<li><a class="grow" href="/import/{i.id}">{i.source}</a><span class="small muted">{i.status} · {new Date(i.created_at.replace(' ', 'T') + 'Z').toLocaleString(locale())}</span></li>
+			<li><a class="grow" href="/import/{i.id}">{i.source}</a><span class="small muted">{i.status} · {new Date(i.createdAt.replace(' ', 'T') + 'Z').toLocaleString(locale())}</span></li>
 		{:else}
 			<li class="muted small">{t('None yet.')}</li>
 		{/each}

@@ -24,9 +24,17 @@ export function ensureList(householdId: string, wanted?: string | null): string 
 	if (wanted && ownList(wanted, householdId)) return wanted;
 	const l = get<{ id: string }>('SELECT id FROM shopping_lists WHERE household_id = ? ORDER BY created_at LIMIT 1', householdId);
 	if (l) return l.id;
-	const id = uid();
-	run('INSERT INTO shopping_lists (id, name, household_id) VALUES (?, ?, ?)', id, 'Groceries', householdId);
+	return createList(householdId, 'Groceries');
+}
+
+export function createList(householdId: string, name: string, id: string = uid()): string {
+	run('INSERT INTO shopping_lists (id, name, household_id) VALUES (?, ?, ?)', id, name, householdId);
 	return id;
+}
+
+/** Delete one of the household's lists; its items go by foreign key. */
+export function deleteList(listId: string, householdId: string) {
+	run('DELETE FROM shopping_lists WHERE id = ? AND household_id = ?', listId, householdId);
 }
 
 const AISLES: [RegExp, string][] = [

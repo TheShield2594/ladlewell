@@ -1,4 +1,4 @@
-import { all, run } from './db';
+import { all, run, uid } from './db';
 import { isoDate } from '$lib/format';
 import { postJson } from './outbound';
 
@@ -43,6 +43,42 @@ export function emit(event: EventName, data: Record<string, unknown>, householdI
 		if ((JSON.parse(h.events) as string[]).includes(event)) void post(h, { event, at, data });
 	}
 }
+
+/* ---------- settings ---------- */
+
+export type Webhook = Omit<Hook, 'last_daily'> & { enabled: number; last_status: string | null };
+
+export const webhookList = () =>
+	all<Webhook>('SELECT id, name, url, events, daily_at, enabled, last_status, household_id FROM webhooks ORDER BY name');
+
+export interface WebhookInput {
+	name: string;
+	url: string;
+	events: string[];
+	/** "HH:MM" to post the day's meals then, or null */
+	daily: string | null;
+	householdId: string;
+	enabled?: boolean;
+}
+
+/** Add a webhook, or change one when given its id. Unknown events are dropped. */
+export function saveWebhook(h: WebhookInput, id?: string): string {
+	const events = JSON.stringify(h.events.filter((e) => e in EVENTS));
+	const daily = h.daily && /^\d{2}:\d{2}$/.test(h.daily) ? h.daily : null;
+	if (id) {
+		run('UPDATE webhooks SET name=?, url=?, events=?, daily_at=?, enabled=?, household_id=? WHERE id=?', h.name, h.url, events, daily, h.enabled ?? true, h.householdId, id);
+		return id;
+	}
+	id = uid();
+	run('INSERT INTO webhooks (id, name, url, events, daily_at, household_id) VALUES (?,?,?,?,?,?)', id, h.name, h.url, events, daily, h.householdId);
+	return id;
+}
+
+export function removeWebhook(id: string) {
+	run('DELETE FROM webhooks WHERE id = ?', id);
+}
+
+/* ---------- posting ---------- */
 
 export function todaysMeals(householdId: string, date = isoDate(new Date())) {
 	return all(

@@ -2,6 +2,7 @@ import { all, get, run, tx, uid } from '../db';
 import { saveRecipe, setRecipeImage, setUserRecipe } from '../recipes';
 import { removeImage, storeImage } from '../images';
 import { emit } from '../webhooks';
+import { createList } from '../shopping';
 import type { ImportBundle, ImportOptions, ImportedRecipe } from './types';
 import { isZip, isGzip, json, text, unzip, type Files } from './zip';
 import { isMealieBackup, looksLikeMealieRecipe, mealieBackup, mealieExport, mealieJson } from './mealie';
@@ -232,8 +233,7 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 		if (options.includeShopping)
 			for (const l of extras.shoppingLists ?? []) {
 				const name = get('SELECT 1 FROM shopping_lists WHERE household_id = ? AND name = ?', hid, l.name) ? `${l.name} (imported)` : l.name;
-				const listId = uid();
-				run('INSERT INTO shopping_lists (id, name, household_id) VALUES (?, ?, ?)', listId, name, hid);
+				const listId = createList(hid, name);
 				l.items.forEach((i, pos) => {
 					if (!i.food && !i.note) return;
 					run('INSERT INTO shopping_items (id, list_id, position, checked, quantity, unit, food, note, aisle) VALUES (?,?,?,?,?,?,?,?,?)',
@@ -267,6 +267,9 @@ export function getImport(id: string) {
 	return { id: r.id, source: r.source, status: r.status as 'running' | 'done' | 'failed', summary: r.summary ? (JSON.parse(r.summary) as Progress) : null, log: JSON.parse(r.log) as string[], createdAt: r.created_at, finishedAt: r.finished_at };
 }
 
-export function recentImports() {
-	return all<Record<string, any>>('SELECT id FROM imports ORDER BY created_at DESC LIMIT 10').map((r) => getImport(r.id)!);
+/** The latest imports, newest first, without their logs. */
+export function recentImports(limit = 10) {
+	return all<{ id: string; source: string; status: 'running' | 'done' | 'failed'; summary: string | null; createdAt: string; finishedAt: string | null }>(
+		'SELECT id, source, status, summary, created_at AS createdAt, finished_at AS finishedAt FROM imports ORDER BY created_at DESC LIMIT ?', limit
+	).map((r) => ({ ...r, summary: r.summary ? (JSON.parse(r.summary) as Progress) : null }));
 }
