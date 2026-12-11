@@ -4,6 +4,8 @@ import { cleanExtras } from '$lib/extras';
 import { importFoodSubstitutes, metaFor, normalizeIngredient } from './foods';
 import { householdPreferences, randomToken } from './settings';
 import { MAX_FILTER } from '$lib/types';
+import { removeAsset, removeImage } from './images';
+import { emit } from './webhooks';
 import type { Ingredient, Note, Recipe, RecipeDraft, RecipeSettings, RecipeSummary, RecipeSwitch, Step } from '$lib/types';
 
 type Row = Record<string, any>;
@@ -376,10 +378,19 @@ export function setUserRecipe(userId: string, recipeId: string, patch: { rating?
 	if (patch.favorite !== undefined) run('UPDATE user_recipes SET favorite = ? WHERE user_id = ? AND recipe_id = ?', patch.favorite, userId, recipeId);
 }
 
-export function deleteRecipe(id: string): string | null {
-	const r = get<{ image: string | null }>('SELECT image FROM recipes WHERE id = ?', id);
+/**
+ * Delete a recipe with everything that hangs off it: its rows (cascaded), its share link (a column),
+ * its photo and attachment files, and tell webhooks. False when there was no such recipe.
+ */
+export function removeRecipe(id: string): boolean {
+	const r = get<{ slug: string; name: string; image: string | null }>('SELECT slug, name, image FROM recipes WHERE id = ?', id);
+	if (!r) return false;
+	const files = all<{ file: string }>('SELECT file FROM recipe_assets WHERE recipe_id = ?', id).map((a) => a.file);
 	run('DELETE FROM recipes WHERE id = ?', id);
-	return r?.image ?? null;
+	removeImage(r.image);
+	for (const f of files) removeAsset(f);
+	emit('recipe.deleted', { slug: r.slug, name: r.name });
+	return true;
 }
 
 /** The terms of a kind that recipes use, with counts; with publicOnly, only those public recipes use. */
@@ -393,7 +404,7 @@ export function listTerms(kind: 'tag' | 'category' | 'tool', opts: { publicOnly?
 }
 
 /** A recipe is public when its Public setting is on, which is when it has a share link. `r` is the recipes table. */
-export const PUBLIC_RECIPE = "EXISTS (SELECT 1 FROM settings ps WHERE ps.key = 'share:' || r.id)";
+export const PUBLIC_RECIPE = 'r.share_token IS NOT NULL';
 
 /** Copy a recipe with its photo reference, terms and settings. Returns the new slug. */
 export function duplicateRecipe(id: string, userId: string): { id: string; slug: string } | null {
@@ -443,19 +454,22 @@ export function applySwitches(id: string, patch: Partial<Record<RecipeSwitch, bo
 }
 
 export function shareToken(id: string): string | null {
-	return get<{ value: string }>('SELECT value FROM settings WHERE key = ?', `share:${id}`)?.value ?? null;
+	return get<{ t: string | null }>('SELECT share_token AS t FROM recipes WHERE id = ?', id)?.t ?? null;
+}
+
+/** Whether a recipe (by slug or id) is public, i.e. has a share link. */
+export const isPublic = (slugOrId: string) => !!get('SELECT 1 FROM recipes WHERE (slug = ? OR id = ?) AND share_token IS NOT NULL', slugOrId, slugOrId);
+
+/** The recipe a share link points at, or null when the link was turned off. */
+export function recipeByShareToken(token: string): Recipe | null {
+	const id = token ? get<{ id: string }>('SELECT id FROM recipes WHERE share_token = ?', token)?.id : undefined;
+	return id ? getRecipe(id) : null;
 }
 
 /** "Public": a recipe's revocable share link. Turning it on keeps an existing link. */
 export function setShared(id: string, on: boolean) {
-	const current = shareToken(id);
-	if (on && !current) {
-		const token = randomToken(16);
-		run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', `share:${id}`, token);
-		run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', `sharetoken:${token}`, id);
-	} else if (!on && current) {
-		run('DELETE FROM settings WHERE key IN (?, ?)', `share:${id}`, `sharetoken:${current}`);
-	}
+	if (on) run('UPDATE recipes SET share_token = ? WHERE id = ? AND share_token IS NULL', randomToken(16), id);
+	else run('UPDATE recipes SET share_token = NULL WHERE id = ?', id);
 }
 
 /** Bulk edits from the library's select mode. */

@@ -1,10 +1,11 @@
 import { error } from '@sveltejs/kit';
-import { get } from '$lib/server/db';
-import { getRecipe } from '$lib/server/recipes';
+import { recipeByShareToken } from '$lib/server/recipes';
+import { publicRecipe } from '$lib/server/explore';
 import { translate } from '$lib/i18n/core';
+
+/** A share link shows the same public view of a recipe as the explore pages, never the whole record. */
 export const load = ({ params, locals }) => {
-	const id = get<{ value: string }>('SELECT value FROM settings WHERE key = ?', `sharetoken:${params.token}`)?.value;
-	const recipe = id ? getRecipe(id) : null;
+	const recipe = recipeByShareToken(params.token);
 	if (!recipe) throw error(404, translate(locals.locale, 'This link has expired or was turned off.'));
-	return { recipe };
+	return { recipe: publicRecipe(recipe) };
 };

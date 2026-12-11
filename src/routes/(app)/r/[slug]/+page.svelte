@@ -90,8 +90,8 @@
 				{#if data.canEdit}<button onclick={() => (panel = 'settings')}><Icon name="settings" size={18} /> {t('Recipe settings')}</button>{/if}
 				{#if data.share}
 					<button onclick={() => { navigator.clipboard?.writeText(shareUrl); flash(t('Share link copied')); }}><Icon name="link" size={18} /> {t('Copy share link')}</button>
-					<form method="POST" action="?/unshare" use:enhance><button><Icon name="x" size={18} /> {t('Stop sharing')}</button></form>
-				{:else}
+					{#if data.canEdit}<form method="POST" action="?/unshare" use:enhance><button><Icon name="x" size={18} /> {t('Stop sharing')}</button></form>{/if}
+				{:else if data.canEdit}
 					<form method="POST" action="?/share" use:enhance><button><Icon name="share" size={18} /> {t('Create share link')}</button></form>
 				{/if}
 				{#each data.actions as a (a.key)}

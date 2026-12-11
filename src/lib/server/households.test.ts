@@ -64,7 +64,7 @@ describe('recipe settings', () => {
 		const token = recipes.shareToken(id)!;
 		recipes.applySwitches(id, { public: false });
 		expect(recipes.shareToken(id)).toBeNull();
-		expect(get('SELECT 1 FROM settings WHERE key = ?', `sharetoken:${token}`)).toBeUndefined();
+		expect(recipes.recipeByShareToken(token)).toBeNull();
 	});
 
 	it('locks a household’s recipes against other households when it asks to', () => {

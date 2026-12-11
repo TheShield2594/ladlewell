@@ -1,5 +1,6 @@
 import { all, get, run, uid } from './db';
 import { removeImage } from './images';
+import { emit } from './webhooks';
 
 export type JournalKind = 'made' | 'comment' | 'note';
 
@@ -46,6 +47,13 @@ export function addEntry(recipeId: string, userId: string, kind: JournalKind, su
 		"INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, image, at) VALUES (?,?,?,?,?,?,?, coalesce(?, datetime('now')))",
 		id, recipeId, userId, kind, subject, body, opts.image ?? null, journalTime(opts.day)
 	);
+	return id;
+}
+
+/** Log "I made this" for a recipe and tell webhooks. Cook mode and the recipe page both come here. */
+export function markMade(recipe: { id: string; slug: string }, user: { id: string; name: string }, opts: { body?: string; image?: string | null; day?: string | null } = {}) {
+	const id = addEntry(recipe.id, user.id, 'made', 'Made this', opts.body ?? '', opts);
+	emit('recipe.made', { recipe: recipe.slug, by: user.name });
 	return id;
 }
 

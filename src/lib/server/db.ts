@@ -7,7 +7,7 @@ export const DATA_DIR = process.env.LADLEWELL_DATA ?? join(process.cwd(), 'data'
 export const IMAGE_DIR = join(DATA_DIR, 'images');
 mkdirSync(IMAGE_DIR, { recursive: true });
 
-const MIGRATIONS: string[] = [
+export const MIGRATIONS: string[] = [
 	/* 1: initial schema */ `
 	CREATE TABLE users (
 		id TEXT PRIMARY KEY,
@@ -314,6 +314,12 @@ const MIGRATIONS: string[] = [
 		timeout_seconds INTEGER NOT NULL DEFAULT 60,
 		position INTEGER NOT NULL DEFAULT 0
 	);
+	`,
+	/* 10: a recipe's share link lives on the recipe (it was a pair of "share:"/"sharetoken:" settings rows), so it goes with it */ `
+	ALTER TABLE recipes ADD COLUMN share_token TEXT;
+	UPDATE recipes SET share_token = (SELECT value FROM settings WHERE key = 'share:' || recipes.id);
+	CREATE UNIQUE INDEX recipes_share_token ON recipes(share_token) WHERE share_token IS NOT NULL;
+	DELETE FROM settings WHERE key LIKE 'share:%' OR key LIKE 'sharetoken:%';
 	`
 ];
 

@@ -1,8 +1,7 @@
-import { get } from './db';
 import { cookbooks, cookbook as findCookbook, toQuery, type Cookbook } from './cookbooks';
-import { getRecipe, listRecipes, listTerms, queryFromParams, type ListQuery } from './recipes';
+import { getRecipe, isPublic, listRecipes, listTerms, queryFromParams, type ListQuery } from './recipes';
 import { siteSettings } from './settings';
-import type { Ingredient } from '$lib/types';
+import type { Ingredient, Recipe } from '$lib/types';
 
 /**
  * The public explore pages: read-only, for people who aren't signed in, and only when an admin turns them on.
@@ -19,8 +18,6 @@ export function pageNumber(params: URLSearchParams) {
 	return Number.isSafeInteger(n) && n >= 1 && n <= 10_000 ? n : 1;
 }
 export const pageOffset = (params: URLSearchParams) => (pageNumber(params) - 1) * EXPLORE_PAGE;
-
-const isPublic = (recipeId: string) => !!get('SELECT 1 FROM settings WHERE key = ?', `share:${recipeId}`);
 
 /** A recipe summary without anyone's rating or favorite. */
 const strip = <T extends { rating: number | null; favorite: boolean }>(r: T) => ({ ...r, rating: null, favorite: false });
@@ -50,23 +47,27 @@ export const exploreTerms = () =>
 export function exploreRecipe(slug: string) {
 	if (!exploreEnabled()) return null;
 	const r = getRecipe(slug, null);
-	if (!r || !isPublic(r.id)) return null;
-	const settings = r.settings;
-	const ingredients = r.ingredients.map(({ refSlug, refName, ...i }): Ingredient => {
-		// A sub-recipe links only when it's public too.
-		const ref = refSlug ? getRecipe(refSlug, null) : null;
-		return ref && isPublic(ref.id) ? { ...i, refSlug, refName } : refName && !i.food ? { ...i, food: refName } : i;
-	});
+	return r && isPublic(r.id) ? publicRecipe(r) : null;
+}
+
+/**
+ * What anyone without an account may see of a recipe (the explore pages and share links): no one's ratings,
+ * settings or who added it, nutrition only when it's shown, and sub-recipe links only to other public recipes.
+ */
+export function publicRecipe(r: Recipe) {
+	const ingredients = r.ingredients.map(({ refSlug, refName, ...i }): Ingredient =>
+		refSlug && isPublic(refSlug) ? { ...i, refSlug, refName } : refName && !i.food ? { ...i, food: refName } : i
+	);
 	return {
 		slug: r.slug, name: r.name, description: r.description, image: r.image, sourceUrl: r.sourceUrl,
 		prepMinutes: r.prepMinutes, cookMinutes: r.cookMinutes, totalMinutes: r.totalMinutes, servings: r.servings, yieldText: r.yieldText, cookTemp: r.cookTemp,
-		nutrition: settings.hideNutrition ? null : r.nutrition,
+		nutrition: r.settings.hideNutrition ? null : r.nutrition,
 		ingredients,
 		steps: r.steps.map(({ text, section, timerSeconds }) => ({ text, section, timerSeconds })),
 		notes: r.notes, tags: r.tags, categories: r.categories, tools: r.tools
 	};
 }
-export type PublicRecipe = NonNullable<ReturnType<typeof exploreRecipe>>;
+export type PublicRecipe = ReturnType<typeof publicRecipe>;
 
 const publicBook = (c: Cookbook) => ({ slug: c.slug, name: c.name, description: c.description });
 

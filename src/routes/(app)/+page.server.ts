@@ -1,8 +1,7 @@
 import { all } from '$lib/server/db';
 import { householdPeople, resolveFavorites } from '$lib/server/people';
 import { fail } from '@sveltejs/kit';
-import { applySwitches, bulkTerms, canEdit, deleteRecipe, getRecipe, listRecipeFoods, listRecipes, listTerms, queryFromParams, setUserRecipe } from '$lib/server/recipes';
-import { removeImage } from '$lib/server/images';
+import { applySwitches, bulkTerms, canEdit, getRecipe, listRecipeFoods, listRecipes, listTerms, queryFromParams, removeRecipe, setUserRecipe } from '$lib/server/recipes';
 import { addRecipeToList, ensureList } from '$lib/server/shopping';
 import { isoDate } from '$lib/format';
 import { translate, type Params } from '$lib/i18n/core';
@@ -79,7 +78,7 @@ export const actions = {
 			for (const id of ids) {
 				const r = getRecipe(id);
 				if (!r || !canEdit(r, locals.user!)) continue;
-				removeImage(deleteRecipe(id));
+				removeRecipe(r.id);
 				n++;
 			}
 			const locked = ids.length - n;

@@ -1,8 +1,9 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { all, run, uid, get } from '$lib/server/db';
-import { applySwitches, canEdit, deleteRecipe, duplicateRecipe, getRecipe, recipeSwitches, setShared, setUserRecipe, shareToken } from '$lib/server/recipes';
-import { addEntry, canChangeEntry, deleteEntry, updateEntry } from '$lib/server/journal';
-import { removeAsset, removeImage, storeAsset, storeImage } from '$lib/server/images';
+import { applySwitches, canEdit, duplicateRecipe, recipeSwitches, removeRecipe, setShared, setUserRecipe, shareToken } from '$lib/server/recipes';
+import { recipeFor } from '$lib/server/recipe-access';
+import { addEntry, canChangeEntry, deleteEntry, markMade, updateEntry } from '$lib/server/journal';
+import { removeAsset, storeAsset, storeImage } from '$lib/server/images';
 import { actionKey, fillUrl, recipeActions, runPostAction } from '$lib/server/recipe-actions';
 import { emit } from '$lib/server/webhooks';
 import { addRecipeToList, ensureList, lists } from '$lib/server/shopping';
@@ -12,8 +13,7 @@ import { MEALS, RECIPE_SWITCHES } from '$lib/types';
 import { translate } from '$lib/i18n/core';
 
 export const load = ({ params, locals }) => {
-	const recipe = getRecipe(params.slug, locals.user!.id);
-	if (!recipe) throw error(404, translate(locals.locale, 'Recipe not found'));
+	const recipe = recipeFor(locals, params.slug);
 	type J = { id: string; kind: string; subject: string; body: string; at: string; image: string | null; user_id: string | null; who: string | null; avatar: string | null };
 	const journal = all<J>(
 		`SELECT j.id, j.kind, j.subject, j.body, j.at, j.image, j.user_id, u.name AS who, u.avatar FROM journal j LEFT JOIN users u ON u.id = j.user_id
@@ -35,55 +35,41 @@ export const load = ({ params, locals }) => {
 	};
 };
 
-function guard(slug: string, user: App.Locals['user'], locale: App.Locals['locale']) {
-	const r = getRecipe(slug);
-	if (!r) throw error(404);
-	if (!canEdit(r, user!)) throw error(403, translate(locale, 'This recipe is locked by its owner.'));
-	return r;
-}
-
-async function recipeId(slug: string) {
-	const r = get<{ id: string }>('SELECT id FROM recipes WHERE slug = ? OR id = ?', slug, slug);
-	if (!r) throw error(404);
-	return r.id;
-}
-
 export const actions = {
 	favorite: async ({ params, locals, request }) => {
 		const f = await request.formData();
-		setUserRecipe(locals.user!.id, await recipeId(params.slug), { favorite: f.get('on') === '1' });
+		setUserRecipe(locals.user!.id, recipeFor(locals, params.slug).id, { favorite: f.get('on') === '1' });
 	},
 	rate: async ({ params, locals, request }) => {
 		const f = await request.formData();
 		const v = Number(f.get('rating'));
-		setUserRecipe(locals.user!.id, await recipeId(params.slug), { rating: v >= 0.5 && v <= 5 ? v : null });
+		setUserRecipe(locals.user!.id, recipeFor(locals, params.slug).id, { rating: v >= 0.5 && v <= 5 ? v : null });
 	},
 	made: async ({ params, locals, request }) => {
 		const f = await request.formData();
 		const body = String(f.get('body') ?? '').trim();
-		const rid = await recipeId(params.slug);
+		const r = recipeFor(locals, params.slug);
 		const photo = f.get('photo');
-		const image = photo instanceof File && photo.size ? storeImage(rid, new Uint8Array(await photo.arrayBuffer())) : null;
-		addEntry(rid, locals.user!.id, 'made', 'Made this', body, { image, day: String(f.get('day') ?? '') });
+		const image = photo instanceof File && photo.size ? storeImage(r.id, new Uint8Array(await photo.arrayBuffer())) : null;
+		markMade(r, locals.user!, { body, image, day: String(f.get('day') ?? '') });
 		// Ticked pantry rows: take what was used off the pantry.
 		const uses = f.getAll('pantry').map((n) => ({ id: String(f.get(`pid-${n}`) ?? ''), quantity: Number(String(f.get(`qty-${n}`) ?? '').replace(',', '.')) }));
 		const used = uses.length ? usePantry(locals.user!.householdId, uses) : 0;
-		emit('recipe.made', { recipe: params.slug, by: locals.user!.name });
 		return { made: true, used };
 	},
 	duplicate: async ({ params, locals }) => {
-		const copy = duplicateRecipe(await recipeId(params.slug), locals.user!.id);
+		const copy = duplicateRecipe(recipeFor(locals, params.slug).id, locals.user!.id);
 		if (!copy) throw error(404);
 		throw redirect(303, `/r/${copy.slug}/edit`);
 	},
 	settings: async ({ params, locals, request }) => {
-		const r = guard(params.slug, locals.user, locals.locale);
+		const r = recipeFor(locals, params.slug, { edit: true });
 		const f = await request.formData();
 		applySwitches(r.id, Object.fromEntries(RECIPE_SWITCHES.map((k) => [k, f.get(k) === 'on'])));
 		return { settingsSaved: true };
 	},
 	asset: async ({ params, locals, request }) => {
-		const r = guard(params.slug, locals.user, locals.locale);
+		const r = recipeFor(locals, params.slug, { edit: true });
 		const f = await request.formData();
 		const file = f.get('file');
 		if (!(file instanceof File) || !file.size) return fail(400, { assetError: translate(locals.locale, 'Choose a file.') });
@@ -94,7 +80,7 @@ export const actions = {
 		return { assetAdded: true };
 	},
 	removeAsset: async ({ params, locals, request }) => {
-		const r = guard(params.slug, locals.user, locals.locale);
+		const r = recipeFor(locals, params.slug, { edit: true });
 		const id = String((await request.formData()).get('id'));
 		const a = get<{ file: string }>('SELECT file FROM recipe_assets WHERE id = ? AND recipe_id = ?', id, r.id);
 		if (!a) return fail(404);
@@ -104,8 +90,7 @@ export const actions = {
 	comment: async ({ params, locals, request }) => {
 		const body = String((await request.formData()).get('body') ?? '').trim();
 		if (!body) return fail(400);
-		const r = getRecipe(params.slug);
-		if (!r) throw error(404);
+		const r = recipeFor(locals, params.slug);
 		if (r.settings.disableComments) return fail(403);
 		addEntry(r.id, locals.user!.id, 'comment', locals.user!.name, body);
 	},
@@ -120,7 +105,7 @@ export const actions = {
 	list: async ({ params, request, locals }) => {
 		const f = await request.formData();
 		const listId = ensureList(locals.user!.householdId, String(f.get('list') || ''));
-		const n = addRecipeToList(listId, await recipeId(params.slug), Number(f.get('scale') ?? 1) || 1, { skipPantry: f.get('skipPantry') === '1' });
+		const n = addRecipeToList(listId, recipeFor(locals, params.slug).id, Number(f.get('scale') ?? 1) || 1, { skipPantry: f.get('skipPantry') === '1' });
 		return { listed: n, listId };
 	},
 	plan: async ({ params, request, locals }) => {
@@ -128,7 +113,7 @@ export const actions = {
 		const date = String(f.get('date') ?? '');
 		const meal = String(f.get('meal') ?? 'dinner');
 		if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !(MEALS as readonly string[]).includes(meal)) return fail(400);
-		run('INSERT INTO meal_plan (id, date, meal, recipe_id, scale, created_by, household_id) VALUES (?,?,?,?,?,?,?)', uid(), date, meal, await recipeId(params.slug), Number(f.get('scale') ?? 1) || 1, locals.user!.id, locals.user!.householdId);
+		run('INSERT INTO meal_plan (id, date, meal, recipe_id, scale, created_by, household_id) VALUES (?,?,?,?,?,?,?)', uid(), date, meal, recipeFor(locals, params.slug).id, Number(f.get('scale') ?? 1) || 1, locals.user!.id, locals.user!.householdId);
 		emit('mealplan.created', { date, meal, recipe: params.slug }, locals.user!.householdId);
 		return { planned: date };
 	},
@@ -136,8 +121,7 @@ export const actions = {
 		const f = await request.formData();
 		const key = String(f.get('key') ?? '');
 		const action = recipeActions().find((a) => actionKey(a) === key);
-		const r = getRecipe(params.slug, locals.user!.id);
-		if (!r) throw error(404);
+		const r = recipeFor(locals, params.slug);
 		if (!action || action.type !== 'post') return fail(400, { actionError: translate(locals.locale, 'That action no longer exists.') });
 		const scale = Number(f.get('scale')) > 0 ? Number(f.get('scale')) : 1;
 		try {
@@ -148,18 +132,15 @@ export const actions = {
 		}
 		return { actionDone: action.label };
 	},
-	share: async ({ params }) => {
-		setShared(await recipeId(params.slug), true);
+	// The share link is the Public switch, so it's guarded like the other recipe settings.
+	share: async ({ params, locals }) => {
+		setShared(recipeFor(locals, params.slug, { edit: true }).id, true);
 	},
-	unshare: async ({ params }) => {
-		setShared(await recipeId(params.slug), false);
+	unshare: async ({ params, locals }) => {
+		setShared(recipeFor(locals, params.slug, { edit: true }).id, false);
 	},
 	delete: async ({ params, locals }) => {
-		const r = guard(params.slug, locals.user, locals.locale);
-		const files = all<{ file: string }>('SELECT file FROM recipe_assets WHERE recipe_id = ?', r.id);
-		removeImage(deleteRecipe(r.id));
-		for (const a of files) removeAsset(a.file);
-		emit('recipe.deleted', { slug: r.slug, name: r.name });
+		removeRecipe(recipeFor(locals, params.slug, { edit: true }).id);
 		throw redirect(303, '/');
 	}
 };
