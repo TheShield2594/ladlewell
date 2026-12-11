@@ -111,6 +111,9 @@ export function slugify(s: string): string {
 	);
 }
 
+/** A day written as YYYY-MM-DD (the shape dates travel in; not a check that the day exists). */
+export const isIsoDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+
 export function isoDate(d: Date): string {
 	const y = d.getFullYear();
 	const m = String(d.getMonth() + 1).padStart(2, '0');

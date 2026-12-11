@@ -6,6 +6,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import { formatQuantity, unitFor, foodFor, ingredientText } from '$lib/format';
 	import { parseIngredient } from '$lib/parse';
+	import type { ListOp } from '$lib/types';
 
 	let { data, form } = $props();
 	type Item = (typeof data.items)[number];
@@ -48,7 +49,7 @@
 	let dragAisle = $state<number | null>(null);
 	const done = $derived(items.filter((i) => i.checked));
 
-	function queue(op: object) {
+	function queue(op: ListOp) {
 		const q = JSON.parse(localStorage.getItem(KEY) ?? '[]');
 		q.push(op);
 		localStorage.setItem(KEY, JSON.stringify(q));
@@ -102,7 +103,10 @@
 		for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
 			const id = crypto.randomUUID();
 			const p = parseIngredient(line);
-			items.push({ id, list_id: data.list.id, checked: 0, quantity: p.food ? p.quantity : null, unit: p.food ? p.unit : null, food: p.food ?? line, note: p.food ? p.note : null, aisle: null, position: 9999 } as Item);
+			items.push({
+				id, list_id: data.list.id, checked: 0, quantity: p.food ? (p.quantity ?? null) : null, unit: p.food ? (p.unit ?? null) : null, food: p.food ?? line,
+				note: p.food ? (p.note ?? null) : null, aisle: null, position: 9999, recipe_id: null, from_recipe: 0, recipe_name: null, recipe_slug: null
+			});
 			queue({ op: 'add', id, text: line });
 		}
 		text = '';

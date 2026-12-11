@@ -152,3 +152,16 @@ export const MAX_FILTER = 30;
 
 export const MEALS = ['breakfast', 'lunch', 'dinner', 'side', 'dessert', 'snack', 'drink'] as const;
 export type Meal = (typeof MEALS)[number];
+
+/**
+ * A change to a shopping list's items. The list page queues these while offline and replays them in order
+ * (POST /api/lists/{id}), so each is safe to apply twice.
+ */
+export type ListOp =
+	| { op: 'add'; id: string; text: string }
+	| { op: 'check'; id: string; checked: boolean }
+	| { op: 'delete'; id: string }
+	| { op: 'edit'; id: string; text: string }
+	| { op: 'aisle'; id: string; aisle: string | null; remember?: boolean }
+	| { op: 'order'; ids: string[] }
+	| { op: 'removeRecipe'; recipeId: string };

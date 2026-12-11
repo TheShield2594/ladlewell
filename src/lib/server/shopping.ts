@@ -1,7 +1,10 @@
 import { all, get, run, tx, uid } from './db';
 import { getRecipe } from './recipes';
-import { builtinAisle, foodKey, foodRecord, physicalUnit, unitKey } from './foods';
+import { builtinAisle, foodKey, foodRecord, metaFor, normalizeIngredient, physicalUnit, unitKey } from './foods';
 import { convertTo } from '$lib/format';
+import { parseIngredient } from '$lib/parse';
+import { setAisle } from './organize';
+import type { IngredientMeta, ListOp } from '$lib/types';
 
 /** Shopping lists, the meal plan and the pantry belong to a household; recipes are shared by everyone on the server. */
 export function lists(householdId: string) {
@@ -14,7 +17,7 @@ export function lists(householdId: string) {
 
 /** The list if it belongs to this household, else null. */
 export const ownList = (listId: string, householdId: string) =>
-	get<{ id: string; name: string }>('SELECT id, name FROM shopping_lists WHERE id = ? AND household_id = ?', listId, householdId) ?? null;
+	get<{ id: string; name: string; createdAt: string }>('SELECT id, name, created_at AS createdAt FROM shopping_lists WHERE id = ? AND household_id = ?', listId, householdId) ?? null;
 
 /** A list id from a form, checked against the household, or the household's first list (made if needed). */
 export function ensureList(householdId: string, wanted?: string | null): string {
@@ -177,3 +180,97 @@ export function setLabelOrder(listId: string, order: string[]) {
 	const clean = [...new Set(order.map((s) => String(s).trim()).filter(Boolean))].slice(0, 200);
 	run('UPDATE shopping_lists SET label_order = ? WHERE id = ?', JSON.stringify(clean), listId);
 }
+
+/* ---------- items ---------- */
+
+/** A row on a list, with the recipe that put it there (if any) and its food and unit records' display details. */
+export interface ListItem {
+	id: string;
+	list_id: string;
+	position: number;
+	checked: number;
+	quantity: number | null;
+	unit: string | null;
+	food: string | null;
+	note: string | null;
+	aisle: string | null;
+	recipe_id: string | null;
+	from_recipe: number;
+	recipe_name: string | null;
+	recipe_slug: string | null;
+	meta?: IngredientMeta;
+}
+
+/** A list's items: open ones first, by aisle, then in the order they were put on. */
+export const listItems = (listId: string): ListItem[] =>
+	all<ListItem>(
+		`SELECT i.*, r.name AS recipe_name, r.slug AS recipe_slug FROM shopping_items i LEFT JOIN recipes r ON r.id = i.recipe_id
+		 WHERE i.list_id = ? ORDER BY i.checked, coalesce(i.aisle, 'zzz'), i.position`, listId
+	).map((i) => ({ ...i, meta: metaFor(i.food, i.unit) }));
+
+/** Put something on a list, at the end, in the aisle it's guessed to be in. `id` lets an offline client name it. */
+export function addListItem(listId: string, item: { food: string; quantity?: number | null; unit?: string | null; note?: string | null }, id: string = uid()): string {
+	const pos = get<{ p: number }>('SELECT coalesce(max(position), 0) + 1 AS p FROM shopping_items WHERE list_id = ?', listId)?.p ?? 1;
+	run('INSERT INTO shopping_items (id, list_id, position, quantity, unit, food, note, aisle) VALUES (?,?,?,?,?,?,?,?)',
+		id, listId, pos, item.quantity ?? null, item.unit ?? null, item.food, item.note ?? null, guessAisle(item.food));
+	return id;
+}
+
+/** What someone typed for a list row: an amount, unit and food when it reads as one, otherwise the text as the food. */
+function readItemText(text: string) {
+	const p = normalizeIngredient(parseIngredient(text));
+	const food = p.food ?? p.note ?? text.trim();
+	return { food, quantity: p.food ? (p.quantity ?? null) : null, unit: p.food ? (p.unit ?? null) : null, note: p.food ? (p.note ?? null) : null };
+}
+
+/** Apply a batch of item changes in order. Returns how many were applied (a replayed add is skipped). */
+export function applyListOps(listId: string, ops: ListOp[]): number {
+	let n = 0;
+	tx(() => {
+		for (const o of ops.slice(0, 500)) if (applyOp(listId, o)) n++;
+	});
+	return n;
+}
+
+function applyOp(listId: string, o: ListOp): boolean {
+	switch (o.op) {
+		case 'add': {
+			const item = readItemText(o.text);
+			if (!item.food || get('SELECT 1 FROM shopping_items WHERE id = ?', o.id)) return false; // empty, or replayed
+			addListItem(listId, item, o.id);
+			return true;
+		}
+		case 'edit': {
+			const item = readItemText(o.text);
+			const before = get<{ food: string | null; unit: string | null }>('SELECT food, unit FROM shopping_items WHERE id = ? AND list_id = ?', o.id, listId);
+			if (!item.food || !before) return false;
+			run('UPDATE shopping_items SET quantity = ?, unit = ?, food = ?, note = ? WHERE id = ? AND list_id = ?', item.quantity, item.unit, item.food, item.note, o.id, listId);
+			reconcileSources(o.id, before, item);
+			return true;
+		}
+		case 'check':
+			return run('UPDATE shopping_items SET checked = ? WHERE id = ? AND list_id = ?', o.checked, o.id, listId).changes > 0;
+		case 'delete':
+			return run('DELETE FROM shopping_items WHERE id = ? AND list_id = ?', o.id, listId).changes > 0;
+		case 'aisle': {
+			const aisle = o.aisle?.trim() || null;
+			const item = get<{ food: string | null }>('SELECT food FROM shopping_items WHERE id = ? AND list_id = ?', o.id, listId);
+			if (o.remember && item?.food) setAisle(item.food, aisle ?? '');
+			return run('UPDATE shopping_items SET aisle = ? WHERE id = ? AND list_id = ?', aisle, o.id, listId).changes > 0;
+		}
+		case 'removeRecipe':
+			removeRecipeFromList(listId, String(o.recipeId));
+			return true;
+		case 'order':
+			o.ids.slice(0, 1000).forEach((id, n) => run('UPDATE shopping_items SET position = ? WHERE id = ? AND list_id = ?', n, id, listId));
+			return true;
+		default:
+			return false;
+	}
+}
+
+export const renameList = (listId: string, name: string) => {
+	if (name.trim()) run('UPDATE shopping_lists SET name = ? WHERE id = ?', name.trim(), listId);
+};
+export const clearChecked = (listId: string) => run('DELETE FROM shopping_items WHERE list_id = ? AND checked = 1', listId).changes;
+export const uncheckAll = (listId: string) => run('UPDATE shopping_items SET checked = 0 WHERE list_id = ?', listId).changes;

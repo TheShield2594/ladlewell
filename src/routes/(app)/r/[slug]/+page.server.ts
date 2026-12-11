@@ -8,8 +8,9 @@ import { actionKey, fillUrl, recipeActions, runPostAction } from '$lib/server/re
 import { emit } from '$lib/server/webhooks';
 import { addRecipeToList, ensureList, lists } from '$lib/server/shopping';
 import { pantryUsage, usePantry } from '$lib/server/pantry';
-import { isoDate } from '$lib/format';
-import { MEALS, RECIPE_SWITCHES } from '$lib/types';
+import { isIsoDate, isoDate } from '$lib/format';
+import { addMeal, isMeal } from '$lib/server/mealplan';
+import { RECIPE_SWITCHES } from '$lib/types';
 import { translate } from '$lib/i18n/core';
 
 export const load = ({ params, locals }) => {
@@ -110,11 +111,10 @@ export const actions = {
 	},
 	plan: async ({ params, request, locals }) => {
 		const f = await request.formData();
-		const date = String(f.get('date') ?? '');
-		const meal = String(f.get('meal') ?? 'dinner');
-		if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !(MEALS as readonly string[]).includes(meal)) return fail(400);
-		run('INSERT INTO meal_plan (id, date, meal, recipe_id, scale, created_by, household_id) VALUES (?,?,?,?,?,?,?)', uid(), date, meal, recipeFor(locals, params.slug).id, Number(f.get('scale') ?? 1) || 1, locals.user!.id, locals.user!.householdId);
-		emit('mealplan.created', { date, meal, recipe: params.slug }, locals.user!.householdId);
+		const date = f.get('date');
+		const meal = f.get('meal') ?? 'dinner';
+		if (!isIsoDate(date) || !isMeal(meal)) return fail(400);
+		addMeal(locals.user!.householdId, locals.user!.id, { date, meal, recipeId: recipeFor(locals, params.slug).id, scale: Number(f.get('scale') ?? 1) || 1 });
 		return { planned: date };
 	},
 	runAction: async ({ params, request, locals, url }) => {

@@ -165,6 +165,9 @@ function termsFor(recipeId: string) {
 	};
 }
 
+/** The id of the recipe a slug or id names, or null. */
+export const findRecipeId = (slugOrId: string) => get<{ id: string }>('SELECT id FROM recipes WHERE slug = ? OR id = ?', slugOrId, slugOrId)?.id ?? null;
+
 export function getRecipe(slugOrId: string, userId?: string | null): Recipe | null {
 	const r = get<Row>('SELECT * FROM recipes WHERE slug = ? OR id = ?', slugOrId, slugOrId);
 	if (!r) return null;

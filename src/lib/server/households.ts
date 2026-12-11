@@ -1,4 +1,4 @@
-import { get, run, tx } from './db';
+import { all, get, run, tx } from './db';
 import { RECIPE_SWITCHES, type HouseholdPreferences, type RecipeSwitch } from '$lib/types';
 
 /** Defaults that match how recipes behaved before households had preferences. */
@@ -23,6 +23,9 @@ export function householdPreferences(householdId: string | null | undefined): Ho
 export function setHouseholdPreferences(householdId: string, prefs: HouseholdPreferences) {
 	run('UPDATE households SET preferences = ? WHERE id = ?', JSON.stringify(prefs), householdId);
 }
+
+/** Every household, oldest first. */
+export const allHouseholds = () => all<{ id: string; name: string }>('SELECT id, name FROM households ORDER BY created_at');
 
 /** Tables whose rows belong to a household (they predate a foreign key to it). Shopping items go with their lists. */
 const HOUSEHOLD_TABLES = ['meal_plan', 'pantry_items', 'meal_rules', 'webhooks', 'invites', 'shopping_lists'] as const;

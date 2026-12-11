@@ -1,15 +1,24 @@
 import { error, json } from '@sveltejs/kit';
-import { all, run, uid } from '$lib/server/db';
+import { addPantryItem, pantryItems } from '$lib/server/pantry';
+
+const nocase = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 export const GET = ({ locals }) =>
-	json(all('SELECT id, food, quantity, unit, minimum_quantity AS minimumQuantity, location, expires_on AS expiresOn, note FROM pantry_items WHERE household_id = ? ORDER BY food COLLATE NOCASE', locals.user!.householdId));
+	json(
+		pantryItems(locals.user!.householdId)
+			// By food, ASCII case ignored, as SQLite's NOCASE sorted it.
+			.sort((a, b) => cmp(nocase(a.food), nocase(b.food)))
+			.map((i) => ({ id: i.id, food: i.food, quantity: i.quantity, unit: i.unit, minimumQuantity: i.minimum_quantity, location: i.location, expiresOn: i.expires_on, note: i.note }))
+	);
 
 /** POST {"food": "rice", "quantity": 2, "unit": "kg", "location": "Cupboard", "expiresOn": "2027-01-01"} */
 export const POST = async ({ request, locals }) => {
 	const b = await request.json().catch(() => ({}));
-	if (!b.food) throw error(400, 'food is required');
-	const id = uid();
-	run('INSERT INTO pantry_items (id, food, quantity, unit, minimum_quantity, location, expires_on, note, household_id) VALUES (?,?,?,?,?,?,?,?,?)',
-		id, String(b.food), b.quantity ?? null, b.unit ?? null, b.minimumQuantity ?? null, b.location ?? null, b.expiresOn ?? null, b.note ?? null, locals.user!.householdId);
+	if (!b.food || !String(b.food).trim()) throw error(400, 'food is required');
+	const id = addPantryItem(locals.user!.householdId, {
+		food: String(b.food), quantity: b.quantity ?? null, unit: b.unit ?? null, minimum_quantity: b.minimumQuantity ?? null,
+		location: b.location ?? null, expires_on: b.expiresOn ?? null, note: b.note ?? null
+	});
 	return json({ id }, { status: 201 });
 };
