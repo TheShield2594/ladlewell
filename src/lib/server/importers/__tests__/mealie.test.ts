@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { zipSync, strToU8 } from 'fflate';
 import { mealieApi, mealieBackup, normalizeMealieRecipe, isMealieBackup, mealieExport } from '../mealie';
 import { unzip } from '../zip';
+import { isFailure, type ImportedRecipe } from '../types';
 
 const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 1]);
 
@@ -115,8 +116,8 @@ describe('Mealie live API', () => {
 	it('pulls recipes with ratings, journal, image, and extras', async () => {
 		const { fetchImpl } = fakeMealie();
 		const b = await mealieApi({ baseUrl: 'https://mealie.test/', token: 'tok', fetchImpl });
-		const items = [];
-		for await (const r of b.recipes) items.push(r);
+		const items: ImportedRecipe[] = [];
+		for await (const r of b.recipes) if (!isFailure(r)) items.push(r);
 		expect(items).toHaveLength(1);
 		expect(items[0]).toMatchObject({ externalId: apiRecipe.id, slug: apiRecipe.slug, rating: 5, favorite: true });
 		expect(items[0].journal).toEqual([
