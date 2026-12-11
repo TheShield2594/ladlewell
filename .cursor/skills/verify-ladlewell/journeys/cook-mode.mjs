@@ -19,13 +19,14 @@ export default async ({ page, step, shot, aria, api, save, expect }) => {
   await page.getByRole('button', { name: 'Start' }).click();
   await page.getByRole('button', { name: 'Pause' }).waitFor();
   await page.getByRole('button', { name: '+1 min' }).waitFor();
-  await shot('timer-running-a');
+  const started = Date.now();
   await page.waitForTimeout(2500); // the countdown itself is the thing under test
   const t1 = await clock();
-  await shot('timer-running-b');
-  save('clock', { before_start: t0, after_2_5s: t1 });
+  const elapsed = Math.ceil((Date.now() - started) / 1000);
+  await shot('timer-running');
+  save('clock', { before_start: t0, after: t1, elapsed_s: elapsed });
   const secs = (s) => s.split(':').reduce((a, b) => a * 60 + Number(b), 0);
-  expect(secs(t0) === 300 && secs(t1) < 300 && secs(t1) >= 295, `5:00 timer counting down (${t0} -> ${t1})`);
+  expect(secs(t0) === 300 && secs(t1) < 300 && secs(t1) >= 300 - elapsed - 1, `5:00 timer counting down (${t0} -> ${t1} after ${elapsed}s)`);
   await page.getByRole('button', { name: 'Pause' }).click();
   await page.getByRole('button', { name: 'Resume' }).waitFor();
 

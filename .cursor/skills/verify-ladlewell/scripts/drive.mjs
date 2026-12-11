@@ -3,7 +3,7 @@
 // Usage: scripts/drive.mjs journeys/<name>.mjs   (env RUN_ID optional; HEADED=1 to watch)
 // A journey exports `default async ({ page, url, state, step, shot, aria, api, save, expect })`.
 import { createRequire } from 'node:module';
-import { readFileSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
 import { resolve, basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -12,7 +12,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const here = dirname(fileURLToPath(import.meta.url));
 const root = process.env.VERIFY_ROOT ?? resolve(here, '../../../../.verify');
 const runId = process.env.RUN_ID ?? readFileSync(join(root, 'latest'), 'utf8').trim();
-const state = Object.fromEntries(readFileSync(join(root, runId, 'state.env'), 'utf8').trim().split('\n').map((l) => l.split(/=(.*)/s).slice(0, 2)));
+const state = JSON.parse(readFileSync(join(root, runId, 'state.json'), 'utf8'));
 const journeyPath = resolve(process.argv[2] ?? '');
 const name = basename(journeyPath, '.mjs');
 const out = join(root, runId, 'evidence', name);
@@ -22,7 +22,7 @@ writeFileSync(log, `journey ${name} run ${runId} url ${state.URL} rev ${state.GI
 const note = (s) => { console.log(s); appendFileSync(log, s + '\n'); };
 
 const browser = await chromium.launch({ headless: !process.env.HEADED });
-const context = await browser.newContext({ baseURL: state.URL, storageState: state.STORAGE, viewport: { width: 1280, height: 900 }, locale: 'en-US' });
+const context = await browser.newContext({ baseURL: state.URL, storageState: existsSync(state.STORAGE) ? state.STORAGE : undefined /* signed out after SEED=0 */, viewport: { width: 1280, height: 900 }, locale: 'en-US' });
 const page = await context.newPage();
 page.on('console', (m) => m.type() === 'error' && note(`console.error: ${m.text()}`));
 page.on('pageerror', (e) => note(`pageerror: ${e.message}`));

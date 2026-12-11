@@ -35,9 +35,11 @@ What it does:
    `LADLEWELL_DATA=.verify/<RUN_ID>/data`, `ORIGIN=http://127.0.0.1:<port>`, `HOST=127.0.0.1`, `LADLEWELL_NO_SCHEDULER=1` (no backups or webhooks fire), `BODY_SIZE_LIMIT=Infinity`.
 4. Ready = `GET /` answers `303 -> /setup`. That only happens once the SQLite database has been opened and migrated, so the instance is usable, not just listening.
 5. Seeds through the real first-run path: POSTs the `/setup` form (name `Verify Cook`, email `cook@verify.test`, user name `cook`, password `verify-pass-123`; this account is admin, household `home`), then `POST /api/recipes` with **Verify Tomato Soup** (slug `verify-tomato-soup`, serves 4, five parsed ingredients: olive oil, onion, tomatoes, chicken stock, salt; three steps, the first two with 5 and 20 minute timers, the last with none; tag `verify`).
-6. Writes `.verify/<RUN_ID>/state.env` (PID, PORT, URL, DATA, cookie jar, Playwright storage state, git rev) and prints the RUN_ID and URL.
+6. Writes `.verify/<RUN_ID>/state.env` (PID and its start time, PORT, URL, DATA, cookie jar, Playwright storage state, git rev, build mtime; `state.json` holds the same for `drive.mjs`) and prints the RUN_ID and URL.
 
-`SEED=0` skips step 5 (use it to verify the first-run `/setup` page itself). `PORT=4321` pins the port. Several runs can be live at once: each has its own port, data dir and session; pass `RUN_ID=...` to address an older one.
+If anything fails after the server has started (not ready in 30 s, another process answering on the port, setup or seeding failing), launch stops that server before exiting non-zero.
+
+`SEED=0` skips step 5 (use it to verify the first-run `/setup` page itself; doctor then prints `skip` for the session check and `drive.mjs` opens the browser signed out). `PORT=4321` pins the port. Several runs can be live at once: each has its own port, data dir and session; pass `RUN_ID=...` to address an older one.
 
 Teardown is `scripts/stop.sh` (see Cleanup).
 
@@ -49,7 +51,7 @@ Run first, and again whenever anything looks off:
 .cursor/skills/verify-ladlewell/scripts/doctor.sh
 ```
 
-It checks, without changing anything: the PID is alive; that PID owns the port (via `lsof`); `/login` serves a page titled `… · Ladlewell`; the seeded session cookie gets `200` from `/api/lists`; git HEAD equals the rev at launch; `build/` is newer than every file in `src/` and `static/`; the database file exists in this run's data dir. Any `FAIL` line means stop and relaunch (`stop.sh` then `launch.sh`); do not drive a stale build, and never drive an instance this skill did not start.
+It checks, without changing anything: the PID is alive and is still the process launch started (same start time); that PID owns the port (via `lsof`); the app serves a page titled `… · Ladlewell`; the seeded session cookie gets `200` from `/api/lists` (skipped after `SEED=0`); git HEAD equals the rev at launch; `build/` is the same build this run loaded (another launch may have rebuilt it) and is newer than every build input (`src/`, `static/`, the Svelte/Vite configs, `package.json`, `package-lock.json`, uncommitted edits included); the database file exists in this run's data dir. Any `FAIL` line means stop and relaunch (`stop.sh` then `launch.sh`); do not drive a stale build, and never drive an instance this skill did not start.
 
 ## Drive
 
@@ -79,7 +81,7 @@ To run every journey (or some, by name), each against a fresh baseline instance:
 .cursor/skills/verify-ladlewell/scripts/run-journeys.sh pantry cook-mode      # some
 ```
 
-It prints `PASS|FAIL <journey>  evidence: <dir>` per journey and exits 1 if any failed. A full run takes about 30 seconds after the build.
+It prints `PASS|FAIL <journey>  evidence: <dir>` per journey (under `$VERIFY_ROOT` if set), saves doctor output as `evidence/doctor.txt`, prints the doctor or `RESULT` line on failure, and exits 1 if any failed. A full run takes about 30 seconds after the build.
 
 Exit code of `drive.mjs` is 0 only when the journey printed `RESULT PASS`. Browser `console.error`, page errors and accepted `confirm()` dialogs are logged to `journey.log` (dialogs are auto-accepted, because delete/remove buttons in the app ask for confirmation).
 
@@ -112,7 +114,7 @@ Proof standards:
 RUN_ID=<id> .cursor/skills/verify-ladlewell/scripts/stop.sh # a specific run
 ```
 
-Kills only the PID (and its process group) recorded in that run's `state.env`, never by process name. Deletes the run's data dir, cookies, storage state and state file. Copies `server.log` into the evidence dir first. **Evidence stays** in `.verify/<RUN_ID>/evidence/`; remove it by hand when no longer needed. Run `stop.sh` after every failed attempt too, so ports and processes are not stranded.
+Kills only the PID (and its process group) recorded in that run's `state.env`, and only while that PID still has the start time recorded at launch, never by process name. If the server will not die, stop exits 1 and keeps the state file so you can retry. Deletes the run's data dir, cookies, storage state and state file. Copies `server.log` into the evidence dir first (if the copy fails, the original stays where it was). **Evidence stays** in `.verify/<RUN_ID>/evidence/`; remove it by hand when no longer needed. Run `stop.sh` after every failed attempt too, so ports and processes are not stranded.
 
 ## Isolation notes
 
