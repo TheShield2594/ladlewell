@@ -131,3 +131,13 @@ describe('lists', () => {
 		expect(get('SELECT 1 FROM shopping_items WHERE list_id = ?', id)).toBeUndefined();
 	});
 });
+
+describe('a list batch that fails', () => {
+	it('undoes a remembered aisle everywhere, cache included', () => {
+		const list = shopping.createList('home', 'Rollback');
+		const item = shopping.addListItem(list, { food: 'Quinoa' });
+		const before = shopping.guessAisle('Quinoa');
+		expect(() => shopping.applyListOps(list, [{ op: 'aisle', id: item, aisle: 'Grains', remember: true }, null as never])).toThrow();
+		expect(shopping.guessAisle('Quinoa')).toBe(before);
+	});
+});

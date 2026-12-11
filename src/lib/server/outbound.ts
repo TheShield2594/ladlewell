@@ -175,7 +175,8 @@ export async function download(
 	const end = Date.now() + (opts.timeoutMs ?? 20_000);
 	let url = checkOutboundUrl(raw);
 	for (let hops = 0; ; hops++) {
-		const res = await getOnce(url, opts.headers ?? {}, Math.max(1, end - Date.now()), opts.maxBytes ?? 10 * 1024 * 1024);
+		// Bodies are read as sent, so ask for them uncompressed.
+		const res = await getOnce(url, { 'accept-encoding': 'identity', ...opts.headers }, Math.max(1, end - Date.now()), opts.maxBytes ?? 10 * 1024 * 1024);
 		if (REDIRECTS.has(res.status) && res.location) {
 			if (hops >= (opts.maxRedirects ?? 5)) throw new Error('Too many redirects');
 			url = checkOutboundUrl(new URL(res.location, url).href);

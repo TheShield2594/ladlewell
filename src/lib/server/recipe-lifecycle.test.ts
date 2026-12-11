@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -73,6 +73,19 @@ describe('removeRecipe', () => {
 		expect(existsSync(join(ASSET_DIR, file))).toBe(false);
 		expect(recipes.recipeByShareToken(token)).toBeNull();
 		expect(recipes.removeRecipe(id)).toBe(false);
+	});
+
+	it('still finishes when a file can’t be deleted', () => {
+		const { id } = recipes.saveRecipe({ name: 'Stuck', ingredients: [], steps: [] }, { userId: owner });
+		// A directory where the attachment file should be: unlinking it fails, even for root.
+		const file = '00000000-0000-4000-8000-000000000000';
+		mkdirSync(join(ASSET_DIR, file), { recursive: true });
+		run('INSERT INTO recipe_assets (id, recipe_id, name, file) VALUES (?, ?, ?, ?)', 'a2', id, 'Scan', file);
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		expect(recipes.removeRecipe(id)).toBe(true);
+		expect(recipes.getRecipe(id)).toBeNull();
+		expect(warn).toHaveBeenCalledOnce();
+		warn.mockRestore();
 	});
 
 	it('keeps a photo another recipe still uses', () => {

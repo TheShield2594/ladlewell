@@ -77,7 +77,7 @@ export const actions = {
 							const s = await scrapeUrl(url);
 							yield { externalId: url, draft: s.draft, image: s.imageUrl ? () => fetchImage(s.imageUrl!) : null };
 						} catch (e) {
-							yield { externalId: url, draft: { name: '', ingredients: [], steps: [] }, image: null, error: `${url}: ${(e as Error).message}` } as never;
+							yield { failed: `${url}: ${(e as Error).message}` };
 						}
 					}
 				})()

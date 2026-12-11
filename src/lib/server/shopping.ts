@@ -1,6 +1,6 @@
 import { all, get, run, tx, uid } from './db';
 import { getRecipe } from './recipes';
-import { builtinAisle, foodKey, foodRecord, metaFor, normalizeIngredient, physicalUnit, unitKey } from './foods';
+import { builtinAisle, foodKey, foodRecord, invalidate as invalidateFoods, metaFor, normalizeIngredient, physicalUnit, unitKey } from './foods';
 import { convertTo } from '$lib/format';
 import { parseIngredient } from '$lib/parse';
 import { setAisle } from './organize';
@@ -234,9 +234,15 @@ function readItemText(text: string) {
 /** Apply a batch of item changes in order. Returns how many were applied (a replayed add is skipped). */
 export function applyListOps(listId: string, ops: ListOp[]): number {
 	let n = 0;
-	tx(() => {
-		for (const o of ops.slice(0, 500)) if (applyOp(listId, o)) n++;
-	});
+	try {
+		tx(() => {
+			for (const o of ops.slice(0, 500)) if (applyOp(listId, o)) n++;
+		});
+	} catch (e) {
+		// A remembered aisle may already be in the food cache; the rollback undid it in the database.
+		invalidateFoods();
+		throw e;
+	}
 	return n;
 }
 

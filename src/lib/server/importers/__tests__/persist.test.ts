@@ -47,6 +47,13 @@ describe('saving an imported recipe', () => {
 		expect(await persistImportedRecipe(recipe('a'), { ...ctx, duplicates: 'skip' })).toMatchObject({ id: first.id, outcome: 'skipped' });
 	});
 
+	it('saves a recipe once when another import saves it during the photo download', async () => {
+		const other = recipe('race');
+		const slow = recipe('race', { image: async () => (await persistImportedRecipe(other, { ...ctx, duplicates: 'skip' }), JPG) });
+		expect(await persistImportedRecipe(slow, { ...ctx, duplicates: 'skip' })).toMatchObject({ outcome: 'skipped', image: false });
+		expect(all("SELECT id FROM recipes WHERE external_id = 'race'")).toHaveLength(1);
+	});
+
 	it('keeps the recipe when its photo can’t be fetched', async () => {
 		const saved = await persistImportedRecipe(recipe('c', { image: () => Promise.reject(new Error('offline')) }), ctx);
 		expect(saved).toMatchObject({ outcome: 'created', image: false });

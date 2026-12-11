@@ -341,8 +341,14 @@ export function removeRecipe(id: string): boolean {
 	if (!r) return false;
 	const files = all<{ file: string }>('SELECT file FROM recipe_assets WHERE recipe_id = ?', id).map((a) => a.file);
 	run('DELETE FROM recipes WHERE id = ?', id);
-	removeImage(r.image);
-	for (const f of files) removeAsset(f);
+	// The recipe is gone either way; a file that can't be deleted is left for Maintenance's unused-file cleanup.
+	for (const remove of [() => removeImage(r.image), ...files.map((f) => () => removeAsset(f))]) {
+		try {
+			remove();
+		} catch (e) {
+			console.warn(`Couldn't delete a file of recipe ${r.slug}: ${(e as Error).message}`);
+		}
+	}
 	emit('recipe.deleted', { slug: r.slug, name: r.name });
 	return true;
 }

@@ -91,6 +91,12 @@ describe('download', async () => {
 		s.close();
 	});
 
+	it.skipIf(!host)('asks for an uncompressed answer', async () => {
+		const s = await serve((req, res) => res.writeHead(200).end(String(req.headers['accept-encoding'])));
+		await expect(download(s.url).then((r) => r.body.toString())).resolves.toBe('identity');
+		s.close();
+	});
+
 	it.skipIf(!host)('won’t be redirected to a blocked address', async () => {
 		const s = await serve((_req, res) => res.writeHead(301, { location: 'http://169.254.169.254/latest/meta-data/' }).end());
 		await expect(download(s.url)).rejects.toThrow(/won’t send requests/);

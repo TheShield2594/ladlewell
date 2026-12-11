@@ -3,6 +3,7 @@ import { saveRecipe, setRecipeImage, setUserRecipe } from '../recipes';
 import { removeImage, storeImage } from '../images';
 import { emit } from '../webhooks';
 import { createList } from '../shopping';
+import { invalidate as invalidateFoods } from '../foods';
 import { isFailure, type ImportBundle, type ImportOptions, type ImportedRecipe } from './types';
 import { isZip, isGzip, json, text, unzip, type Files } from './zip';
 import { isMealieBackup, looksLikeMealieRecipe, mealieBackup, mealieExport, mealieJson } from './mealie';
@@ -183,16 +184,19 @@ export interface Persisted {
  * The photo is fetched first, so a slow or failing download leaves nothing half written.
  */
 export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistContext): Promise<Persisted> {
-	const existing = get<{ id: string; image: string | null }>(
-		'SELECT id, image FROM recipes WHERE import_source LIKE ? AND external_id = ?', ctx.source.split('-')[0] + '%', item.externalId
-	);
-	if (existing && ctx.duplicates === 'skip') return { id: existing.id, outcome: 'skipped', image: false };
-	const updating = !!existing && ctx.duplicates === 'update';
+	const find = () =>
+		get<{ id: string; image: string | null }>('SELECT id, image FROM recipes WHERE import_source LIKE ? AND external_id = ?', ctx.source.split('-')[0] + '%', item.externalId);
+	const known = find();
+	if (known && ctx.duplicates === 'skip') return { id: known.id, outcome: 'skipped', image: false };
 	const bytes = await resolveImage(item.image);
 	const photo: { name: string | null } = { name: null };
-	let id: string;
+	let saved: Persisted & { oldImage: string | null };
 	try {
-		id = tx(() => {
+		// Looked up again inside the transaction: another import may have saved this recipe during the download.
+		saved = tx(() => {
+			const existing = find();
+			if (existing && ctx.duplicates === 'skip') return { id: existing.id, outcome: 'skipped' as const, image: false, oldImage: null };
+			const updating = !!existing && ctx.duplicates === 'update';
 			const { id } = saveRecipe(item.draft, { id: updating ? existing.id : undefined, userId: ctx.userId, importSource: ctx.source, externalId: item.externalId, slug: item.slug });
 			if (bytes) {
 				photo.name = storeImage(id, bytes);
@@ -205,14 +209,16 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 					run("INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, at) VALUES (?,?,?,?,?,?, coalesce(?, datetime('now')))",
 						uid(), id, ctx.userId, j.kind, j.subject, j.body, sqlTime(j.at));
 			}
-			return id;
+			return { id, outcome: updating ? ('updated' as const) : ('created' as const), image: !!photo.name, oldImage: updating ? existing.image : null };
 		});
 	} catch (e) {
 		removeImage(photo.name);
+		// Saving a recipe can teach the food cache substitutes the rollback just undid.
+		invalidateFoods();
 		throw e;
 	}
-	if (updating && photo.name && existing.image && existing.image !== photo.name) removeImage(existing.image);
-	return { id, outcome: updating ? 'updated' : 'created', image: !!photo.name };
+	if (photo.name && saved.oldImage && saved.oldImage !== photo.name) removeImage(saved.oldImage);
+	return { id: saved.id, outcome: saved.outcome, image: saved.image };
 }
 
 export async function applyBundle(importId: string, bundle: ImportBundle, userId: string, options: ImportOptions, p: Progress) {
