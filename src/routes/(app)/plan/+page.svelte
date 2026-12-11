@@ -129,15 +129,15 @@
 				</header>
 				<ul>
 					{#each d.entries as e (e.id)}
-						<li class="entry" draggable="true" ondragstart={() => (dragging = e.id)} ondragend={() => (dragging = null)}>
+						<li class="entry" class:note={!e.slug} draggable="true" ondragstart={() => (dragging = e.id)} ondragend={() => (dragging = null)}>
 							{#if e.slug}
-								<a href="/r/{e.slug}" class="thumb"><Plate src={e.image} /></a>
-								<div class="stack" style="gap:0;flex:1;min-width:0"><span class="eyebrow">{label(e.meal)}</span><a href="/r/{e.slug}" class="nm serif">{e.name}</a></div>
-								<a class="icon-btn sm" href="/r/{e.slug}/cook" aria-label={t('Cook {name}', { name: e.name })}><Icon name="play" size={14} /></a>
+								<a href="/r/{e.slug}" class="thumb"><Plate src={e.image} small /></a>
+								<div class="txt"><span class="eyebrow">{label(e.meal)}</span><a href="/r/{e.slug}" class="nm serif">{e.name}</a></div>
+								<a class="icon-btn sm cook" href="/r/{e.slug}/cook" aria-label={t('Cook {name}', { name: e.name })}><Icon name="play" size={14} /></a>
 							{:else}
-								<div class="stack" style="gap:0;flex:1"><span class="eyebrow">{label(e.meal)}</span><span class="nm serif">{e.title}</span>{#if e.note}<span class="small muted">{e.note}</span>{/if}</div>
+								<div class="txt"><span class="eyebrow">{label(e.meal)}</span><span class="nm serif">{e.title}</span>{#if e.note}<span class="small muted sub">{e.note}</span>{/if}</div>
 							{/if}
-							<form method="POST" action="?/remove" use:enhance><input type="hidden" name="id" value={e.id} /><button class="icon-btn sm" aria-label={t('Remove')}><Icon name="x" size={14} /></button></form>
+							<form class="rm" method="POST" action="?/remove" use:enhance><input type="hidden" name="id" value={e.id} /><button class="icon-btn sm" aria-label={t('Remove')}><Icon name="x" size={14} /></button></form>
 						</li>
 					{/each}
 				</ul>
@@ -170,13 +170,26 @@
 <style>
 	.week { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 	@media (min-width: 1700px) { .week { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
-	.day { display: grid; grid-template-rows: auto 1fr auto; gap: 8px; padding: 14px 12px; border-radius: var(--r); border: 1px solid var(--line); min-height: 220px; background: color-mix(in srgb, var(--surface) 45%, transparent); }
+	.day { container: day / inline-size; display: grid; grid-template-rows: auto 1fr auto; gap: 8px; padding: 14px 12px; border-radius: var(--r); border: 1px solid var(--line); min-height: 220px; background: color-mix(in srgb, var(--surface) 45%, transparent); }
 	.day.today { background: var(--surface); border-color: var(--text); }
 	.day.drop { outline: 1px dashed var(--line-strong); }
 	.day h3 { font-size: 17px; }
 	ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; align-content: start; }
 	.entry { min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 12px; background: var(--cream); border: 1px solid var(--line); cursor: grab; }
 	.thumb { width: 40px; flex: none; }
+	.txt { display: grid; flex: 1; min-width: 0; }
+	/* Narrow day columns: put the name on its own full-width line under thumb, meal and actions,
+	   instead of squeezing it to one truncated word beside them. */
+	@container day (max-width: 240px) {
+		.entry { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; column-gap: 6px; row-gap: 6px; }
+		.entry .txt { display: contents; }
+		.entry .thumb, .entry .eyebrow, .entry .cook, .entry .rm { grid-row: 1; }
+		.entry .eyebrow { grid-column: 2; }
+		.entry.note .eyebrow { grid-column: 1 / 3; }
+		.entry .cook { grid-column: 3; }
+		.entry .rm { grid-column: 4; }
+		.entry .nm, .entry .sub { grid-column: 1 / -1; padding: 0 2px; }
+	}
 	.nm { font-size: 14px; line-height: 1.25; text-decoration: none; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 	.icon-btn.sm { width: 28px; height: 28px; flex: none; }
 	.eyebrow { font-size: 10px; }

@@ -10,7 +10,7 @@
 <div class="page stack" style="gap:24px">
 	<div class="spread">
 		<div class="stack" style="gap:6px"><h1>{t('Cookbooks')}</h1><p class="muted">{t('Shelves that fill themselves from your tags and categories.')}</p></div>
-		<a class="btn solid" href="/cookbooks/new"><Icon name="plus" size={18} /> {t('New cookbook')}</a>
+		{#if data.books.length}<a class="btn solid" href="/cookbooks/new"><Icon name="plus" size={18} /> {t('New cookbook')}</a>{/if}
 	</div>
 	{#if data.books.length}
 		<div class="books">

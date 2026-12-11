@@ -69,7 +69,7 @@
 				{#each m.items as e (e.id)}
 					<li class="entry">
 						<span class="dot" class:made={e.kind === 'made'}></span>
-						<a class="thumb" href="/r/{e.recipe.slug}" tabindex="-1" aria-hidden="true"><Plate src={e.recipe.image} /></a>
+						<a class="thumb" href="/r/{e.recipe.slug}" tabindex="-1" aria-hidden="true"><Plate src={e.recipe.image} small /></a>
 						<div class="stack body">
 							<div class="spread top">
 								<span><a class="serif rname" href="/r/{e.recipe.slug}">{e.recipe.name}</a></span>

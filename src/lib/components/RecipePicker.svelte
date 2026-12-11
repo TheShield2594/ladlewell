@@ -29,7 +29,7 @@
 	<div class="search"><Icon name="search" size={18} /><input bind:this={input} bind:value={q} placeholder={t('Find a recipe')} onkeydown={(e) => e.key === 'Escape' && onclose()} /></div>
 	<ul>
 		{#each items as r (r.id)}
-			<li><span class="thumb"><Plate src={r.image} /></span>{@render pick(r)}</li>
+			<li><span class="thumb"><Plate src={r.image} small /></span>{@render pick(r)}</li>
 		{/each}
 	</ul>
 	{@render pick(null)}

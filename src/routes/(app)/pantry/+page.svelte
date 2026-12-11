@@ -107,7 +107,7 @@
 		<div class="ideas">
 			{#each data.ideas as r (r.slug)}
 				<a class="idea card" href="/r/{r.slug}">
-					<span class="thumb"><Plate src={r.image} /></span>
+					<span class="thumb"><Plate src={r.image} small /></span>
 					<span class="stack" style="gap:4px">
 						<span class="serif nm2">{r.name}</span>
 						<span class="small">{#if r.missing.length}<span class="muted">{t('Missing:')}</span> {r.missing.join(', ')}{:else}<b>{t('You have every ingredient')}</b>{/if}</span>

@@ -142,7 +142,7 @@
 	{/if}
 
 	<section class="stack" style="gap:16px">
-		<div class="spread">
+		<div class="spread wrap">
 			<h2>{data.filtered ? t('Results') : t('Your recipes')} <span class="muted small sans">{data.results.total}</span></h2>
 			<div class="row" style="gap:8px">
 			<button class="btn sm ghost" onclick={() => { selecting = !selecting; selected = []; }} aria-pressed={selecting}>{selecting ? t('Done') : t('Select')}</button>

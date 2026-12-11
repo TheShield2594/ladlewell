@@ -137,6 +137,14 @@ button.chip, a.chip { cursor: pointer; }
 	transition: border-color 0.15s, box-shadow 0.15s;
 }
 .textarea { min-height: 96px; resize: vertical; line-height: 1.5; }
+.input[type='file'] { padding: 6px 8px; font-size: 14px; color: var(--muted); }
+input[type='file']::file-selector-button {
+	min-height: 30px; margin-right: 10px; padding: 0 12px;
+	border: 1px solid var(--line-strong); border-radius: 8px; background: transparent; color: var(--text);
+	font-family: var(--serif); font-size: 14px; letter-spacing: 0.04em; cursor: pointer;
+	transition: background 0.2s var(--ease);
+}
+input[type='file']::file-selector-button:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
 .input:focus, .select:focus, .textarea:focus { outline: none; border-color: var(--text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ember) 20%, transparent); }
 
 .card { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow); }
@@ -158,6 +166,9 @@ button.chip, a.chip { cursor: pointer; }
 .stack { display: grid; gap: 16px; }
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .spread { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+/* A heading with its controls: on narrow screens the controls drop below instead of squeezing the heading. */
+.spread.wrap { flex-wrap: wrap; row-gap: 8px; }
+.spread.wrap > h2 { white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
 	*, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

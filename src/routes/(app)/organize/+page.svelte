@@ -175,7 +175,8 @@
 	.inline:focus { outline: none; border-color: var(--text); background: var(--surface); }
 	.aisle { width: 170px; min-height: 34px; padding: 4px 10px; font-size: 14px; }
 	.select.sm { min-height: 34px; padding: 4px 8px; width: auto; }
-	.rows.card { padding-top: 8px; padding-bottom: 8px; }
+	/* .rows resets padding after .pane in app.css, so restate the side inset here. */
+	.rows.card { padding: 8px clamp(12px, 2.5vw, 20px); }
 	.wrap { flex-wrap: wrap; }
 	.details { flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 8px 4px 12px; }
 	.details .wide, .details > .row { grid-column: 1 / -1; }

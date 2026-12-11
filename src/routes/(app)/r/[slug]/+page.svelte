@@ -172,7 +172,7 @@
 
 			{#if r.ingredients.length}
 				<section class="stack" style="gap:6px">
-					<div class="spread">
+					<div class="spread wrap">
 						<h2>{t('Ingredients')}</h2>
 						<div class="row" style="gap:8px">
 						{#if hasConvertible}
@@ -405,7 +405,7 @@
 	.uses { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 	.uses li { font-size: 13px; padding: 3px 10px; border-radius: 999px; background: var(--blush-2, var(--blush)); color: var(--ink-2); }
 	.timer { height: 30px; font-size: 13px; justify-self: start; }
-	.note { padding: 14px 16px; border-left: 2px solid var(--ember); background: color-mix(in srgb, var(--surface) 60%, transparent); border-radius: 0 10px 10px 0; }
+	.note { padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--ember) 35%, transparent); background: color-mix(in srgb, var(--ember) 6%, var(--surface)); border-radius: 12px; }
 	.note p { white-space: pre-wrap; }
 	.journal { border-top: 1px solid var(--line); padding-top: 24px; }
 	.entry { display: flex; gap: 12px; align-items: flex-start; }
@@ -417,6 +417,7 @@
 	.assets .leader a { text-decoration: none; }
 	.extras .amt { white-space: normal; overflow-wrap: anywhere; text-align: right; max-width: 65%; }
 	.attach .input { flex: 1; min-width: 160px; }
+	@media (max-width: 640px) { .attach .input[type='file'] { flex-basis: 100%; } }
 	.made-form { padding: 14px; }
 	.subs { display: block; font-family: var(--sans); font-size: 13px; color: var(--muted); }
 	.have { color: var(--ember); display: inline-grid; place-items: center; transform: translateY(2px); }
