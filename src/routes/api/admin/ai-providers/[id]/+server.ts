@@ -1,6 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { deleteProvider, saveProvider } from '$lib/server/ai';
-import { adminOnly, findProvider, providerInput, publicProvider } from '$lib/server/ai-api';
+import { findProvider, providerInput, publicProvider } from '$lib/server/ai-api';
+import { requireAdmin } from '$lib/server/guards';
 
 const editable = (id: string) => {
 	const p = findProvider(id);
@@ -10,7 +11,7 @@ const editable = (id: string) => {
 };
 
 export const GET = ({ params, locals }) => {
-	adminOnly(locals);
+	requireAdmin(locals, 'Only admins can manage AI providers.');
 	const p = findProvider(params.id);
 	if (!p) throw error(404, 'No such provider');
 	return json(publicProvider(p));
@@ -18,7 +19,7 @@ export const GET = ({ params, locals }) => {
 
 /** Change a provider; fields left out keep their values. */
 export const PUT = async ({ params, locals, request }) => {
-	adminOnly(locals);
+	requireAdmin(locals, 'Only admins can manage AI providers.');
 	const p = editable(params.id);
 	// Removed while the request arrived: don't bring it back under a new id.
 	if (!saveProvider(p.id, providerInput(await request.json().catch(() => null), p))) throw error(404, 'No such provider');
@@ -26,7 +27,7 @@ export const PUT = async ({ params, locals, request }) => {
 };
 
 export const DELETE = ({ params, locals }) => {
-	adminOnly(locals);
+	requireAdmin(locals, 'Only admins can manage AI providers.');
 	deleteProvider(editable(params.id).id);
 	return new Response(null, { status: 204 });
 };

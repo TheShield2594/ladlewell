@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { translate } from '$lib/i18n/core';
+import { refused } from '$lib/server/guards';
 import { mailReady, trySend } from '$lib/server/mail';
 import { siteSettings } from '$lib/server/settings';
 import {
@@ -25,7 +26,7 @@ export const load = ({ locals }) => {
 };
 
 /** Refuse an action someone without the right may still post by hand. */
-const refuse = (locale: string) => fail(403, { memberError: translate(locale, 'You don’t have permission to do that.') });
+const refuse = (locals: App.Locals) => refused(locals, 'memberError');
 
 /** The household a form names, or the first one if it names none that exists. */
 const household = (f: FormData) => {
@@ -35,7 +36,7 @@ const household = (f: FormData) => {
 
 export const actions = {
 	add: async ({ request, locals }) => {
-		if (!locals.user!.isAdmin) return refuse(locals.locale);
+		if (!locals.user!.isAdmin) return refuse(locals);
 		const f = await request.formData();
 		const email = String(f.get('email') ?? '').trim();
 		const name = String(f.get('name') ?? '').trim() || email.split('@')[0];
@@ -50,7 +51,7 @@ export const actions = {
 	},
 	invite: async ({ request, locals, url }) => {
 		const me = locals.user!;
-		if (!me.can.invite && !me.can.manageHousehold) return refuse(locals.locale);
+		if (!me.can.invite && !me.can.manageHousehold) return refuse(locals);
 		const f = await request.formData();
 		const uses = Math.min(50, Math.max(1, Number(f.get('uses')) || 1));
 		const to = String(f.get('to') ?? '').trim();
@@ -67,7 +68,7 @@ export const actions = {
 	},
 	revokeInvite: async ({ request, locals }) => {
 		const me = locals.user!;
-		if (!me.can.invite && !me.can.manageHousehold) return refuse(locals.locale);
+		if (!me.can.invite && !me.can.manageHousehold) return refuse(locals);
 		const token = String((await request.formData()).get('token'));
 		revokeInvite(me, token);
 	},
@@ -75,7 +76,7 @@ export const actions = {
 		const f = await request.formData();
 		const target = findMember(String(f.get('id')));
 		if (!target) return fail(404);
-		if (!canEditPermissions(locals.user!, target)) return refuse(locals.locale);
+		if (!canEditPermissions(locals.user!, target)) return refuse(locals);
 		setPermissions(target.id, Object.fromEntries(PERMISSIONS.map((k) => [k, f.get(k) === 'on'])));
 		return { permissionsSaved: target.id };
 	},
@@ -83,12 +84,12 @@ export const actions = {
 		const id = String((await request.formData()).get('id'));
 		const target = findMember(id);
 		if (!target) return fail(404);
-		if (!canEditPermissions(locals.user!, target)) return refuse(locals.locale);
+		if (!canEditPermissions(locals.user!, target)) return refuse(locals);
 		unlockUser(id);
 		return { unlocked: id };
 	},
 	reset: async ({ request, url, locals }) => {
-		if (!locals.user!.isAdmin) return refuse(locals.locale);
+		if (!locals.user!.isAdmin) return refuse(locals);
 		const f = await request.formData();
 		const id = String(f.get('id'));
 		const u = findMember(id);
@@ -104,18 +105,18 @@ export const actions = {
 		return { resetFor: u.name, resetToken, resetMailed: problem ? undefined : u.email, mailError: problem ?? undefined };
 	},
 	role: async ({ request, locals }) => {
-		if (!locals.user!.isAdmin) return refuse(locals.locale);
+		if (!locals.user!.isAdmin) return refuse(locals);
 		const f = await request.formData();
 		if (!setAdmin(String(f.get('id')), f.get('admin') === '1')) return fail(400, { memberError: translate(locals.locale, 'Someone has to stay an admin.') });
 	},
 	moveMember: async ({ request, locals }) => {
-		if (!locals.user!.isAdmin) return refuse(locals.locale);
+		if (!locals.user!.isAdmin) return refuse(locals);
 		const f = await request.formData();
 		moveMember(String(f.get('id')), household(f));
 	},
 	preferences: async ({ request, locals }) => {
 		const me = locals.user!;
-		if (!me.can.manageHousehold) return refuse(locals.locale);
+		if (!me.can.manageHousehold) return refuse(locals);
 		const f = await request.formData();
 		const id = me.isAdmin ? household(f) : me.householdId;
 		setHouseholdPreferences(id, {
@@ -125,25 +126,25 @@ export const actions = {
 		return { preferencesSaved: id };
 	},
 	addHousehold: async ({ request, locals }) => {
-		if (!locals.user!.isAdmin) return refuse(locals.locale);
+		if (!locals.user!.isAdmin) return refuse(locals);
 		const name = String((await request.formData()).get('name') ?? '').trim();
 		if (!name) return fail(400, { householdError: translate(locals.locale, 'Name the household.') });
 		addHousehold(name);
 	},
 	renameHousehold: async ({ request, locals }) => {
-		if (!locals.user!.isAdmin) return refuse(locals.locale);
+		if (!locals.user!.isAdmin) return refuse(locals);
 		const f = await request.formData();
 		renameHousehold(String(f.get('id')), String(f.get('name') ?? ''));
 	},
 	deleteHousehold: async ({ request, locals }) => {
-		if (!locals.user!.isAdmin) return refuse(locals.locale);
+		if (!locals.user!.isAdmin) return refuse(locals);
 		const id = String((await request.formData()).get('id'));
 		const result = deleteHousehold(id);
 		if (result === 'first') return fail(400, { householdError: translate(locals.locale, 'The first household can’t be deleted.') });
 		if (result === 'occupied') return fail(400, { householdError: translate(locals.locale, 'Move its members to another household first.') });
 	},
 	remove: async ({ request, locals }) => {
-		if (!locals.user!.isAdmin) return refuse(locals.locale);
+		if (!locals.user!.isAdmin) return refuse(locals);
 		const id = String((await request.formData()).get('id'));
 		if (id === locals.user!.id) return fail(400, { memberError: translate(locals.locale, 'You can’t remove yourself.') });
 		removeMember(id);

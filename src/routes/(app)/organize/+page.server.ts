@@ -5,10 +5,10 @@ import { SEED_LANGUAGES, seedDefaults } from '$lib/server/seed';
 import { translate } from '$lib/i18n/core';
 
 import type { Permission } from '$lib/server/auth';
+import { refused } from '$lib/server/guards';
 
 /** Categories, tags and tools need "organize"; foods, units and aisles need "manage" (data management). */
-const denied = (locals: App.Locals, need: Permission) =>
-	locals.user!.can[need] ? null : fail(403, { error: translate(locals.locale, 'You don’t have permission to do that.') });
+const denied = (locals: App.Locals, need: Permission) => (locals.user!.can[need] ? null : refused(locals));
 
 const TABS = ['categories', 'tags', 'tools', 'foods', 'units', 'aisles'] as const;
 const KIND: Record<string, TermKind> = { categories: 'category', tags: 'tag', tools: 'tool' };
