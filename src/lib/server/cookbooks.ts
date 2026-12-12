@@ -23,7 +23,9 @@ export interface Cookbook {
 
 type Viewer = { isAdmin: boolean; householdId: string };
 
-const row = (r: Record<string, any>): Cookbook => ({
+type Row = { id: string; slug: string; name: string; description: string; position: number; filter: string; household_id: string | null; public: number };
+
+const row = (r: Row): Cookbook => ({
 	id: r.id, slug: r.slug, name: r.name, description: r.description, position: r.position, filter: JSON.parse(r.filter || '{}'),
 	householdId: r.household_id ?? null, public: !!r.public
 });
@@ -31,16 +33,16 @@ const row = (r: Record<string, any>): Cookbook => ({
 /** The cookbooks a person sees: their household's and, unless it keeps a separate library, the shared ones. Without a viewer, all of them. */
 export const cookbooks = (viewer?: Viewer) =>
 	(viewer
-		? all<Record<string, any>>(
-				`SELECT * FROM cookbooks WHERE ${householdPreferences(viewer.householdId).separateLibrary ? '' : 'household_id IS NULL OR '}household_id = ? ORDER BY position, name`,
+		? all<Row>(
+				`SELECT id, slug, name, description, position, filter, household_id, public FROM cookbooks WHERE ${householdPreferences(viewer.householdId).separateLibrary ? '' : 'household_id IS NULL OR '}household_id = ? ORDER BY position, name`,
 				viewer.householdId
 			)
-		: all<Record<string, any>>('SELECT * FROM cookbooks ORDER BY position, name')
+		: all<Row>('SELECT id, slug, name, description, position, filter, household_id, public FROM cookbooks ORDER BY position, name')
 	).map(row);
 
 /** One cookbook, if the viewer may see it (admins may see any, except across a separate library). */
 export function cookbook(slug: string, viewer?: Viewer) {
-	const r = get<Record<string, any>>('SELECT * FROM cookbooks WHERE slug = ?', slug);
+	const r = get<Row>('SELECT id, slug, name, description, position, filter, household_id, public FROM cookbooks WHERE slug = ?', slug);
 	if (!r) return null;
 	if (viewer && !libraryVisible(r.household_id, viewer.householdId)) return null;
 	if (viewer && !viewer.isAdmin && r.household_id && r.household_id !== viewer.householdId) return null;

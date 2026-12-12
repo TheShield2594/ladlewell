@@ -25,7 +25,7 @@ export interface AiProvider {
 export const AI_TASKS = ['parse', 'import', 'image'] as const;
 export type AiTask = (typeof AI_TASKS)[number];
 
-const obj = (v: unknown): Record<string, any> => {
+const obj = (v: unknown): Record<string, unknown> => {
 	try {
 		const o = typeof v === 'string' ? JSON.parse(v) : v;
 		return o && typeof o === 'object' && !Array.isArray(o) ? o : {};

@@ -317,8 +317,10 @@ function findByExternal(ext: string, householdId: string): string | null {
 	return get<{ id: string }>(`SELECT r.id FROM recipes r WHERE r.external_id = ? AND ${v.sql}`, ext, ...v.params)?.id ?? null;
 }
 
+type ImportRow = { id: string; source: string; status: string; summary: string | null; log: string; created_at: string; finished_at: string | null };
+
 export function getImport(id: string) {
-	const r = get<Record<string, any>>('SELECT * FROM imports WHERE id = ?', id);
+	const r = get<ImportRow>('SELECT * FROM imports WHERE id = ?', id);
 	if (!r) return null;
 	return { id: r.id, source: r.source, status: r.status as 'running' | 'done' | 'failed', summary: r.summary ? (JSON.parse(r.summary) as Progress) : null, log: JSON.parse(r.log) as string[], createdAt: r.created_at, finishedAt: r.finished_at };
 }
