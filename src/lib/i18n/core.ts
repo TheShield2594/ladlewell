@@ -13,49 +13,18 @@ import hu from './hu.json';
 import uk from './uk.json';
 import ja from './ja.json';
 import zh from './zh.json';
+import { setServerCatalogs } from './catalog';
 
 /**
- * Translations use the English text as the key: `t('Add to list')`.
- * Placeholders are `{name}`: `t('{n} recipes', { n })`. A missing translation falls back to English.
- * Catalogs live next to this file; `npm run i18n` lists keys that are missing from them.
+ * The server's half of i18n: every catalog, statically imported, so `translate()` (re-exported from
+ * catalog.ts) can speak any language on the server — see `npm run i18n` for keys a catalog is missing.
+ * The browser goes through index.ts and never reaches this file, which is what keeps the other
+ * fourteen catalogs out of the client bundle.
  */
-export const LOCALES = [
-	{ code: 'en', name: 'English' },
-	{ code: 'de', name: 'Deutsch' },
-	{ code: 'es', name: 'Español' },
-	{ code: 'fr', name: 'Français' },
-	{ code: 'it', name: 'Italiano' },
-	{ code: 'nl', name: 'Nederlands' },
-	{ code: 'pt', name: 'Português' },
-	{ code: 'pl', name: 'Polski' },
-	{ code: 'cs', name: 'Čeština' },
-	{ code: 'hu', name: 'Magyar' },
-	{ code: 'sv', name: 'Svenska' },
-	{ code: 'da', name: 'Dansk' },
-	{ code: 'nb', name: 'Norsk bokmål' },
-	{ code: 'uk', name: 'Українська' },
-	{ code: 'ja', name: '日本語' },
-	{ code: 'zh', name: '简体中文' }
-] as const;
-export type Locale = (typeof LOCALES)[number]['code'];
-
 const catalogs: Record<string, Record<string, string>> = { de, es, fr, it, nl, pt, pl, sv, da, nb, cs, hu, uk, ja, zh };
-export const isLocale = (l: unknown): l is Locale => LOCALES.some((x) => x.code === l);
+setServerCatalogs(catalogs);
 
-export type Params = Record<string, string | number | null | undefined>;
+/** One locale's catalog, as the root layout ships it in `page.data`. English: none — the key is the text. */
+export const catalogFor = (locale: string | null | undefined): Record<string, string> => (locale && catalogs[locale]) || {};
 
-export function translate(locale: string | null | undefined, key: string, params?: Params): string {
-	const s = (locale && catalogs[locale]?.[key]) || key;
-	return params ? s.replace(/\{(\w+)\}/g, (m, k) => (params[k] ?? m) + '') : s;
-}
-
-/** Best match from an Accept-Language header. */
-export function fromAcceptLanguage(header: string | null): Locale {
-	for (const part of (header ?? '').split(',')) {
-		const lang = part.split(';')[0].trim().toLowerCase().split('-')[0];
-		// Norwegian comes as no, nb or nn; Bokmål is the catalog.
-		const code = lang === 'no' || lang === 'nn' ? 'nb' : lang;
-		if (isLocale(code)) return code;
-	}
-	return 'en';
-}
+export * from './catalog';

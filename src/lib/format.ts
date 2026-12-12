@@ -1,5 +1,5 @@
 import type { Ingredient, IngredientMeta } from './types';
-import { translate, type Params } from '$lib/i18n/core';
+import { translate, type Params } from '$lib/i18n/catalog';
 
 const FRACTIONS: [number, string][] = [
 	[1 / 8, '⅛'], [1 / 4, '¼'], [1 / 3, '⅓'], [3 / 8, '⅜'], [1 / 2, '½'],
