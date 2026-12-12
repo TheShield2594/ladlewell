@@ -1,4 +1,5 @@
 import { all, get, run, tx, uid } from './db';
+import { jsonListStrict } from './json';
 import { slugify } from '$lib/format';
 import { cleanExtras } from '$lib/extras';
 import { importFoodSubstitutes, metaFor, normalizeIngredient } from './foods';
@@ -230,7 +231,7 @@ export function getRecipe(slugOrId: string, userId?: string | null): Recipe | nu
 			(i): Ingredient => ({
 				section: i.section, quantity: i.quantity, unit: i.unit, food: i.food, note: i.note, originalText: i.original_text,
 				...(i.ref_slug ? { refSlug: i.ref_slug, refName: i.ref_name } : {}),
-				...(i.substitutes ? { substitutes: JSON.parse(i.substitutes) } : {}),
+				...(i.substitutes ? { substitutes: jsonListStrict(i.substitutes) } : {}),
 				...withMeta(i.food, i.unit)
 			})
 		),

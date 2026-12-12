@@ -7,6 +7,7 @@
  * Text that matches a record's plural, abbreviation or alias is read as that record.
  */
 import { all, get, run, tx } from './db';
+import { jsonList } from './json';
 import type { Ingredient, IngredientMeta } from '$lib/types';
 import { convertible, converterUnit } from '$lib/format';
 
@@ -33,23 +34,15 @@ export interface LabelRecord {
 	color: string | null;
 }
 
-const list = (v: unknown): string[] => {
-	try {
-		const a = JSON.parse(String(v ?? '[]'));
-		return Array.isArray(a) ? a.map(String).filter((s) => s.trim()) : [];
-	} catch {
-		return [];
-	}
-};
 const clean = (s: unknown) => String(s ?? '').trim().replace(/\s+/g, ' ');
 const key = (s: string) => s.trim().toLowerCase();
 
 type Row = Record<string, any>;
 const toFood = (r: Row): FoodRecord => ({
-	name: r.name, plural: r.plural || null, aliases: list(r.aliases), label: r.label || null, onHand: !!r.on_hand, substitutes: list(r.substitutes)
+	name: r.name, plural: r.plural || null, aliases: jsonList(r.aliases, { trim: true }), label: r.label || null, onHand: !!r.on_hand, substitutes: jsonList(r.substitutes, { trim: true })
 });
 const toUnit = (r: Row): UnitRecord => ({
-	name: r.name, plural: r.plural || null, abbreviation: r.abbreviation || null, useAbbreviation: !!r.use_abbreviation, fraction: !!r.fraction, aliases: list(r.aliases)
+	name: r.name, plural: r.plural || null, abbreviation: r.abbreviation || null, useAbbreviation: !!r.use_abbreviation, fraction: !!r.fraction, aliases: jsonList(r.aliases, { trim: true })
 });
 
 /* ---------- lookup cache: every name a record goes by → the record ---------- */
@@ -303,7 +296,7 @@ export function deleteLabel(name: string) {
 
 function reorderLabels(fn: (order: string[]) => string[]) {
 	for (const l of all<{ id: string; label_order: string }>("SELECT id, label_order FROM shopping_lists WHERE label_order != '[]'")) {
-		const next = [...new Set(fn(list(l.label_order)))];
+		const next = [...new Set(fn(jsonList(l.label_order, { trim: true })))];
 		run('UPDATE shopping_lists SET label_order = ? WHERE id = ?', JSON.stringify(next), l.id);
 	}
 }

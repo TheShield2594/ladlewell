@@ -1,4 +1,5 @@
 import { all, run, uid } from './db';
+import { jsonListStrict } from './json';
 import { isoDate } from '$lib/format';
 import { postJson } from './outbound';
 
@@ -40,7 +41,7 @@ export function emit(event: EventName, data: Record<string, unknown>, householdI
 	const at = new Date().toISOString();
 	for (const h of hooks) {
 		if (householdId && h.household_id !== householdId) continue;
-		if ((JSON.parse(h.events) as string[]).includes(event)) void post(h, { event, at, data });
+		if (jsonListStrict(h.events).includes(event)) void post(h, { event, at, data });
 	}
 }
 
