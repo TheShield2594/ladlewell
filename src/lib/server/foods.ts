@@ -267,8 +267,7 @@ export function saveLabel(name: string, color: string | null) {
 
 /** The aisles Ladlewell guesses on its own. A rename is remembered, so later guesses land in the renamed aisle. */
 export const BUILTIN_AISLES = ['Produce', 'Meat & fish', 'Dairy & eggs', 'Bakery', 'Pantry', 'Frozen', 'Drinks', 'Household'];
-const RENAMED = 'aisle-rename:';
-export const builtinAisle = (name: string) => get<{ value: string }>('SELECT value FROM settings WHERE key = ?', RENAMED + name)?.value ?? name;
+export const builtinAisle = (name: string) => get<{ name: string }>('SELECT name FROM builtin_aisles WHERE builtin = ?', name)?.name ?? name;
 export const builtinAisles = () => BUILTIN_AISLES.map(builtinAisle);
 
 /** Rename a label everywhere: foods, list items and each list's store order. Renaming onto another merges them. */
@@ -282,10 +281,10 @@ export function renameLabel(from: string, to: string) {
 		run('UPDATE foods SET label = ? WHERE label = ? COLLATE NOCASE', n, from);
 		run('UPDATE shopping_items SET aisle = ? WHERE aisle = ? COLLATE NOCASE', n, from);
 		reorderLabels((o) => o.map((x) => (key(x) === key(from) ? n : x)));
-		run('UPDATE settings SET value = ? WHERE key LIKE ? AND value = ? COLLATE NOCASE', n, RENAMED + '%', from);
+		run('UPDATE builtin_aisles SET name = ? WHERE name = ? COLLATE NOCASE', n, from);
 		const builtin = BUILTIN_AISLES.find((b) => key(b) === key(from));
-		if (builtin && !get('SELECT 1 FROM settings WHERE key = ?', RENAMED + builtin)) run('INSERT INTO settings (key, value) VALUES (?, ?)', RENAMED + builtin, n);
-		run('DELETE FROM settings WHERE key LIKE ? AND substr(key, ?) = value', RENAMED + '%', RENAMED.length + 1);
+		if (builtin) run('INSERT OR IGNORE INTO builtin_aisles (builtin, name) VALUES (?, ?)', builtin, n);
+		run('DELETE FROM builtin_aisles WHERE builtin = name');
 	});
 	invalidate();
 }
@@ -296,7 +295,7 @@ export function deleteLabel(name: string) {
 		run('UPDATE foods SET label = NULL WHERE label = ? COLLATE NOCASE', name);
 		run('UPDATE shopping_items SET aisle = NULL WHERE aisle = ? COLLATE NOCASE', name);
 		reorderLabels((o) => o.filter((x) => key(x) !== key(name)));
-		run('DELETE FROM settings WHERE key LIKE ? AND value = ? COLLATE NOCASE', RENAMED + '%', name);
+		run('DELETE FROM builtin_aisles WHERE name = ? COLLATE NOCASE', name);
 	});
 	invalidate();
 }

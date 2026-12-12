@@ -332,6 +332,12 @@ export const MIGRATIONS: string[] = [
 		preferences = coalesce((SELECT value FROM settings WHERE key = 'household:' || households.id), '{}'),
 		kitchen_tools = (SELECT value FROM settings WHERE key = 'tools:' || households.id);
 	DELETE FROM settings WHERE key LIKE 'ical:%' OR key LIKE 'household:%' OR key LIKE 'tools:%';
+	`,
+	/* 12: remembered renames of the built-in aisles were "aisle-rename:<builtin>" rows in settings — the last
+	   domain data there — and move to their own table, so settings holds only site settings */
+	`CREATE TABLE builtin_aisles (builtin TEXT PRIMARY KEY, name TEXT NOT NULL);
+	INSERT INTO builtin_aisles (builtin, name) SELECT substr(key, 14), value FROM settings WHERE key LIKE 'aisle-rename:%';
+	DELETE FROM settings WHERE key LIKE 'aisle-rename:%';
 	`
 ];
 
