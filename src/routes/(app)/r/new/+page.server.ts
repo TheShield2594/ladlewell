@@ -2,8 +2,8 @@ import { fail, redirect } from '@sveltejs/kit';
 import { extractFromHtml, findRecipeNodes, normalizeSchemaRecipe, scrapeUrl } from '$lib/server/importers/schemaorg';
 import { aiEnabled, recipeFromImages, recipeFromPrompt, recipeFromText } from '$lib/server/ai';
 import { sniffImage, MIME } from '$lib/server/images';
-import { saveRecipe, setRecipeImage, slugForSource } from '$lib/server/recipes';
-import { fetchImage, storeImage } from '$lib/server/images';
+import { attachImage, saveRecipe, slugForSource } from '$lib/server/recipes';
+import { fetchImage } from '$lib/server/images';
 import { handleRecipeForm } from '$lib/server/recipe-form';
 import { startImport } from '$lib/server/importers';
 import { parseRecipeText } from '$lib/server/text-recipe';
@@ -59,8 +59,7 @@ export const actions = {
 		const { id, slug } = saveRecipe(scraped.draft, { userId: locals.user!.id, importSource: 'url', externalId: url });
 		if (scraped.imageUrl) {
 			const bytes = await fetchImage(scraped.imageUrl);
-			const name = bytes && storeImage(id, bytes);
-			if (name) setRecipeImage(id, name);
+			if (bytes) attachImage(id, bytes);
 		}
 		throw redirect(303, `/r/${slug}?imported=1`);
 	},

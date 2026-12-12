@@ -1,7 +1,7 @@
 import { all, get, run, tx, uid } from '../db';
-import { householdOf, saveRecipe, setRecipeImage, setUserRecipe } from '../recipes';
+import { attachImage, householdOf, saveRecipe, setUserRecipe } from '../recipes';
 import { recipeWhere } from '../recipe-filter';
-import { removeImage, storeImage } from '../images';
+import { removeImage } from '../images';
 import { emit } from '../webhooks';
 import { createList } from '../shopping';
 import { invalidate as invalidateFoods } from '../foods';
@@ -188,25 +188,19 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 	// Only a recipe the importer's household may see counts as already here: another library's copy is left alone.
 	const v = recipeWhere({ visibleTo: householdOf(ctx.userId) });
 	const find = () =>
-		get<{ id: string; image: string | null }>(
-			`SELECT r.id, r.image FROM recipes r WHERE r.import_source LIKE ? AND r.external_id = ? AND ${v.sql}`, ctx.source.split('-')[0] + '%', item.externalId, ...v.params
-		);
+		get<{ id: string }>(`SELECT r.id FROM recipes r WHERE r.import_source LIKE ? AND r.external_id = ? AND ${v.sql}`, ctx.source.split('-')[0] + '%', item.externalId, ...v.params);
 	const known = find();
 	if (known && ctx.duplicates === 'skip') return { id: known.id, outcome: 'skipped', image: false };
 	const bytes = await resolveImage(item.image);
 	const photo: { name: string | null } = { name: null };
-	let saved: Persisted & { oldImage: string | null };
+	let saved: Persisted;
 	try {
 		// Looked up again inside the transaction: another import may have saved this recipe during the download.
 		saved = tx(() => {
 			const existing = find();
-			if (existing && ctx.duplicates === 'skip') return { id: existing.id, outcome: 'skipped' as const, image: false, oldImage: null };
+			if (existing && ctx.duplicates === 'skip') return { id: existing.id, outcome: 'skipped' as const, image: false };
 			const updating = !!existing && ctx.duplicates === 'update';
 			const { id } = saveRecipe(item.draft, { id: updating ? existing.id : undefined, userId: ctx.userId, importSource: ctx.source, externalId: item.externalId, slug: item.slug });
-			if (bytes) {
-				photo.name = storeImage(id, bytes);
-				if (photo.name) setRecipeImage(id, photo.name);
-			}
 			if (item.rating || item.favorite) setUserRecipe(ctx.userId, id, { rating: item.rating ?? null, favorite: !!item.favorite });
 			if (item.journal?.length) {
 				if (updating) run('DELETE FROM journal WHERE recipe_id = ?', id);
@@ -214,7 +208,11 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 					run("INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, at) VALUES (?,?,?,?,?,?, coalesce(?, datetime('now')))",
 						uid(), id, ctx.userId, j.kind, j.subject, j.body, sqlTime(j.at));
 			}
-			return { id, outcome: updating ? ('updated' as const) : ('created' as const), image: !!photo.name, oldImage: updating ? existing.image : null };
+			// Attached last, so the photo the recipe had before is taken only once the rest of the
+			// save has succeeded: a rollback (a rejected journal entry, say) can't leave the recipe
+			// pointing at a deleted file, and its replaced journal rows are already gone.
+			if (bytes) photo.name = attachImage(id, bytes);
+			return { id, outcome: updating ? ('updated' as const) : ('created' as const), image: !!photo.name };
 		});
 	} catch (e) {
 		removeImage(photo.name);
@@ -222,7 +220,6 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 		invalidateFoods();
 		throw e;
 	}
-	if (photo.name && saved.oldImage && saved.oldImage !== photo.name) removeImage(saved.oldImage);
 	return { id: saved.id, outcome: saved.outcome, image: saved.image };
 }
 

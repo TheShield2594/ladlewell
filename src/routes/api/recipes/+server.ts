@@ -1,7 +1,7 @@
 import { error, json } from '@sveltejs/kit';
-import { getRecipe, listRecipes, queryFromParams, saveRecipe, setRecipeImage } from '$lib/server/recipes';
+import { attachImage, getRecipe, listRecipes, queryFromParams, saveRecipe } from '$lib/server/recipes';
 import { scrapeUrl } from '$lib/server/importers/schemaorg';
-import { fetchImage, storeImage } from '$lib/server/images';
+import { fetchImage } from '$lib/server/images';
 import { emit } from '$lib/server/webhooks';
 import type { RecipeDraft } from '$lib/types';
 import { findTimer, parseIngredient } from '$lib/parse';
@@ -39,8 +39,7 @@ export const POST = async ({ request, locals }) => {
 	const { id, slug } = saveRecipe(draft, { userId: locals.user!.id, importSource: body.url ? 'url' : 'api', externalId: body.url ?? null });
 	if (imageUrl) {
 		const bytes = await fetchImage(imageUrl);
-		const name = bytes && storeImage(id, bytes);
-		if (name) setRecipeImage(id, name);
+		if (bytes) attachImage(id, bytes);
 	}
 	emit('recipe.created', { slug, name: draft.name });
 	return json(getRecipe(id, locals.user!.id), { status: 201 });
