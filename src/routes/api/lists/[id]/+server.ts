@@ -1,0 +1,30 @@
+import { error, json } from '@sveltejs/kit';
+import { applyListOps, labelOrder, listItems, listRecipeRefs, ownList } from '$lib/server/shopping';
+import { emit } from '$lib/server/webhooks';
+import type { ListOp } from '$lib/types';
+
+/** Batched item operations (see ListOp). The list page queues these while offline and replays them in order. */
+export const POST = async ({ params, request, locals }) => {
+	if (!ownList(params.id, locals.user!.householdId)) throw error(404);
+	const ops = await request.json().catch(() => null);
+	if (!Array.isArray(ops)) throw error(400, 'Send a JSON array of operations');
+	applyListOps(params.id, ops as ListOp[]);
+	if (ops.length) emit('shopping.updated', { list: params.id, changes: ops.length }, locals.user!.householdId);
+	return json({ ok: true });
+};
+
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+export const GET = ({ params, locals }) => {
+	const list = ownList(params.id, locals.user!.householdId);
+	if (!list) throw error(404);
+	return json({
+		...list,
+		items: listItems(params.id)
+			// Open first, then by aisle as stored (no aisle first), then position: the order this API has always used.
+			.sort((a, b) => a.checked - b.checked || cmp(a.aisle ?? '', b.aisle ?? '') || a.position - b.position)
+			.map(({ id, checked, quantity, unit, food, note, aisle, position }) => ({ id, checked: !!checked, quantity, unit, food, note, aisle, position })),
+		recipes: listRecipeRefs(params.id).map(({ id, slug, name, scale }) => ({ id, slug, name, scale })),
+		labelOrder: labelOrder(params.id)
+	});
+};

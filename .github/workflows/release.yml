@@ -1,0 +1,120 @@
+name: Release
+
+# Push a version tag (git tag v0.2.0 && git push origin v0.2.0) to build the Docker image,
+# publish it to GitHub Container Registry and create a GitHub release with notes.
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build, e.g. v0.2.0
+        required: true
+
+permissions:
+  contents: read
+
+# One release at a time, so an older tag can't finish last and move the floating tags back.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: node scripts/i18n.mjs --check
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Is this the newest stable release?
+        id: newest
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          top=$(git tag -l 'v*.*.*' | grep -v -- - | sort -V | tail -n1)
+          minor=$(echo "$TAG" | sed -E 's/^v([0-9]+\.[0-9]+)\..*/\1/')
+          top_minor=$(git tag -l "v$minor.*" | grep -v -- - | sort -V | tail -n1)
+          stable=$([[ "$TAG" == *-* ]] && echo false || echo true)
+          echo "latest=$([[ $stable == true && "$TAG" == "$top" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "minor=$([[ $stable == true && "$TAG" == "$top_minor" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          # GHCR needs a lower-case image name.
+          images: ${{ env.IMAGE }}
+          # Floating tags only move forward: `latest` goes to the newest stable tag, `X.Y` to the
+          # newest stable tag of that minor. Rebuilding an older tag republishes its exact version only.
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}},value=${{ inputs.tag || github.ref_name }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.tag || github.ref_name }},enable=${{ steps.newest.outputs.minor == 'true' }}
+            type=raw,value=latest,enable=${{ steps.newest.outputs.latest == 'true' }}
+          labels: |
+            org.opencontainers.image.title=Ladlewell
+            org.opencontainers.image.description=A calm, self-hosted recipe keeper, cook-along timer, meal planner and shopping list.
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  release:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          image="ghcr.io/${REPO,,}"
+          notes=$(printf 'Docker image: `%s:%s`, for linux/amd64 and linux/arm64.\n\n```bash\ndocker pull %s:%s\n```\n' "$image" "${TAG#v}" "$image" "${TAG#v}")
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release $TAG already exists"
+          else
+            gh release create "$TAG" --repo "$REPO" --title "$TAG" --generate-notes --notes "$notes"
+          fi

@@ -1,0 +1,328 @@
+import { all, get, run, tx, uid } from '../db';
+import { attachImage, householdOf, saveRecipe, setUserRecipe } from '../recipes';
+import { recipeWhere } from '../recipe-filter';
+import { removeImage } from '../images';
+import { emit } from '../webhooks';
+import { createList } from '../shopping';
+import { invalidate as invalidateFoods } from '../foods';
+import { isFailure, type ImportBundle, type ImportOptions, type ImportedRecipe } from './types';
+import { isZip, isGzip, json, text, unzip, type Files } from './zip';
+import { isMealieBackup, looksLikeMealieRecipe, mealieBackup, mealieExport, mealieJson } from './mealie';
+import { isNextcloud, nextcloud, schemaJson } from './schemaorg';
+import { csv, isPaprika, isTandoor, paprika, tandoor } from './others';
+import { chowdown, cookn, copyMeThat, isChowdown, isCookn, isCopyMeThat, isMyRecipeBox, isRecipeKeeper, myRecipeBox, recipeKeeper } from './more';
+
+export { mealieApi } from './mealie';
+
+export const SOURCE_LABELS: Record<string, string> = {
+	'mealie-api': 'Mealie (live server)',
+	'mealie-backup': 'Mealie backup',
+	'mealie-export': 'Mealie recipe export',
+	'mealie-json': 'Mealie JSON',
+	paprika: 'Paprika',
+	tandoor: 'Tandoor',
+	nextcloud: 'Nextcloud Cookbook',
+	'schema-json': 'schema.org JSON',
+	csv: 'CSV / Plan to Eat',
+	chowdown: 'Chowdown',
+	copymethat: 'Copy Me That',
+	recipekeeper: 'Recipe Keeper',
+	myrecipebox: 'My Recipe Box',
+	cookn: "Cook'n",
+	ladlewell: 'Ladlewell export'
+};
+
+/** An app's export, as Ladlewell recognises and reads it. */
+interface Source {
+	detect: (files: Files) => boolean;
+	open: (files: Files, opts: { userEmail?: string | null }) => ImportBundle;
+}
+
+const LADLEWELL_JSON = /(^|\/)ladlewell\.json$/;
+const myRecipeBoxCsv = (files: Files) => Object.keys(files).find((k) => k.toLowerCase().endsWith('.csv') && isMyRecipeBox(text(files[k])));
+
+const recipeKeeperSource: Source = { detect: isRecipeKeeper, open: recipeKeeper };
+const copyMeThatSource: Source = { detect: isCopyMeThat, open: copyMeThat };
+
+/** Zip archives, in the order they're tried: the first that recognises the files opens them. */
+const ZIP_SOURCES: Source[] = [
+	{ detect: isMealieBackup, open: (files, o) => mealieBackup(files, { preferUserEmail: o.userEmail }) },
+	{ detect: isPaprika, open: paprika },
+	{ detect: (files) => Object.keys(files).some((k) => LADLEWELL_JSON.test(k)), open: ladlewellExport },
+	{ detect: isNextcloud, open: nextcloud },
+	// Cook'n can also be a zip of zips, so it must be checked before Tandoor
+	{ detect: isCookn, open: cookn },
+	{ detect: isTandoor, open: tandoor },
+	{ detect: isChowdown, open: chowdown },
+	recipeKeeperSource,
+	copyMeThatSource,
+	{ detect: (files) => !!myRecipeBoxCsv(files), open: (files) => myRecipeBox(text(files[myRecipeBoxCsv(files)!])) }
+];
+
+/** Single HTML files: the apps that export one page of recipes. */
+const HTML_SOURCES: Source[] = [recipeKeeperSource, copyMeThatSource];
+
+/** Work out what a dropped file is and open it. */
+export function openFile(bytes: Uint8Array, filename: string, opts: { userEmail?: string | null } = {}): ImportBundle {
+	const name = filename.toLowerCase();
+	if (isZip(bytes)) {
+		const files: Files = unzip(bytes);
+		// A zip nothing else recognises is read as a Mealie recipe export, which says what it found.
+		return (ZIP_SOURCES.find((s) => s.detect(files))?.open ?? mealieExport)(files, opts);
+	}
+	if (isGzip(bytes) && name.endsWith('.paprikarecipe')) return paprika({ [filename]: bytes });
+	const t = text(bytes).trim();
+	if (/\.html?$/.test(name) || /^<(!doctype|html)/i.test(t)) {
+		const files: Files = { [filename]: bytes };
+		const source = HTML_SOURCES.find((s) => s.detect(files));
+		if (source) return source.open(files, opts);
+		throw new Error("That HTML file isn't a Recipe Keeper or Copy Me That export.");
+	}
+	if (isMyRecipeBox(t)) return myRecipeBox(t);
+	if (name.endsWith('.csv') || (!t.startsWith('{') && !t.startsWith('[') && t.includes(','))) return csv(t);
+	let data: unknown;
+	try {
+		data = json(bytes);
+	} catch {
+		throw new Error("That file isn't a format Ladlewell recognises (zip, JSON or CSV).");
+	}
+	const first = Array.isArray(data) ? data[0] : data;
+	if (looksLikeMealieRecipe(first)) return mealieJson(data);
+	return schemaJson(data);
+}
+
+function ladlewellExport(files: Files): ImportBundle {
+	const key = Object.keys(files).find((k) => LADLEWELL_JSON.test(k))!;
+	const dir = key.slice(0, -'ladlewell.json'.length);
+	const data = json(files[key]);
+	return {
+		source: 'ladlewell',
+		recipes: (data.recipes ?? []).map((r: any) => ({
+			externalId: r.id,
+			slug: r.slug,
+			// A food's own substitutes travel on its ingredients' display details.
+			draft: { ...r, ingredients: (r.ingredients ?? []).map((i: any) => (i.meta?.foodSubstitutes ? { ...i, foodSubstitutes: i.meta.foodSubstitutes } : i)) },
+			image: r.image ? files[`${dir}images/${r.image}`] ?? null : null,
+			rating: r.rating,
+			favorite: r.favorite
+		}))
+	};
+}
+
+/* ───────────────────────── running an import ───────────────────────── */
+
+interface Progress {
+	created: number;
+	updated: number;
+	skipped: number;
+	failed: number;
+	images: number;
+	mealPlan: number;
+	shoppingItems: number;
+	pantry: number;
+	total?: number;
+}
+
+function log(id: string, line: string) {
+	const row = get<{ log: string }>('SELECT log FROM imports WHERE id = ?', id);
+	const arr: string[] = row ? JSON.parse(row.log) : [];
+	arr.push(line);
+	run('UPDATE imports SET log = ? WHERE id = ?', JSON.stringify(arr.slice(-500)), id);
+}
+
+function save(id: string, p: Progress, status?: string) {
+	if (status) run("UPDATE imports SET summary = ?, status = ?, finished_at = datetime('now') WHERE id = ?", JSON.stringify(p), status, id);
+	else run('UPDATE imports SET summary = ? WHERE id = ?', JSON.stringify(p), id);
+}
+
+export function startImport(open: () => Promise<ImportBundle> | ImportBundle, sourceHint: string, userId: string, options: ImportOptions): string {
+	const id = uid();
+	run('INSERT INTO imports (id, source, created_by) VALUES (?, ?, ?)', id, sourceHint, userId);
+	void (async () => {
+		const p: Progress = { created: 0, updated: 0, skipped: 0, failed: 0, images: 0, mealPlan: 0, shoppingItems: 0, pantry: 0 };
+		try {
+			const bundle = await open();
+			run('UPDATE imports SET source = ? WHERE id = ?', bundle.source, id);
+			await applyBundle(id, bundle, userId, options, p);
+			save(id, p, p.failed && !p.created && !p.updated ? 'failed' : 'done');
+			emit('import.finished', { source: bundle.source, ...p });
+		} catch (e) {
+			log(id, `✕ ${(e as Error).message}`);
+			save(id, p, 'failed');
+		}
+	})();
+	return id;
+}
+
+async function resolveImage(img: ImportedRecipe['image']): Promise<Uint8Array | null> {
+	if (!img) return null;
+	if (typeof img === 'function') return img().catch(() => null);
+	return img;
+}
+
+/** A date from another app as SQLite's "YYYY-MM-DD HH:MM:SS", or null when it isn't one. */
+function sqlTime(at: string | null): string | null {
+	const d = at ? new Date(at) : null;
+	return d && !isNaN(d.getTime()) ? d.toISOString().replace('T', ' ').slice(0, 19) : null;
+}
+
+export interface PersistContext {
+	/** The bundle's source, such as "mealie-backup": a recipe counts as already here if it came from the same app */
+	source: string;
+	userId: string;
+	duplicates: ImportOptions['duplicates'];
+}
+
+export interface Persisted {
+	id: string;
+	outcome: 'created' | 'updated' | 'skipped';
+	/** Whether a photo was stored */
+	image: boolean;
+}
+
+/**
+ * Save one imported recipe with its photo, the importer's rating and favorite, and its journal, all or nothing.
+ * The photo is fetched first, so a slow or failing download leaves nothing half written.
+ */
+export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistContext): Promise<Persisted> {
+	// Only a recipe the importer's household may see counts as already here: another library's copy is left alone.
+	const v = recipeWhere({ visibleTo: householdOf(ctx.userId) });
+	const find = () =>
+		get<{ id: string }>(`SELECT r.id FROM recipes r WHERE r.import_source LIKE ? AND r.external_id = ? AND ${v.sql}`, ctx.source.split('-')[0] + '%', item.externalId, ...v.params);
+	const known = find();
+	if (known && ctx.duplicates === 'skip') return { id: known.id, outcome: 'skipped', image: false };
+	const bytes = await resolveImage(item.image);
+	const photo: { name: string | null } = { name: null };
+	let saved: Persisted;
+	try {
+		// Looked up again inside the transaction: another import may have saved this recipe during the download.
+		saved = tx(() => {
+			const existing = find();
+			if (existing && ctx.duplicates === 'skip') return { id: existing.id, outcome: 'skipped' as const, image: false };
+			const updating = !!existing && ctx.duplicates === 'update';
+			const { id } = saveRecipe(item.draft, { id: updating ? existing.id : undefined, userId: ctx.userId, importSource: ctx.source, externalId: item.externalId, slug: item.slug });
+			if (item.rating || item.favorite) setUserRecipe(ctx.userId, id, { rating: item.rating ?? null, favorite: !!item.favorite });
+			if (item.journal?.length) {
+				if (updating) run('DELETE FROM journal WHERE recipe_id = ?', id);
+				for (const j of item.journal)
+					run("INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, at) VALUES (?,?,?,?,?,?, coalesce(?, datetime('now')))",
+						uid(), id, ctx.userId, j.kind, j.subject, j.body, sqlTime(j.at));
+			}
+			// Attached last, so the photo the recipe had before is taken only once the rest of the
+			// save has succeeded: a rollback (a rejected journal entry, say) can't leave the recipe
+			// pointing at a deleted file, and its replaced journal rows are already gone.
+			if (bytes) photo.name = attachImage(id, bytes);
+			return { id, outcome: updating ? ('updated' as const) : ('created' as const), image: !!photo.name };
+		});
+	} catch (e) {
+		removeImage(photo.name);
+		// Saving a recipe can teach the food cache substitutes the rollback just undid.
+		invalidateFoods();
+		throw e;
+	}
+	return { id: saved.id, outcome: saved.outcome, image: saved.image };
+}
+
+export async function applyBundle(importId: string, bundle: ImportBundle, userId: string, options: ImportOptions, p: Progress) {
+	const idMap = new Map<string, string>(); // external id → our id
+	const pendingRefs: [string, number, string][] = []; // sub-recipes that may be imported later in the same run
+	for (const w of bundle.warnings ?? []) log(importId, `· ${w}`);
+	const ctx: PersistContext = { source: bundle.source, userId, duplicates: options.duplicates };
+
+	let n = 0;
+	for await (const item of bundle.recipes) {
+		n++;
+		if (isFailure(item)) {
+			p.failed++;
+			log(importId, `✕ ${item.failed}`);
+			continue;
+		}
+		try {
+			const saved = await persistImportedRecipe(item, ctx);
+			idMap.set(item.externalId, saved.id);
+			p[saved.outcome]++;
+			if (saved.image) p.images++;
+			if (saved.outcome !== 'skipped')
+				item.draft.ingredients.forEach((ing, pos) => {
+					const key = ing.refSlug || ing.refName;
+					if (key) pendingRefs.push([saved.id, pos, key]);
+				});
+		} catch (e) {
+			p.failed++;
+			log(importId, `✕ ${item.draft?.name ?? item.externalId}: ${(e as Error).message}`);
+		}
+		if (n % 10 === 0) save(importId, p);
+	}
+	const visible = recipeWhere({ visibleTo: householdOf(userId) });
+	for (const [rid, pos, key] of pendingRefs) {
+		run(
+			`UPDATE recipe_ingredients SET ref_recipe_id = (SELECT r.id FROM recipes r WHERE (r.slug = ? OR r.name = ? COLLATE NOCASE) AND r.id != ? AND ${visible.sql} LIMIT 1)
+			 WHERE recipe_id = ? AND position = ? AND ref_recipe_id IS NULL`,
+			key, key, rid, ...visible.params, rid, pos
+		);
+	}
+	save(importId, p);
+	log(importId, `✓ ${p.created} new, ${p.updated} updated, ${p.skipped} already here, ${p.images} photos`);
+
+	if (!bundle.extras || !(options.includeMealPlan || options.includeShopping || options.includePantry)) return;
+	const before = bundle.warnings?.length ?? 0;
+	const extras = await bundle.extras();
+	for (const w of bundle.warnings?.slice(before) ?? []) log(importId, `· ${w}`);
+
+	// Plans, lists and the pantry land in the household of whoever runs the import
+	const hid = get<{ h: string }>('SELECT household_id AS h FROM users WHERE id = ?', userId)?.h ?? 'home';
+	tx(() => {
+		if (options.includeMealPlan)
+			for (const m of extras.mealPlan ?? []) {
+				const recipeId = m.recipeExternalId ? (idMap.get(m.recipeExternalId) ?? findByExternal(m.recipeExternalId, hid)) : null;
+				if (!recipeId && !m.title && !m.note) continue;
+				const dupe = get('SELECT 1 FROM meal_plan WHERE household_id = ? AND date = ? AND meal = ? AND coalesce(recipe_id, \'\') = coalesce(?, \'\') AND title = ?', hid, m.date, m.meal, recipeId, m.title);
+				if (dupe) continue;
+				run('INSERT INTO meal_plan (id, date, meal, recipe_id, title, note, scale, created_by, household_id) VALUES (?,?,?,?,?,?,?,?,?)',
+					uid(), m.date, m.meal, recipeId, m.title, m.note, m.scale ?? 1, userId, hid);
+				p.mealPlan++;
+			}
+		if (options.includeShopping)
+			for (const l of extras.shoppingLists ?? []) {
+				const name = get('SELECT 1 FROM shopping_lists WHERE household_id = ? AND name = ?', hid, l.name) ? `${l.name} (imported)` : l.name;
+				const listId = createList(hid, name);
+				l.items.forEach((i, pos) => {
+					if (!i.food && !i.note) return;
+					run('INSERT INTO shopping_items (id, list_id, position, checked, quantity, unit, food, note, aisle) VALUES (?,?,?,?,?,?,?,?,?)',
+						uid(), listId, pos, i.checked, i.quantity, i.unit, i.food, i.note, i.aisle);
+					p.shoppingItems++;
+				});
+			}
+		if (options.includePantry)
+			for (const i of extras.pantry ?? []) {
+				run('INSERT INTO pantry_items (id, food, quantity, unit, minimum_quantity, location, expires_on, note, household_id) VALUES (?,?,?,?,?,?,?,?,?)',
+					uid(), i.food, i.quantity, i.unit, i.minimumQuantity, i.location, i.expiresOn ? String(i.expiresOn).slice(0, 10) : null, i.note, hid);
+				p.pantry++;
+			}
+	});
+	const bits = [
+		options.includeMealPlan && `${p.mealPlan} meal-plan entries`,
+		options.includeShopping && `${p.shoppingItems} shopping items`,
+		options.includePantry && `${p.pantry} pantry items`
+	].filter(Boolean);
+	if (bits.length) log(importId, `✓ ${bits.join(', ')}`);
+	save(importId, p);
+}
+
+function findByExternal(ext: string, householdId: string): string | null {
+	const v = recipeWhere({ visibleTo: householdId });
+	return get<{ id: string }>(`SELECT r.id FROM recipes r WHERE r.external_id = ? AND ${v.sql}`, ext, ...v.params)?.id ?? null;
+}
+
+export function getImport(id: string) {
+	const r = get<Record<string, any>>('SELECT * FROM imports WHERE id = ?', id);
+	if (!r) return null;
+	return { id: r.id, source: r.source, status: r.status as 'running' | 'done' | 'failed', summary: r.summary ? (JSON.parse(r.summary) as Progress) : null, log: JSON.parse(r.log) as string[], createdAt: r.created_at, finishedAt: r.finished_at };
+}
+
+/** The latest imports, newest first, without their logs. */
+export function recentImports(limit = 10) {
+	return all<{ id: string; source: string; status: 'running' | 'done' | 'failed'; summary: string | null; createdAt: string; finishedAt: string | null }>(
+		'SELECT id, source, status, summary, created_at AS createdAt, finished_at AS finishedAt FROM imports ORDER BY created_at DESC LIMIT ?', limit
+	).map((r) => ({ ...r, summary: r.summary ? (JSON.parse(r.summary) as Progress) : null }));
+}

@@ -1,0 +1,54 @@
+import { error, fail } from '@sveltejs/kit';
+import { clearChecked, labelOrder, listItems, listRecipeRefs, ownList, removeRecipeFromList, renameList, setLabelOrder, uncheckAll } from '$lib/server/shopping';
+import { putAway } from '$lib/server/pantry';
+import { builtinAisles, labelColors } from '$lib/server/foods';
+import { aisleNames } from '$lib/server/organize';
+import { translate } from '$lib/i18n/core';
+
+function guard(id: string, locals: App.Locals) {
+	const list = ownList(id, locals.user!.householdId);
+	const t = (key: string) => translate(locals.locale, key); // named t so scripts/i18n.mjs extracts the key
+	if (!list) throw error(404, t('List not found'));
+	return list;
+}
+
+export const load = ({ params, locals }) => ({
+	list: guard(params.id, locals),
+	items: listItems(params.id),
+	aisles: [...new Set([...builtinAisles(), ...aisleNames()])],
+	recipes: listRecipeRefs(params.id),
+	order: labelOrder(params.id),
+	colors: labelColors()
+});
+
+export const actions = {
+	rename: async ({ request, params, locals }) => {
+		guard(params.id, locals);
+		renameList(params.id, String((await request.formData()).get('name') ?? ''));
+	},
+	clear: async ({ params, locals }) => {
+		guard(params.id, locals);
+		clearChecked(params.id);
+	},
+	putAway: async ({ params, locals }) => {
+		guard(params.id, locals);
+		return { putAway: putAway(locals.user!.householdId, params.id) };
+	},
+	removeRecipe: async ({ request, params, locals }) => {
+		guard(params.id, locals);
+		return { removed: removeRecipeFromList(params.id, String((await request.formData()).get('recipe') ?? '')) };
+	},
+	order: async ({ request, params, locals }) => {
+		guard(params.id, locals);
+		try {
+			const order = JSON.parse(String((await request.formData()).get('order') ?? '[]'));
+			if (Array.isArray(order)) setLabelOrder(params.id, order);
+		} catch {
+			return fail(400);
+		}
+	},
+	uncheckAll: async ({ params, locals }) => {
+		guard(params.id, locals);
+		uncheckAll(params.id);
+	}
+};
