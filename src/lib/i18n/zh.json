@@ -1053,5 +1053,8 @@
 	"Original recipe": "原始食谱",
 	"This link has expired or was turned off.": "此链接已过期或已关闭。",
 	"Shared from Ladlewell": "分享自 Ladlewell",
-	"Sender": "发件人"
+	"Sender": "发件人",
+	"Delete {name}? Its meal plan, lists, pantry and its separate recipe library go too.": "删除 {name}？它的膳食计划、清单、储藏室和独立食谱库也会一并删除。",
+	"Separate recipe library: this household sees only its own recipes and cookbooks, and other households don’t see them": "独立食谱库：此家庭只能看到自己的食谱和食谱书，其他家庭也看不到它们",
+	"Only an admin can change this.": "只有管理员可以更改此项。"
 }

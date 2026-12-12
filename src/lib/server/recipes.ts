@@ -3,12 +3,12 @@ import { slugify } from '$lib/format';
 import { cleanExtras } from '$lib/extras';
 import { importFoodSubstitutes, metaFor, normalizeIngredient } from './foods';
 import { randomToken } from './settings';
-import { householdPreferences } from './households';
+import { householdPreferences, libraryVisible } from './households';
 import { MAX_FILTER } from '$lib/types';
 import { removeImage } from './images';
 import { removeAsset } from './assets';
 import { emit } from './webhooks';
-import { PUBLIC_RECIPE, recipeWhere, type RecipeFilter } from './recipe-filter';
+import { recipeWhere, type RecipeFilter } from './recipe-filter';
 import type { Ingredient, Note, Recipe, RecipeDraft, RecipeSettings, RecipeSummary, RecipeSwitch, Step } from '$lib/types';
 
 type Row = Record<string, any>;
@@ -138,9 +138,13 @@ const readExtras = (raw: unknown): Record<string, string> => {
 const cleanList = (v: unknown): string[] =>
 	Array.isArray(v) ? [...new Set(v.map((x) => String(x ?? '').trim().replace(/\s+/g, ' ')).filter(Boolean))].slice(0, 20) : [];
 
+/** The sub-recipe an ingredient line names: one the recipe's own household may see. */
 function resolveRef(key: string, selfId: string): string | null {
 	const k = key.trim();
-	const hit = get<{ id: string }>('SELECT id FROM recipes WHERE (slug = ? OR slug = ? OR name = ? COLLATE NOCASE) AND id != ?', k, slugify(k), k, selfId);
+	const v = recipeWhere({ visibleTo: get<{ h: string | null }>('SELECT household_id AS h FROM recipes WHERE id = ?', selfId)?.h });
+	const hit = get<{ id: string }>(
+		`SELECT r.id FROM recipes r WHERE (r.slug = ? OR r.slug = ? OR r.name = ? COLLATE NOCASE) AND r.id != ? AND ${v.sql}`, k, slugify(k), k, selfId, ...v.params
+	);
 	return hit?.id ?? null;
 }
 
@@ -168,16 +172,36 @@ function termsFor(recipeId: string) {
 }
 
 /** Whether there are any recipes at all. */
-export const hasRecipes = () => !!get('SELECT 1 FROM recipes LIMIT 1');
+export function hasRecipes(householdId?: string | null) {
+	const v = recipeWhere({ visibleTo: householdId });
+	return !!get(`SELECT 1 FROM recipes r WHERE ${v.sql} LIMIT 1`, ...v.params);
+}
 
 /** Recipes that use this one as a sub-recipe in an ingredient line. */
-export const recipesUsing = (recipeId: string) =>
-	all<{ slug: string; name: string }>(
-		'SELECT DISTINCT r.slug, r.name FROM recipe_ingredients i JOIN recipes r ON r.id = i.recipe_id WHERE i.ref_recipe_id = ? ORDER BY r.name', recipeId
+export function recipesUsing(recipeId: string, householdId?: string | null) {
+	const v = recipeWhere({ visibleTo: householdId });
+	return all<{ slug: string; name: string }>(
+		`SELECT DISTINCT r.slug, r.name FROM recipe_ingredients i JOIN recipes r ON r.id = i.recipe_id WHERE i.ref_recipe_id = ? AND ${v.sql} ORDER BY r.name`, recipeId, ...v.params
 	);
+}
 
-/** The id of the recipe a slug or id names, or null. */
-export const findRecipeId = (slugOrId: string) => get<{ id: string }>('SELECT id FROM recipes WHERE slug = ? OR id = ?', slugOrId, slugOrId)?.id ?? null;
+/** The ids of the recipes a household added. */
+export const recipeIdsOf = (householdId: string) => all<{ id: string }>('SELECT id FROM recipes WHERE household_id = ?', householdId).map((r) => r.id);
+
+/** The household a person belongs to. */
+export const householdOf = (userId: string) => get<{ h: string }>('SELECT household_id AS h FROM users WHERE id = ?', userId)?.h ?? null;
+
+/** Whether people in a household may see this recipe (no household: anyone may). */
+export function recipeVisible(recipeId: string, householdId: string | null | undefined): boolean {
+	const r = get<{ h: string | null }>('SELECT household_id AS h FROM recipes WHERE id = ?', recipeId);
+	return !!r && libraryVisible(r.h, householdId);
+}
+
+/** The id of the recipe a slug or id names, or null; with a household, only a recipe it may see. */
+export function findRecipeId(slugOrId: string, householdId?: string | null): string | null {
+	const id = get<{ id: string }>('SELECT id FROM recipes WHERE slug = ? OR id = ?', slugOrId, slugOrId)?.id ?? null;
+	return id && (householdId === undefined || recipeVisible(id, householdId)) ? id : null;
+}
 
 export function getRecipe(slugOrId: string, userId?: string | null): Recipe | null {
 	const r = get<Row>('SELECT * FROM recipes WHERE slug = ? OR id = ?', slugOrId, slugOrId);
@@ -281,7 +305,9 @@ const normSeed = (n: number) => ((Math.floor(n) - 1) % 999_999) + 1;
 
 export function listRecipes(userId: string | null, query: ListQuery = {}): { items: RecipeSummary[]; total: number } {
 	// A query is a filter too; "favorites" means the viewer's own unless it names someone (none without an account).
-	const { sql, params } = recipeWhere({ ...query, favoritedBy: query.favorites ? query.favoritesOf || userId : undefined }, query.within);
+	// Someone signed in sees only the recipes their household may see.
+	const visibleTo = query.visibleTo !== undefined ? query.visibleTo : userId ? householdOf(userId) : null;
+	const { sql, params } = recipeWhere({ ...query, visibleTo, favoritedBy: query.favorites ? query.favoritesOf || userId : undefined }, query.within);
 	const w = `WHERE ${sql}`;
 	// A seeded shuffle: a fixed permutation of rowids per seed, so pages don't repeat.
 	const seed = normSeed(Math.max(1, query.seed ?? 1));
@@ -319,10 +345,12 @@ export function listRecipes(userId: string | null, query: ListQuery = {}): { ite
 }
 
 /** Foods that appear in recipes, with how many recipes use each: for the library's food filter. */
-export function listRecipeFoods() {
+export function listRecipeFoods(householdId?: string | null) {
+	const v = recipeWhere({ visibleTo: householdId });
 	return all<{ name: string; count: number }>(
-		`SELECT min(food) AS name, count(DISTINCT recipe_id) AS count FROM recipe_ingredients
-		 WHERE food IS NOT NULL AND food != '' GROUP BY food COLLATE NOCASE ORDER BY food COLLATE NOCASE LIMIT 2000`
+		`SELECT min(i.food) AS name, count(DISTINCT i.recipe_id) AS count FROM recipe_ingredients i JOIN recipes r ON r.id = i.recipe_id
+		 WHERE i.food IS NOT NULL AND i.food != '' AND ${v.sql} GROUP BY i.food COLLATE NOCASE ORDER BY i.food COLLATE NOCASE LIMIT 2000`,
+		...v.params
 	);
 }
 
@@ -353,13 +381,14 @@ export function removeRecipe(id: string): boolean {
 	return true;
 }
 
-/** The terms of a kind that recipes use, with counts; with publicOnly, only those public recipes use. */
-export function listTerms(kind: 'tag' | 'category' | 'tool', opts: { publicOnly?: boolean } = {}) {
+/** The terms of a kind that recipes use, with counts; with publicOnly, only those public recipes use; with visibleTo, those a household may see. */
+export function listTerms(kind: 'tag' | 'category' | 'tool', opts: { publicOnly?: boolean; visibleTo?: string | null } = {}) {
+	const v = recipeWhere({ publicOnly: opts.publicOnly, visibleTo: opts.visibleTo });
 	return all<{ name: string; slug: string; count: number }>(
 		`SELECT t.name, t.slug, count(r.id) AS count FROM terms t LEFT JOIN recipe_terms rt ON rt.term_id = t.id
-		 LEFT JOIN recipes r ON r.id = rt.recipe_id ${opts.publicOnly ? `AND ${PUBLIC_RECIPE}` : ''}
+		 LEFT JOIN recipes r ON r.id = rt.recipe_id AND ${v.sql}
 		 WHERE t.kind = ? GROUP BY t.id HAVING count > 0 ORDER BY t.name COLLATE NOCASE`,
-		kind
+		...v.params, kind
 	);
 }
 
@@ -443,12 +472,18 @@ export function bulkTerms(ids: string[], kind: 'tag' | 'category' | 'tool', name
 }
 
 /** Counts for the settings page: the whole collection, and the household's plan. */
-export const kitchenStats = (householdId: string) =>
-	get<{ recipes: number; photos: number; cooked: number; planned: number }>(
-		`SELECT (SELECT count(*) FROM recipes) AS recipes, (SELECT count(*) FROM recipes WHERE image IS NOT NULL) AS photos,
-		 (SELECT count(*) FROM journal WHERE kind = 'made') AS cooked, (SELECT count(*) FROM meal_plan WHERE household_id = ?) AS planned`,
-		householdId
+export function kitchenStats(householdId: string) {
+	const v = recipeWhere({ visibleTo: householdId });
+	return get<{ recipes: number; photos: number; cooked: number; planned: number }>(
+		`SELECT (SELECT count(*) FROM recipes r WHERE ${v.sql}) AS recipes, (SELECT count(*) FROM recipes r WHERE r.image IS NOT NULL AND ${v.sql}) AS photos,
+		 (SELECT count(*) FROM journal j JOIN recipes r ON r.id = j.recipe_id WHERE j.kind = 'made' AND ${v.sql}) AS cooked,
+		 (SELECT count(*) FROM meal_plan WHERE household_id = ?) AS planned`,
+		...v.params, ...v.params, ...v.params, householdId
 	)!;
+}
 
-/** The slug of a recipe already imported from this address, if any. */
-export const slugForSource = (url: string) => get<{ slug: string }>('SELECT slug FROM recipes WHERE source_url = ?', url)?.slug ?? null;
+/** The slug of a recipe already imported from this address, if any (with a household, one it may see). */
+export function slugForSource(url: string, householdId?: string | null) {
+	const v = recipeWhere({ visibleTo: householdId });
+	return get<{ slug: string }>(`SELECT r.slug FROM recipes r WHERE r.source_url = ? AND ${v.sql}`, url, ...v.params)?.slug ?? null;
+}

@@ -1053,5 +1053,8 @@
 	"That picture is too large (2 MB at most).": "Cette photo est trop grande (2 Mo maximum).",
 	"Reverse proxy sign-in isn’t set up on this server.": "La connexion via un proxy inverse n’est pas configurée sur ce serveur.",
 	"The sign-in proxy didn’t say who you are.": "Le proxy de connexion n’a pas indiqué qui vous êtes.",
-	"Sender": "Expéditeur"
+	"Sender": "Expéditeur",
+	"Delete {name}? Its meal plan, lists, pantry and its separate recipe library go too.": "Supprimer {name} ? Son planning, ses listes, son garde-manger et sa bibliothèque de recettes séparée seront aussi supprimés.",
+	"Separate recipe library: this household sees only its own recipes and cookbooks, and other households don’t see them": "Bibliothèque de recettes séparée : ce foyer ne voit que ses propres recettes et livres de cuisine, et les autres foyers ne les voient pas",
+	"Only an admin can change this.": "Seul un administrateur peut modifier ceci."
 }

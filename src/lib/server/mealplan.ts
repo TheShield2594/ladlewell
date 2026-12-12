@@ -182,13 +182,14 @@ export const ruleFilter = (rule: MealRule): RecipeFilter => ({
 export function pickRecipe(date: string, meal: string, hid: string): string | null {
 	const rule = ruleFor(date, meal, hid);
 	// No rule: a category named after the meal ("Breakfast", "Dessert") is a good hint when it exists.
-	const { sql, params } = recipeWhere(rule ? ruleFilter(rule) : meal !== 'dinner' ? { categories: [meal] } : null);
+	const visible = recipeWhere({ visibleTo: hid });
+	const { sql, params } = recipeWhere({ visibleTo: hid }, rule ? ruleFilter(rule) : meal !== 'dinner' ? { categories: [meal] } : null);
 	const fresh = `r.id NOT IN (SELECT recipe_id FROM meal_plan WHERE household_id = ? AND recipe_id IS NOT NULL AND date > date(?, '-21 days') AND date < date(?, '+7 days'))
 		AND r.id NOT IN (SELECT recipe_id FROM journal WHERE kind = 'made' AND at > datetime('now', '-14 days'))`;
 	return (
 		get<{ id: string }>(`SELECT r.id FROM recipes r WHERE ${sql} AND ${fresh} ORDER BY random() LIMIT 1`, ...params, hid, date, date)?.id ??
 		get<{ id: string }>(`SELECT r.id FROM recipes r WHERE ${sql} ORDER BY random() LIMIT 1`, ...params)?.id ??
-		(rule ? null : (get<{ id: string }>('SELECT id FROM recipes ORDER BY random() LIMIT 1')?.id ?? null))
+		(rule ? null : (get<{ id: string }>(`SELECT r.id FROM recipes r WHERE ${visible.sql} ORDER BY random() LIMIT 1`, ...visible.params)?.id ?? null))
 	);
 }
 

@@ -1053,5 +1053,8 @@
 	"Original recipe": "Původní recept",
 	"This link has expired or was turned off.": "Platnost odkazu vypršela nebo byl vypnut.",
 	"Shared from Ladlewell": "Sdíleno z Ladlewellu",
-	"Sender": "Odesílatel"
+	"Sender": "Odesílatel",
+	"Delete {name}? Its meal plan, lists, pantry and its separate recipe library go too.": "Smazat {name}? Zmizí i jeho jídelníček, seznamy, spíž a jeho samostatná knihovna receptů.",
+	"Separate recipe library: this household sees only its own recipes and cookbooks, and other households don’t see them": "Samostatná knihovna receptů: tato domácnost vidí jen své recepty a kuchařky a ostatní domácnosti je nevidí",
+	"Only an admin can change this.": "To může změnit jen správce."
 }

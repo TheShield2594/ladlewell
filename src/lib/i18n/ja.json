@@ -1053,5 +1053,8 @@
 	"Original recipe": "元のレシピ",
 	"This link has expired or was turned off.": "このリンクは期限切れか、無効になっています。",
 	"Shared from Ladlewell": "Ladlewell から共有",
-	"Sender": "送信元"
+	"Sender": "送信元",
+	"Delete {name}? Its meal plan, lists, pantry and its separate recipe library go too.": "{name} を削除しますか？献立、リスト、パントリー、専用のレシピライブラリも削除されます。",
+	"Separate recipe library: this household sees only its own recipes and cookbooks, and other households don’t see them": "専用のレシピライブラリ：この世帯は自分のレシピと料理本だけを見ることができ、他の世帯からは見えません",
+	"Only an admin can change this.": "これを変更できるのは管理者だけです。"
 }

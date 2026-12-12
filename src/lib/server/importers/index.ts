@@ -1,5 +1,6 @@
 import { all, get, run, tx, uid } from '../db';
-import { saveRecipe, setRecipeImage, setUserRecipe } from '../recipes';
+import { householdOf, saveRecipe, setRecipeImage, setUserRecipe } from '../recipes';
+import { recipeWhere } from '../recipe-filter';
 import { removeImage, storeImage } from '../images';
 import { emit } from '../webhooks';
 import { createList } from '../shopping';
@@ -184,8 +185,12 @@ export interface Persisted {
  * The photo is fetched first, so a slow or failing download leaves nothing half written.
  */
 export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistContext): Promise<Persisted> {
+	// Only a recipe the importer's household may see counts as already here: another library's copy is left alone.
+	const v = recipeWhere({ visibleTo: householdOf(ctx.userId) });
 	const find = () =>
-		get<{ id: string; image: string | null }>('SELECT id, image FROM recipes WHERE import_source LIKE ? AND external_id = ?', ctx.source.split('-')[0] + '%', item.externalId);
+		get<{ id: string; image: string | null }>(
+			`SELECT r.id, r.image FROM recipes r WHERE r.import_source LIKE ? AND r.external_id = ? AND ${v.sql}`, ctx.source.split('-')[0] + '%', item.externalId, ...v.params
+		);
 	const known = find();
 	if (known && ctx.duplicates === 'skip') return { id: known.id, outcome: 'skipped', image: false };
 	const bytes = await resolveImage(item.image);
@@ -251,11 +256,12 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 		}
 		if (n % 10 === 0) save(importId, p);
 	}
+	const visible = recipeWhere({ visibleTo: householdOf(userId) });
 	for (const [rid, pos, key] of pendingRefs) {
 		run(
-			`UPDATE recipe_ingredients SET ref_recipe_id = (SELECT id FROM recipes WHERE (slug = ? OR name = ? COLLATE NOCASE) AND id != ? LIMIT 1)
+			`UPDATE recipe_ingredients SET ref_recipe_id = (SELECT r.id FROM recipes r WHERE (r.slug = ? OR r.name = ? COLLATE NOCASE) AND r.id != ? AND ${visible.sql} LIMIT 1)
 			 WHERE recipe_id = ? AND position = ? AND ref_recipe_id IS NULL`,
-			key, key, rid, rid, pos
+			key, key, rid, ...visible.params, rid, pos
 		);
 	}
 	save(importId, p);
@@ -271,7 +277,7 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 	tx(() => {
 		if (options.includeMealPlan)
 			for (const m of extras.mealPlan ?? []) {
-				const recipeId = m.recipeExternalId ? (idMap.get(m.recipeExternalId) ?? findByExternal(m.recipeExternalId)) : null;
+				const recipeId = m.recipeExternalId ? (idMap.get(m.recipeExternalId) ?? findByExternal(m.recipeExternalId, hid)) : null;
 				if (!recipeId && !m.title && !m.note) continue;
 				const dupe = get('SELECT 1 FROM meal_plan WHERE household_id = ? AND date = ? AND meal = ? AND coalesce(recipe_id, \'\') = coalesce(?, \'\') AND title = ?', hid, m.date, m.meal, recipeId, m.title);
 				if (dupe) continue;
@@ -306,8 +312,9 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 	save(importId, p);
 }
 
-function findByExternal(ext: string): string | null {
-	return get<{ id: string }>('SELECT id FROM recipes WHERE external_id = ?', ext)?.id ?? null;
+function findByExternal(ext: string, householdId: string): string | null {
+	const v = recipeWhere({ visibleTo: householdId });
+	return get<{ id: string }>(`SELECT r.id FROM recipes r WHERE r.external_id = ? AND ${v.sql}`, ext, ...v.params)?.id ?? null;
 }
 
 export function getImport(id: string) {

@@ -5,7 +5,7 @@ import { listTerms } from '$lib/server/recipes';
 import { siteSettings } from '$lib/server/settings';
 
 export const load = ({ locals }) => ({
-	terms: { categories: listTerms('category'), tags: listTerms('tag'), tools: listTerms('tool') },
+	terms: { categories: listTerms('category', { visibleTo: locals.user!.householdId }), tags: listTerms('tag', { visibleTo: locals.user!.householdId }), tools: listTerms('tool', { visibleTo: locals.user!.householdId }) },
 	households: severalHouseholds() ? cookbookHouseholds(locals.user!) : [],
 	explore: siteSettings().publicExplore
 });

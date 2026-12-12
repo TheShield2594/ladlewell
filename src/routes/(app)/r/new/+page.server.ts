@@ -48,7 +48,7 @@ export const actions = {
 		const f = await request.formData();
 		const url = validUrl(String(f.get('url') ?? ''));
 		if (!url) return fail(400, { tab: 'link', error: translate(locals.locale, 'That doesn’t look like a web address.') });
-		const dupe = slugForSource(url);
+		const dupe = slugForSource(url, locals.user!.householdId);
 		if (dupe && f.get('force') !== '1') return fail(409, { tab: 'link', url, dupe, error: translate(locals.locale, 'You already have this one.') });
 		let scraped;
 		try {

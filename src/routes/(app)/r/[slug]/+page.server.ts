@@ -17,7 +17,7 @@ export const load = ({ params, locals }) => {
 	const recipe = recipeFor(locals, params.slug);
 	const journal = recipeJournal(recipe.id, locals.user!, { madeOnly: !!recipe.settings.disableComments });
 	const assets = recipeAssets(recipe.id);
-	const usedIn = recipesUsing(recipe.id);
+	const usedIn = recipesUsing(recipe.id, locals.user!.householdId);
 	// A POST action's address stays on the server: the page only gets its label.
 	const actions = recipeActions().map((a) => ({ key: actionKey(a), label: a.label, type: a.type, url: a.type === 'link' ? fillUrl(a.url, recipe) : null }));
 	return {

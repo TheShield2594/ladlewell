@@ -1053,5 +1053,8 @@
 	"That picture is too large (2 MB at most).": "Die foto is te groot (maximaal 2 MB).",
 	"Reverse proxy sign-in isn’t set up on this server.": "Inloggen via een reverse proxy is niet ingesteld op deze server.",
 	"The sign-in proxy didn’t say who you are.": "De inlogproxy gaf niet door wie je bent.",
-	"Sender": "Afzender"
+	"Sender": "Afzender",
+	"Delete {name}? Its meal plan, lists, pantry and its separate recipe library go too.": "{name} verwijderen? Het maaltijdplan, de lijsten, de voorraad en de eigen receptenbibliotheek gaan ook weg.",
+	"Separate recipe library: this household sees only its own recipes and cookbooks, and other households don’t see them": "Eigen receptenbibliotheek: dit huishouden ziet alleen zijn eigen recepten en kookboeken, en andere huishoudens zien ze niet",
+	"Only an admin can change this.": "Alleen een beheerder kan dit wijzigen."
 }

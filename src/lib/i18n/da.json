@@ -1053,5 +1053,8 @@
 	"Original recipe": "Originalopskrift",
 	"This link has expired or was turned off.": "Dette link er udløbet eller slået fra.",
 	"Shared from Ladlewell": "Delt fra Ladlewell",
-	"Sender": "Afsender"
+	"Sender": "Afsender",
+	"Delete {name}? Its meal plan, lists, pantry and its separate recipe library go too.": "Slet {name}? Madplan, lister, spisekammer og dets separate opskriftsbibliotek forsvinder også.",
+	"Separate recipe library: this household sees only its own recipes and cookbooks, and other households don’t see them": "Separat opskriftsbibliotek: denne husstand ser kun sine egne opskrifter og kogebøger, og andre husstande ser dem ikke",
+	"Only an admin can change this.": "Kun en administrator kan ændre dette."
 }

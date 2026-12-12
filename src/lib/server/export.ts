@@ -2,11 +2,14 @@ import { zipSync, strToU8 } from 'fflate';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { all } from './db';
+import { recipeWhere } from './recipe-filter';
 import { getRecipe } from './recipes';
 import { IMAGE_DIR } from './db';
 
 export function exportAll(userId: string | null, ids?: string[], householdId = 'home'): Uint8Array {
-	const recipes = (ids ? ids.map((id) => ({ id })) : all<{ id: string }>('SELECT id FROM recipes ORDER BY created_at'))
+	// Only recipes the household may see, whether named or all of them.
+	const v = recipeWhere({ ids, visibleTo: householdId });
+	const recipes = all<{ id: string }>(`SELECT r.id FROM recipes r WHERE ${v.sql} ORDER BY r.created_at`, ...v.params)
 		.map((r) => getRecipe(r.id, userId))
 		.filter((r): r is NonNullable<typeof r> => !!r);
 	const files: Record<string, Uint8Array> = {};
