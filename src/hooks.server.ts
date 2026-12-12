@@ -6,7 +6,7 @@ import { SignInRefused } from '$lib/server/sso';
 import { startScheduler } from '$lib/server/scheduler';
 import { fromAcceptLanguage, isLocale } from '$lib/i18n/core';
 
-const PUBLIC = ['/login', '/setup', '/auth/', '/register', '/reset/', '/forgot', '/images/', '/share/', '/ical/', '/favicon', '/logo', '/brand/', '/icons/', '/manifest', '/service-worker', '/api/docs', '/explore'];
+const PUBLIC = ['/welcome', '/login', '/setup', '/auth/', '/register', '/reset/', '/forgot', '/images/', '/share/', '/ical/', '/favicon', '/logo', '/brand/', '/icons/', '/manifest', '/service-worker', '/api/docs', '/explore'];
 
 startScheduler();
 
@@ -23,7 +23,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const isPublic = PUBLIC.some((p) => path.startsWith(p));
 	if (!event.locals.user && !isPublic) {
 		if (path.startsWith('/api/') || bearer) return new Response(JSON.stringify({ error: bearer ? 'Invalid token' : 'Not signed in' }), { status: 401, headers: { 'content-type': 'application/json' } });
-		throw redirect(303, userCount() === 0 ? '/setup' : `/login?next=${encodeURIComponent(path + event.url.search)}`);
+		if (userCount() === 0) throw redirect(303, '/setup');
+		// The bare front door shows what Ladlewell is; any deeper link goes straight to sign-in.
+		throw redirect(303, path === '/' && !event.url.search ? '/welcome' : `/login?next=${encodeURIComponent(path + event.url.search)}`);
 	}
 	// Admin settings: the settings layout's check runs for page loads but not for form actions, so changes are refused here.
 	// Household is open to people who may invite or manage their household; its actions check which.

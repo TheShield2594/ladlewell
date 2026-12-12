@@ -9,7 +9,7 @@
 		<div class="brand"><Logo size={44} /></div>
 		{@render children()}
 	</div>
-	<p class="foot muted small">{t('Your recipes, kept well.')}</p>
+	<p class="foot muted small"><a href="/welcome">{t('Your recipes, kept well.')}</a></p>
 </main>
 
 <style>
@@ -17,4 +17,6 @@
 		background: radial-gradient(ellipse at 50% 30%, var(--cream), var(--blush) 70%); }
 	.panel { width: min(420px, 92vw); padding: 36px 32px 32px; display: grid; gap: 22px; }
 	.brand { display: flex; justify-content: center; }
+	.foot a { text-decoration: none; }
+	.foot a:hover { text-decoration: underline; }
 </style>
