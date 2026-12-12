@@ -1,6 +1,6 @@
 import type { RecipeDraft } from '$lib/types';
 import { getSetting, setSetting } from './settings';
-import { all, get, run, tx, uid } from './db';
+import { all, get, run, uid } from './db';
 import { parseIngredient, findTimer, parseDuration } from '$lib/parse';
 
 /* AI providers: any OpenAI-compatible chat completions API (OpenAI, Ollama, OpenRouter, LM Studio, LocalAI, Groq…).
@@ -52,32 +52,8 @@ function envProviders(): AiProvider[] {
 	return out;
 }
 
-/** The one provider earlier versions had (Settings → AI) becomes the first saved provider. */
-function migrateSingleProvider() {
-	if (getSetting('ai.migrated', false)) return;
-	tx(() => {
-		const baseUrl = getSetting('ai.baseUrl', '');
-		const model = getSetting('ai.model', '');
-		if (baseUrl && model && !get('SELECT 1 FROM ai_providers LIMIT 1')) {
-			// Earlier versions took each field from the environment or the form, so a key may have lived only in AI_API_KEY.
-			const apiKey = getSetting('ai.apiKey', '') || process.env.AI_API_KEY?.trim() || null;
-			const id = uid();
-			run('INSERT INTO ai_providers (id, name, base_url, api_key, model, timeout_seconds, position) VALUES (?,?,?,?,?,120,0)', id, model, baseUrl, apiKey, model);
-			const vision = getSetting('ai.visionModel', '');
-			if (vision && vision !== model) {
-				const vid = uid();
-				run('INSERT INTO ai_providers (id, name, base_url, api_key, model, timeout_seconds, position) VALUES (?,?,?,?,?,120,1)', vid, vision, baseUrl, apiKey, vision);
-				setSetting('ai.task.image', vid);
-			}
-		}
-		for (const k of ['baseUrl', 'model', 'apiKey', 'visionModel']) run('DELETE FROM settings WHERE key = ?', `site:ai.${k}`);
-		setSetting('ai.migrated', true);
-	});
-}
-
 /** Every provider: those from the environment first, then the saved ones in order. */
 export function aiProviders(): AiProvider[] {
-	migrateSingleProvider();
 	return [...envProviders(), ...all<Row>('SELECT * FROM ai_providers ORDER BY position, rowid').map(toProvider)];
 }
 
@@ -107,7 +83,6 @@ export interface ProviderInput {
 
 /** Add a provider (id null) or change one. Null when the provider to change is gone. */
 export function saveProvider(id: string | null, p: ProviderInput): string | null {
-	migrateSingleProvider();
 	const timeout = Math.min(600, Math.max(5, Math.round(p.timeoutSeconds) || 60));
 	if (id && get('SELECT 1 FROM ai_providers WHERE id = ?', id)) {
 		run(
@@ -125,7 +100,6 @@ export function saveProvider(id: string | null, p: ProviderInput): string | null
 }
 
 export function deleteProvider(id: string) {
-	migrateSingleProvider();
 	run('DELETE FROM ai_providers WHERE id = ?', id);
 	for (const t of AI_TASKS) if (getSetting(`ai.task.${t}`, '') === id) setSetting(`ai.task.${t}`, '');
 }

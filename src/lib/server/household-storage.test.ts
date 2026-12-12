@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 const dir = mkdtempSync(join(tmpdir(), 'ladlewell-test-'));
 process.env.LADLEWELL_DATA = dir;
 process.env.LADLEWELL_DB = join(dir, 'test.db');
-const { get, run, MIGRATIONS } = await import('./db');
+const { get, run, MIGRATIONS, applyMigration } = await import('./db');
 const auth = await import('./auth');
 const households = await import('./households');
 const ical = await import('./ical');
@@ -17,12 +17,12 @@ const pantry = await import('./pantry');
 describe('upgrading to per-user and per-household columns', () => {
 	it('moves calendar links, household preferences and kitchen tools out of settings', () => {
 		const old = new DatabaseSync(join(dir, 'old.db'));
-		for (const sql of MIGRATIONS.slice(0, 10)) old.exec(sql);
+		for (const m of MIGRATIONS.slice(0, 10)) applyMigration(old, m);
 		old.exec(`INSERT INTO households (id, name) VALUES ('away', 'Away');
 			INSERT INTO users (id, email, name, password_hash, username) VALUES ('u1', 'a@x.test', 'A', '!', 'a'), ('u2', 'b@x.test', 'B', '!', 'b');
 			INSERT INTO settings (key, value) VALUES ('ical:tokA', 'u1'), ('household:away', '{"lockOtherHouseholds":true}'),
 				('tools:home', '{"owned":["wok"],"hideMissing":true}'), ('site:name', '"Home"')`);
-		old.exec(MIGRATIONS[10]);
+		applyMigration(old, MIGRATIONS[10]);
 		expect(old.prepare('SELECT id, ical_token FROM users ORDER BY id').all()).toEqual([{ id: 'u1', ical_token: 'tokA' }, { id: 'u2', ical_token: null }]);
 		expect(old.prepare('SELECT id, preferences, kitchen_tools FROM households ORDER BY id').all()).toEqual([
 			{ id: 'away', preferences: '{"lockOtherHouseholds":true}', kitchen_tools: null },

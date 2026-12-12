@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 const dir = mkdtempSync(join(tmpdir(), 'ladlewell-test-'));
 process.env.LADLEWELL_DATA = dir;
 process.env.LADLEWELL_DB = join(dir, 'test.db');
-const { get, run, MIGRATIONS, IMAGE_DIR } = await import('./db');
+const { get, run, MIGRATIONS, applyMigration, IMAGE_DIR } = await import('./db');
 const auth = await import('./auth');
 const recipes = await import('./recipes');
 const { recipeFor } = await import('./recipe-access');
@@ -33,10 +33,10 @@ const status = (fn: () => unknown) => {
 describe('share links', () => {
 	it('moves links kept in settings onto their recipe when upgrading', () => {
 		const old = new DatabaseSync(join(dir, 'old.db'));
-		for (const sql of MIGRATIONS.slice(0, 9)) old.exec(sql);
+		for (const m of MIGRATIONS.slice(0, 9)) applyMigration(old, m);
 		old.exec(`INSERT INTO recipes (id, slug, name) VALUES ('r1', 'soup', 'Soup'), ('r2', 'stew', 'Stew');
 			INSERT INTO settings (key, value) VALUES ('share:r1', 'tok1'), ('sharetoken:tok1', 'r1'), ('site:name', '"Home"')`);
-		old.exec(MIGRATIONS[9]);
+		applyMigration(old, MIGRATIONS[9]);
 		expect(old.prepare('SELECT id, share_token FROM recipes ORDER BY id').all()).toEqual([{ id: 'r1', share_token: 'tok1' }, { id: 'r2', share_token: null }]);
 		expect(old.prepare('SELECT key FROM settings').all()).toEqual([{ key: 'site:name' }]);
 		old.close();
