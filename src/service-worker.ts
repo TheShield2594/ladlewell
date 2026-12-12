@@ -8,7 +8,8 @@ const sw = self as unknown as ServiceWorkerGlobalScope;
 const SHELL = `shell-${version}`;
 const PAGES = 'pages';
 const IMAGES = 'images';
-const ASSETS = [...build, ...files];
+// The front page's photos aren't part of the app, so the installed app doesn't download them.
+const ASSETS = [...build, ...files.filter((f) => !f.startsWith('/welcome/'))];
 
 sw.addEventListener('install', (e) => {
 	e.waitUntil(caches.open(SHELL).then((c) => c.addAll(ASSETS)).then(() => sw.skipWaiting()));
