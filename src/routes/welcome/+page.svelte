@@ -90,7 +90,7 @@
 	<link rel="preload" as="image" href="/welcome/plate-broth.webp" />
 </svelte:head>
 
-<div class="welcome" bind:this={root}>
+<div class="welcome" lang="en" bind:this={root}>
 	<header class="nav" class:scrolled>
 		<a href="/welcome" class="home" aria-label="Ladlewell home"><Logo size={34} /></a>
 		<nav aria-label="Sections">
@@ -287,6 +287,7 @@
 		<div class="yours-art reveal">
 			<pre class="terminal" aria-label="Run Ladlewell with Docker"><span class="muted">$</span> docker run -d --name ladlewell \
     -p 3000:3000 -v ladlewell-data:/data \
+    -e ORIGIN=http://localhost:3000 \
     ghcr.io/theshield2594/ladlewell:latest</pre>
 			<dl class="facts">
 				<div><dt class="display">16</dt><dd>languages, chosen per person</dd></div>
@@ -294,7 +295,7 @@
 				<div><dt class="display">0</dt><dd>accounts with anyone but you</dd></div>
 				<div><dt class="display">∞</dt><dd>households on one server</dd></div>
 			</dl>
-			<p class="small muted">Sign in with a password, OpenID Connect or LDAP. Scheduled backups, a REST API, webhooks, and an optional AI helper you bring yourself.</p>
+			<p class="small muted">Serving it from another address? Set <code>ORIGIN</code> to that address. Sign in with a password, OpenID Connect or LDAP. Scheduled backups, a REST API, webhooks, and an optional AI helper you bring yourself.</p>
 		</div>
 	</section>
 
@@ -382,7 +383,7 @@
 
 	/* Marquee */
 	.marquee { border-block: 1px solid var(--line); padding: 20px 0; overflow: hidden; background: var(--paper); }
-	.track { display: flex; width: max-content; animation: slide 48s linear infinite; }
+	.marquee .track { display: flex; width: max-content; animation: slide 48s linear infinite; }
 	.marquee:hover .track { animation-play-state: paused; }
 	.set { display: flex; align-items: center; gap: 28px; padding-right: 28px; font-family: var(--display); font-size: clamp(24px, 3vw, 38px); white-space: nowrap; }
 	.set i { font-style: normal; color: var(--ember); font-size: 0.6em; }
@@ -446,6 +447,7 @@
 	.day { display: grid; align-content: start; gap: 6px; padding: 12px 10px; min-height: 120px; border: 1px solid var(--line); border-radius: var(--r);
 		background: color-mix(in srgb, var(--surface) 55%, transparent); font-size: 14px; line-height: 1.3;
 		transition: transform 0.6s var(--ease), opacity 0.6s; transition-delay: calc(var(--i) * 60ms); }
+	.day > .serif { overflow-wrap: anywhere; hyphens: auto; }
 	.day .eyebrow { font-size: 11px; }
 	.day.today { border-color: var(--text); background: var(--surface); box-shadow: var(--shadow); }
 	.day.note .serif { color: var(--muted); font-style: italic; }
@@ -471,7 +473,8 @@
 	.bar { height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
 	.bar span { display: block; height: 100%; background: var(--ember); border-radius: 4px; }
 	.rank .amt { text-align: right; font-variant-numeric: tabular-nums; }
-	@media (max-width: 900px) { .pantry .pantry-img { order: 1; } }
+	@media (max-width: 900px) { .pantry { grid-template-columns: 1fr; } .pantry .pantry-img { order: 1; } }
+	@media (max-width: 520px) { .rank li { grid-template-columns: 1fr 64px 36px; gap: 10px; } }
 
 	/* Gallery: the plates drift sideways as you pass */
 	.gallery { padding: clamp(40px, 6vw, 80px) 0; overflow: hidden; border-block: 1px solid var(--line); background: var(--paper); }
@@ -511,7 +514,7 @@
 
 	@media (prefers-reduced-motion: reduce) {
 		.reveal, .week:not(:global(.in)) .day { opacity: 1; transform: none; }
-		.track { animation: none; }
+		.marquee .track { animation: none; }
 		.heat circle { stroke-dashoffset: 28; }
 	}
 </style>
