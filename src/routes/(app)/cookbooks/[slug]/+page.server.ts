@@ -11,7 +11,7 @@ export const load = ({ params, locals, url }) => {
 	return {
 		book,
 		results: listRecipes(locals.user!.id, { ...toQuery(book.filter), sort: (url.searchParams.get('sort') as never) ?? 'name', limit: 200 }),
-		terms: { categories: listTerms('category'), tags: listTerms('tag'), tools: listTerms('tool') },
+		terms: { categories: listTerms('category', { visibleTo: locals.user!.householdId }), tags: listTerms('tag', { visibleTo: locals.user!.householdId }), tools: listTerms('tool', { visibleTo: locals.user!.householdId }) },
 		editing: url.searchParams.has('edit'),
 		households: severalHouseholds() ? cookbookHouseholds(locals.user!) : [],
 		householdName: book.householdId ? householdName(book.householdId) : '',

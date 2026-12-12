@@ -17,7 +17,17 @@ export function householdPreferences(householdId: string | null | undefined): Ho
 	}
 	const defaults = { ...RECIPE_DEFAULTS };
 	for (const k of RECIPE_SWITCHES) if (typeof stored.recipeDefaults?.[k] === 'boolean') defaults[k] = stored.recipeDefaults[k];
-	return { recipeDefaults: defaults, lockOtherHouseholds: !!stored.lockOtherHouseholds };
+	return { recipeDefaults: defaults, lockOtherHouseholds: !!stored.lockOtherHouseholds, separateLibrary: !!stored.separateLibrary };
+}
+
+/**
+ * Whether people in household `viewer` see a recipe or cookbook of household `owner` (null: no household).
+ * Their own, always; anyone else's only when neither household keeps a separate library.
+ * The SQL twin is VISIBLE_RECIPE in recipe-filter.ts.
+ */
+export function libraryVisible(owner: string | null | undefined, viewer: string | null | undefined): boolean {
+	if (!viewer || owner === viewer) return true;
+	return !householdPreferences(viewer).separateLibrary && !householdPreferences(owner).separateLibrary;
 }
 
 export function setHouseholdPreferences(householdId: string, prefs: HouseholdPreferences) {

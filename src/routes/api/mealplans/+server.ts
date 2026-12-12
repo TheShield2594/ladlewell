@@ -22,7 +22,7 @@ export const POST = async ({ request, locals }) => {
 	if (!isIsoDate(b.date)) throw error(400, 'date is YYYY-MM-DD');
 	const meal = b.meal ?? 'dinner';
 	if (!isMeal(meal)) throw error(400, `meal is one of ${MEALS.join(', ')}`);
-	const recipeId = b.recipe ? findRecipeId(String(b.recipe)) : null;
+	const recipeId = b.recipe ? findRecipeId(String(b.recipe), locals.user!.householdId) : null;
 	if (b.recipe && !recipeId) throw error(404, 'Recipe not found');
 	if (!recipeId && !b.title) throw error(400, 'Give a recipe or a title');
 	const id = addMeal(locals.user!.householdId, locals.user!.id, { date: b.date, meal, recipeId, title: String(b.title ?? ''), note: String(b.note ?? ''), scale: Number(b.scale) || 1 });

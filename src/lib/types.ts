@@ -104,6 +104,8 @@ export interface HouseholdPreferences {
 	recipeDefaults: Record<RecipeSwitch, boolean>;
 	/** People in other households can't edit or delete this household's recipes */
 	lockOtherHouseholds: boolean;
+	/** The household keeps its own recipe library: it sees only its recipes and cookbooks, and no one else sees them */
+	separateLibrary: boolean;
 }
 
 export interface Asset {

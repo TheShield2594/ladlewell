@@ -11,7 +11,7 @@ export const load = ({ url, locals }) => {
 	const tools = kitchenTools(hid);
 	return {
 		tools,
-		allTools: listTerms('tool'),
+		allTools: listTerms('tool', { visibleTo: locals.user!.householdId }),
 		items: pantryItems(hid),
 		locations: pantryLocations(hid),
 		lists: lists(hid),
@@ -26,7 +26,7 @@ const str = (v: FormDataEntryValue | null) => (v == null ? null : String(v));
 export const actions = {
 	tools: async ({ request, locals }) => {
 		const f = await request.formData();
-		const known = new Set(listTerms('tool').map((t) => t.slug));
+		const known = new Set(listTerms('tool', { visibleTo: locals.user!.householdId }).map((t) => t.slug));
 		const owned = [...new Set(f.getAll('tool').map(String))].filter((s) => known.has(s));
 		setKitchenTools(locals.user!.householdId, { owned, hideMissing: f.get('hideMissing') === 'on' });
 		return { toolsSaved: true };

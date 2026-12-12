@@ -7,6 +7,12 @@
 /** Recipes anyone may see without an account: those with a share link (the Public setting). */
 export const PUBLIC_RECIPE = 'r.share_token IS NOT NULL';
 
+/** Whether household `col` keeps a separate library (see libraryVisible in households.ts). */
+export const SEPARATE_LIBRARY = (col: string) => `coalesce((SELECT json_extract(h.preferences, '$.separateLibrary') FROM households h WHERE h.id = ${col}), 0)`;
+
+/** Recipes `r` that people in household `?` (given twice) may see: their own, and others' unless either side keeps a separate library. */
+const VISIBLE_RECIPE = `(r.household_id IS ? OR (NOT ${SEPARATE_LIBRARY('?')} AND NOT ${SEPARATE_LIBRARY('r.household_id')}))`;
+
 /** A food record goes by its name, plural and other names. `?` is the name to test. */
 const RECORD_NAMED = (col: string) => `(${col} = f.name OR ${col} = f.plural COLLATE NOCASE OR EXISTS (SELECT 1 FROM json_each(f.aliases) a WHERE a.value = ${col} COLLATE NOCASE))`;
 
@@ -47,6 +53,8 @@ export interface RecipeFilter {
 	favoritedBy?: string | null;
 	/** Only recipes with the Public setting on */
 	publicOnly?: boolean;
+	/** Only recipes people in this household may see */
+	visibleTo?: string | null;
 }
 
 export interface RecipeWhere {
@@ -99,6 +107,10 @@ function conditions(f: RecipeFilter, where: string[], params: unknown[]) {
 		params.push(f.favoritedBy ?? '');
 	}
 	if (f.publicOnly) where.push(PUBLIC_RECIPE);
+	if (f.visibleTo) {
+		where.push(VISIBLE_RECIPE);
+		params.push(f.visibleTo, f.visibleTo);
+	}
 }
 
 /** The SQL for recipes `r` that match every one of the filters. */

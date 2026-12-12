@@ -9,6 +9,7 @@ import {
 import { emailTaken } from '$lib/server/accounts';
 import { findMember, memberList, moveMember, openInvites, removeMember, revokeInvite, setAdmin, temporaryPassword } from '$lib/server/members';
 import { RECIPE_SWITCHES } from '$lib/types';
+import { recipeIdsOf, removeRecipe } from '$lib/server/recipes';
 import { canEditPermissions, createInvite, createReset, createUser, permissionsOf, PERMISSIONS, setPermissions, unlockUser, usernameProblem } from '$lib/server/auth';
 
 export const load = ({ locals }) => {
@@ -121,7 +122,9 @@ export const actions = {
 		const id = me.isAdmin ? household(f) : me.householdId;
 		setHouseholdPreferences(id, {
 			recipeDefaults: Object.fromEntries(RECIPE_SWITCHES.map((k) => [k, f.get(k) === 'on'])) as Record<(typeof RECIPE_SWITCHES)[number], boolean>,
-			lockOtherHouseholds: f.get('lockOtherHouseholds') === 'on'
+			lockOtherHouseholds: f.get('lockOtherHouseholds') === 'on',
+			// Who shares the recipe library is the site's business: only admins change it.
+			separateLibrary: me.isAdmin ? f.get('separateLibrary') === 'on' : householdPreferences(id).separateLibrary
 		});
 		return { preferencesSaved: id };
 	},
@@ -139,7 +142,10 @@ export const actions = {
 	deleteHousehold: async ({ request, locals }) => {
 		if (!locals.user!.isAdmin) return refuse(locals);
 		const id = String((await request.formData()).get('id'));
+		const ownRecipes = householdPreferences(id).separateLibrary ? recipeIdsOf(id) : [];
 		const result = deleteHousehold(id);
+		// A separate library goes with its household rather than spilling into everyone's.
+		if (result === 'deleted') for (const r of ownRecipes) removeRecipe(r);
 		if (result === 'first') return fail(400, { householdError: translate(locals.locale, 'The first household can’t be deleted.') });
 		if (result === 'occupied') return fail(400, { householdError: translate(locals.locale, 'Move its members to another household first.') });
 	},

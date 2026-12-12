@@ -140,7 +140,7 @@
 				</form>
 				<span class="small muted">{tn('{n} member', '{n} members', h.members)} · {t('{n} planned', { n: h.meals })} · {tn('{n} list', '{n} lists', h.lists)}</span>
 				{#if h.id !== 'home'}
-					<form method="POST" action="?/deleteHousehold" use:enhance={({ cancel }) => { if (!confirm(t('Delete {name}? Its meal plan, lists and pantry go too.', { name: h.name }))) cancel(); }}>
+					<form method="POST" action="?/deleteHousehold" use:enhance={({ cancel }) => { if (!confirm((data.preferences[h.id]?.separateLibrary ? t('Delete {name}? Its meal plan, lists, pantry and its separate recipe library go too.', { name: h.name }) : t('Delete {name}? Its meal plan, lists and pantry go too.', { name: h.name })))) cancel(); }}>
 						<input type="hidden" name="id" value={h.id} /><button class="icon-btn" aria-label={t('Delete {name}', { name: h.name })}><Icon name="trash" size={16} /></button>
 					</form>
 				{/if}
@@ -166,6 +166,10 @@
 			{#if multi}<h3 class="serif">{h.name}</h3>{/if}
 			<RecipeSwitches values={prefs.recipeDefaults} />
 			<label class="row small lockx"><input type="checkbox" name="lockOtherHouseholds" checked={prefs.lockOtherHouseholds} /> {t('People in other households can’t edit or delete this household’s recipes')}</label>
+			<label class="row small lockx">
+				<input type="checkbox" name="separateLibrary" checked={prefs.separateLibrary} disabled={!data.admin} />
+				<span>{t('Separate recipe library: this household sees only its own recipes and cookbooks, and other households don’t see them')}{#if !data.admin}<span class="muted"> · {t('Only an admin can change this.')}</span>{/if}</span>
+			</label>
 			<div class="row"><button class="btn sm">{t('Save')}</button>{#if form?.preferencesSaved === h.id}<span class="muted small">{t('Saved.')}</span>{/if}</div>
 		</form>
 	{/each}

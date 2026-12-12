@@ -1,5 +1,6 @@
 import { all, get, run, tx, uid } from './db';
 import { getRecipe } from './recipes';
+import { recipeWhere } from './recipe-filter';
 import { canonFood, canonUnit, foodKey, normalizeIngredient, physicalUnit, unitKey } from './foods';
 import { addListItem, haveFoods } from './shopping';
 import { convertTo } from '$lib/format';
@@ -196,8 +197,9 @@ export function recipeIdeas(householdId: string, extra: string[], tools: Kitchen
 		const f = singular(food.toLowerCase());
 		return STAPLES.includes(f) || haveList.some((h) => h === f || f.includes(h) || h.includes(f));
 	};
+	const v = recipeWhere({ visibleTo: householdId });
 	const rows = all<{ id: string; slug: string; name: string; image: string | null; food: string }>(
-		'SELECT r.id, r.slug, r.name, r.image, i.food FROM recipes r JOIN recipe_ingredients i ON i.recipe_id = r.id WHERE i.food IS NOT NULL'
+		`SELECT r.id, r.slug, r.name, r.image, i.food FROM recipes r JOIN recipe_ingredients i ON i.recipe_id = r.id WHERE i.food IS NOT NULL AND ${v.sql}`, ...v.params
 	);
 	const by = new Map<string, RecipeIdea>();
 	for (const r of rows) {

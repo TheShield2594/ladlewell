@@ -21,8 +21,8 @@ export const load = ({ url, locals }) => {
 	return {
 		start, today: isoDate(new Date()), entries: planEntries(hid, start, weekDays(start)[6]), lists: lists(hid),
 		rules: mealRules(hid),
-		categories: listTerms('category'), tags: listTerms('tag'),
-		foods: listRecipeFoods().map((f) => f.name),
+		categories: listTerms('category', { visibleTo: hid }), tags: listTerms('tag', { visibleTo: hid }),
+		foods: listRecipeFoods(hid).map((f) => f.name),
 		households: allHouseholds()
 	};
 };
@@ -35,7 +35,7 @@ export const actions = {
 		const meal = f.get('meal') ?? 'dinner';
 		if (!isIsoDate(date) || !isMeal(meal)) return fail(400);
 		const recipe = String(f.get('recipe') ?? '');
-		const recipeId = recipe ? findRecipeId(recipe) : null;
+		const recipeId = recipe ? findRecipeId(recipe, locals.user!.householdId) : null;
 		const title = String(f.get('title') ?? '').trim();
 		if (!recipeId && !title) return fail(400, { error: t('Pick a recipe or write a note.') });
 		addMeal(locals.user!.householdId, locals.user!.id, { date, meal, recipeId, title });
@@ -47,7 +47,7 @@ export const actions = {
 		const meal = f.get('meal') ?? 'dinner';
 		if (!isIsoDate(date) || !isMeal(meal)) return fail(400);
 		if (!planRandomMeal(locals.user!.householdId, locals.user!.id, date, meal))
-			return fail(400, { error: hasRecipes() ? t('No recipe fits the rule for that day.') : t('Add some recipes first.') });
+			return fail(400, { error: hasRecipes(locals.user!.householdId) ? t('No recipe fits the rule for that day.') : t('Add some recipes first.') });
 	},
 	fill: async ({ request, locals }) => {
 		const start = (await request.formData()).get('start');
@@ -61,7 +61,7 @@ export const actions = {
 		const meal = String(f.get('meal') || '') || null;
 		const many = (k: string) => [...new Set(f.getAll(k).flatMap((v) => String(v).split(',')).map((v) => v.trim()).filter(Boolean))].slice(0, 50);
 		const known = new Set(allHouseholds().map((h) => h.id));
-		const foodNames = listRecipeFoods().map((x) => x.name);
+		const foodNames = listRecipeFoods(locals.user!.householdId).map((x) => x.name);
 		const foods = (k: string) => splitFoods(f.getAll(k).map(String), foodNames);
 		const rule = { categories: many('categories'), tags: many('tags'), foods: foods('foods'), excludeFoods: foods('excludeFoods'), households: many('households').filter((h) => known.has(h)) };
 		if (ruleIsEmpty(rule)) return fail(400, { ruleError: t('Pick at least one category, tag, food or household.') });

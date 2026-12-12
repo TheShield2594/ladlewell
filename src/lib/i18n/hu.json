@@ -1053,5 +1053,8 @@
 	"Original recipe": "Eredeti recept",
 	"This link has expired or was turned off.": "Ez a link lejárt, vagy kikapcsolták.",
 	"Shared from Ladlewell": "Megosztva a Ladlewellből",
-	"Sender": "Feladó"
+	"Sender": "Feladó",
+	"Delete {name}? Its meal plan, lists, pantry and its separate recipe library go too.": "Törlöd: {name}? Az étrendje, a listái, a kamrája és a külön receptgyűjteménye is törlődik.",
+	"Separate recipe library: this household sees only its own recipes and cookbooks, and other households don’t see them": "Külön receptgyűjtemény: ez a háztartás csak a saját receptjeit és szakácskönyveit látja, és más háztartások nem látják őket",
+	"Only an admin can change this.": "Ezt csak adminisztrátor módosíthatja."
 }

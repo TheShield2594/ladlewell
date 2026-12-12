@@ -1,10 +1,8 @@
-import { error } from '@sveltejs/kit';
-import { getRecipe } from '$lib/server/recipes';
+import { recipeFor } from '$lib/server/recipe-access';
 
 /** One recipe as schema.org JSON-LD: readable by Ladlewell, Mealie, and most other recipe apps. */
-export const GET = ({ params, url }) => {
-	const r = getRecipe(params.slug);
-	if (!r) throw error(404);
+export const GET = ({ params, url, locals }) => {
+	const r = recipeFor(locals, params.slug);
 	const iso = (m: number | null | undefined) => (m ? `PT${Math.floor(m / 60) ? Math.floor(m / 60) + 'H' : ''}${m % 60 ? (m % 60) + 'M' : ''}` : undefined);
 	let section: string | null = null;
 	const doc = {

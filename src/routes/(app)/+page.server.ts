@@ -1,7 +1,8 @@
 import { planEntries } from '$lib/server/mealplan';
 import { householdPeople, resolveFavorites } from '$lib/server/people';
 import { fail } from '@sveltejs/kit';
-import { applySwitches, bulkTerms, canEdit, getRecipe, listRecipeFoods, listRecipes, listTerms, queryFromParams, removeRecipe, setUserRecipe } from '$lib/server/recipes';
+import { applySwitches, bulkTerms, canEdit, getRecipe, listRecipeFoods, listRecipes, listTerms, queryFromParams, recipeVisible, removeRecipe, setUserRecipe } from '$lib/server/recipes';
+import { libraryVisible } from '$lib/server/households';
 import { addRecipeToList, ensureList } from '$lib/server/shopping';
 import { isoDate } from '$lib/format';
 import { translate, type Params } from '$lib/i18n/core';
@@ -18,10 +19,10 @@ export const load = ({ locals, url }) => {
 	return {
 		today: isoDate(today),
 		plan,
-		categories: listTerms('category'),
-		tags: listTerms('tag'),
-		tools: listTerms('tool'),
-		foods: listRecipeFoods(),
+		categories: listTerms('category', { visibleTo: locals.user!.householdId }),
+		tags: listTerms('tag', { visibleTo: locals.user!.householdId }),
+		tools: listTerms('tool', { visibleTo: locals.user!.householdId }),
+		foods: listRecipeFoods(locals.user!.householdId),
 		recent: filtered ? [] : listRecipes(locals.user!.id, { sort: 'recent', limit: 8 }).items,
 		results: listRecipes(locals.user!.id, { ...filters, limit: 48 }),
 		filters: { ...filters, favoritesOf: person?.username ?? '' },
@@ -51,7 +52,7 @@ export const actions = {
 		if (op === 'list') {
 			const list = ensureList(locals.user!.householdId);
 			let n = 0;
-			for (const id of ids) n += addRecipeToList(list, id, 1, { skipPantry: true });
+			for (const id of ids) if (recipeVisible(id, locals.user!.householdId)) n += addRecipeToList(list, id, 1, { skipPantry: true });
 			return { bulkDone: t('Added {n} items to your shopping list.', { n }) };
 		}
 		if (op === 'settings') {
@@ -60,7 +61,7 @@ export const actions = {
 			let n = 0;
 			for (const id of ids) {
 				const r = getRecipe(id);
-				if (!r || !canEdit(r, locals.user!)) continue;
+				if (!r || !libraryVisible(r.householdId, locals.user!.householdId) || !canEdit(r, locals.user!)) continue;
 				applySwitches(r.id, { [key]: f.get('value') === 'on' });
 				n++;
 			}
@@ -72,7 +73,7 @@ export const actions = {
 			let n = 0;
 			for (const id of ids) {
 				const r = getRecipe(id);
-				if (!r || !canEdit(r, locals.user!)) continue;
+				if (!r || !libraryVisible(r.householdId, locals.user!.householdId) || !canEdit(r, locals.user!)) continue;
 				removeRecipe(r.id);
 				n++;
 			}

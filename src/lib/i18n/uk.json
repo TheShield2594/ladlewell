@@ -1053,5 +1053,8 @@
 	"Original recipe": "Оригінальний рецепт",
 	"This link has expired or was turned off.": "Термін дії посилання минув, або його вимкнено.",
 	"Shared from Ladlewell": "Поширено з Ladlewell",
-	"Sender": "Відправник"
+	"Sender": "Відправник",
+	"Delete {name}? Its meal plan, lists, pantry and its separate recipe library go too.": "Видалити {name}? Його план харчування, списки, комора й окрема бібліотека рецептів також зникнуть.",
+	"Separate recipe library: this household sees only its own recipes and cookbooks, and other households don’t see them": "Окрема бібліотека рецептів: це домогосподарство бачить лише власні рецепти й кулінарні книги, а інші домогосподарства їх не бачать",
+	"Only an admin can change this.": "Змінити це може лише адміністратор."
 }

@@ -1,5 +1,5 @@
 import { all, get, run, tx, uid } from './db';
-import { householdExists } from './households';
+import { householdExists, householdPreferences, libraryVisible } from './households';
 import { slugify } from '$lib/format';
 import type { ListQuery } from './recipes';
 
@@ -28,17 +28,21 @@ const row = (r: Record<string, any>): Cookbook => ({
 	householdId: r.household_id ?? null, public: !!r.public
 });
 
-/** The cookbooks a person sees: their household's and the shared ones. Without a viewer, all of them. */
+/** The cookbooks a person sees: their household's and, unless it keeps a separate library, the shared ones. Without a viewer, all of them. */
 export const cookbooks = (viewer?: Viewer) =>
 	(viewer
-		? all<Record<string, any>>('SELECT * FROM cookbooks WHERE household_id IS NULL OR household_id = ? ORDER BY position, name', viewer.householdId)
+		? all<Record<string, any>>(
+				`SELECT * FROM cookbooks WHERE ${householdPreferences(viewer.householdId).separateLibrary ? '' : 'household_id IS NULL OR '}household_id = ? ORDER BY position, name`,
+				viewer.householdId
+			)
 		: all<Record<string, any>>('SELECT * FROM cookbooks ORDER BY position, name')
 	).map(row);
 
-/** One cookbook, if the viewer may see it (admins may see any). */
+/** One cookbook, if the viewer may see it (admins may see any, except across a separate library). */
 export function cookbook(slug: string, viewer?: Viewer) {
 	const r = get<Record<string, any>>('SELECT * FROM cookbooks WHERE slug = ?', slug);
 	if (!r) return null;
+	if (viewer && !libraryVisible(r.household_id, viewer.householdId)) return null;
 	if (viewer && !viewer.isAdmin && r.household_id && r.household_id !== viewer.householdId) return null;
 	return row(r);
 }
@@ -70,11 +74,11 @@ export function reorderCookbooks(viewer: Viewer, ids: string[]) {
 }
 
 /**
- * Who sees a cookbook, from the form: "" is everyone; a household only by someone in it, or an admin.
+ * Who sees a cookbook, from the form: "" is everyone (but a household with a separate library keeps its own); a household only by someone in it, or an admin.
  * False when the chosen household no longer exists, so the cookbook isn't quietly shared with everyone.
  */
 export function readHousehold(f: FormData, viewer: Viewer): string | null | false {
-	const h = String(f.get('household') ?? '');
+	const h = String(f.get('household') ?? '') || (householdPreferences(viewer.householdId).separateLibrary ? viewer.householdId : '');
 	if (!h) return null;
 	const id = viewer.isAdmin || h === viewer.householdId ? h : viewer.householdId;
 	return householdExists(id) ? id : false;
