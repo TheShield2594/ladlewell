@@ -1,9 +1,10 @@
 <script lang="ts">
-	import Avatar from '$lib/components/Avatar.svelte';
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
 	import Plate from '$lib/components/Plate.svelte';
 	import Stars from '$lib/components/Stars.svelte';
+	import RecipeAttachments from '$lib/components/RecipeAttachments.svelte';
+	import RecipeJournal from '$lib/components/RecipeJournal.svelte';
 	import RecipeSwitches from '$lib/components/RecipeSwitches.svelte';
 	import { formatMinutes, ingredientColumns, formatQuantity, convertible, physicalOf, substitutesOf, type UnitSystem } from '$lib/format';
 	import { onMount } from 'svelte';
@@ -25,10 +26,6 @@
 	let editingEntry = $state<string | null>(null);
 	const landscape = $derived(!!r.settings.landscapeView && !!r.image);
 	const showAssets = $derived(data.switches.showAssets);
-	const entryDay = (at: string) => {
-		const d = new Date(at + 'Z');
-		return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-	};
 	let checked = $state<Record<number, boolean>>({});
 	let panel = $state<'' | 'plan' | 'list' | 'more' | 'settings'>('');
 	let toast = $state('');
@@ -57,8 +54,6 @@
 	});
 	const inPantry = $derived(new Map(data.pantry.map((p) => [p.index, p])));
 	const pantryAmount = (q: number | null, unit: string | null) => (q == null ? '' : [formatQuantity(q), unit].filter(Boolean).join(' '));
-	/** Four significant figures: 2 g of a kilo bag is 0.002, not 0. */
-	const typed = (q: number | null) => (q == null ? '' : String(Number(q.toPrecision(4))));
 	const minutes = $derived(r.totalMinutes || (r.prepMinutes ?? 0) + (r.cookMinutes ?? 0) || null);
 	const shareUrl = $derived(data.share ? `${page.url.origin}/share/${data.share}` : '');
 	const nutritionLabel = (k: string): string => ({ calories: t('Calories'), protein: t('Protein'), fat: t('Fat'), saturatedFat: t('Saturated fat'), carbohydrate: t('Carbs'), sugar: t('Sugar'), fiber: t('Fibre'), sodium: t('Sodium'), cholesterol: t('Cholesterol') } as Record<string, string>)[k] ?? k;
@@ -264,99 +259,11 @@
 				<section class="stack" style="gap:8px"><h2>{t('Tools')}</h2><div class="row">{#each r.tools as tool}<span class="chip soft">{tool}</span>{/each}</div></section>
 			{/if}
 
-			{#if showAssets && (data.assets.length || data.canEdit)}
-				<section class="stack assets" style="gap:8px">
-					<h2>{t('Attachments')}</h2>
-					{#if data.assets.length}
-						<ul class="ings">
-							{#each data.assets as a (a.id)}
-								<li class="leader">
-									<a href="/r/{r.slug}/assets/{a.id}?view" target="_blank" rel="noopener">{a.name}</a><span class="dots"></span>
-									<span class="amt small">{a.size > 1e6 ? t('{n} MB', { n: (a.size / 1e6).toFixed(1) }) : t('{n} KB', { n: Math.ceil(a.size / 1e3) })}</span>
-									<a class="icon-btn" href="/r/{r.slug}/assets/{a.id}" aria-label={t('Download {name}', { name: a.name })}><Icon name="download" size={15} /></a>
-									{#if data.canEdit}<form method="POST" action="?/removeAsset" use:enhance={({ cancel }) => { if (!confirm(t('Remove {name}?', { name: a.name }))) cancel(); }}><input type="hidden" name="id" value={a.id} /><button class="icon-btn" aria-label={t('Remove {name}', { name: a.name })}><Icon name="x" size={14} /></button></form>{/if}
-								</li>
-							{/each}
-						</ul>
-					{/if}
-					{#if data.canEdit}
-						<form method="POST" action="?/asset" enctype="multipart/form-data" use:enhance class="row attach">
-							<input class="input" type="file" name="file" required aria-label={t('File to attach')} />
-							<input class="input" name="name" placeholder={t('Name (optional)')} aria-label={t('Attachment name')} />
-							<button class="btn sm">{t('Attach')}</button>
-						</form>
-						{#if form?.assetError}<p class="small" style="color:var(--danger)">{form.assetError}</p>{/if}
-					{/if}
-				</section>
-			{/if}
+			<RecipeAttachments show={showAssets} assets={data.assets} canEdit={data.canEdit} slug={r.slug} assetError={form?.assetError} />
 
 			{#if r.sourceUrl}<p class="small muted">{t('Source:')} <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer">{(() => { try { return new URL(r.sourceUrl).hostname.replace(/^www\./, ''); } catch { return r.sourceUrl; } })()}</a></p>{/if}
 
-			<section class="stack journal" style="gap:12px">
-				<div class="spread">
-					<h2>{t('Kitchen journal')}</h2>
-					<button class="btn sm solid" onclick={() => (madeOpen = !madeOpen)} aria-expanded={madeOpen}><Icon name="check" size={16} /> {t('I made this')}</button>
-				</div>
-				{#if madeOpen}
-					<form method="POST" action="?/made" enctype="multipart/form-data" use:enhance class="card made-form stack">
-						<textarea class="textarea" name="body" rows="2" placeholder={t('How did it go? (optional)')}></textarea>
-						<label class="row small">{t('Made on')} <input class="input day" type="date" name="day" value={data.today} max={data.today} /></label>
-						<label class="row small"><Icon name="image" size={16} /> {t('Photo')} <input type="file" name="photo" accept="image/*" /></label>
-						{#if data.pantry.length}
-							<fieldset class="use stack">
-								<legend class="small">{t('Use from the pantry')}{#if scale !== 1} · {t('for {n}', { n: formatQuantity(servings) })}{/if}</legend>
-								{#each data.pantry as p (p.index)}
-									{@const amount = p.use == null ? null : p.use * scale}
-									<div class="userow small">
-										<input type="checkbox" name="pantry" value={p.index} checked={amount != null && amount > 0} disabled={p.have == null} aria-label={t('Use {food} from the pantry', { food: p.pantryFood })} />
-										<input type="hidden" name="pid-{p.index}" value={p.pantryId} />
-										<span class="grow">{p.pantryFood}<span class="muted">{' · '}{p.have == null ? t('not counted') : t('have {amount}', { amount: pantryAmount(p.have, p.haveUnit) })}</span></span>
-										{#if p.have != null}
-											<input class="input qty" name="qty-{p.index}" inputmode="decimal" value={typed(amount)} placeholder="0" aria-label={t('Amount of {food} used', { food: p.pantryFood })} />
-											<span class="muted unit">{p.haveUnit ?? ''}</span>
-										{/if}
-									</div>
-								{/each}
-							</fieldset>
-						{/if}
-						<button class="btn sm solid" style="justify-self:start">{t('Log it')}</button>
-					</form>
-				{/if}
-				{#if !r.settings.disableComments}
-					<form method="POST" action="?/comment" use:enhance class="row" style="flex-wrap:nowrap">
-						<input class="input" name="body" placeholder={t('Add a note or tweak for next time…')} aria-label={t('Journal note')} />
-						<button class="btn sm">{t('Add')}</button>
-					</form>
-				{/if}
-				{#each data.journal as j (j.id)}
-					<div class="entry">
-						<span class="dot" class:made={j.kind === 'made'}></span>
-						{#if editingEntry === j.id}
-							<form method="POST" action="?/editJournal" use:enhance class="stack entry-edit">
-								<input type="hidden" name="id" value={j.id} />
-								<textarea class="textarea" name="body" rows="2" aria-label={t('Entry text')}>{j.body}</textarea>
-								<div class="row">
-									<label class="row small">{j.kind === 'made' ? t('Made on') : t('Date')} <input class="input day" type="date" name="day" value={entryDay(j.at)} max={data.today} /></label>
-									<button class="btn sm solid">{t('Save')}</button>
-									<button type="button" class="btn sm ghost" onclick={() => (editingEntry = null)}>{t('Cancel')}</button>
-								</div>
-							</form>
-						{:else}
-							<div class="stack" style="gap:2px;flex:1">
-								<span class="small muted">{#if j.who}<Avatar name={j.who} image={j.avatar} size={20} />{' '}{/if}{j.kind === 'made' ? (j.who ? t('{name} made it', { name: j.who }) : t('Made it')) : j.who || j.subject} · {new Date(j.at + 'Z').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-								{#if j.body}<p>{j.body}</p>{:else if j.subject && j.kind !== 'made'}<p>{j.subject}</p>{/if}
-								{#if j.image}<a href="/images/{j.image}" target="_blank"><img class="jphoto" src="/images/{j.image}" alt={t('How it turned out')} loading="lazy" /></a>{/if}
-							</div>
-							{#if j.canChange}
-								<button class="icon-btn" onclick={() => (editingEntry = j.id)} aria-label={t('Edit entry')}><Icon name="edit" size={14} /></button>
-								<form method="POST" action="?/unjournal" use:enhance={({ cancel }) => { if (!confirm(t('Remove this entry?'))) cancel(); }}><input type="hidden" name="id" value={j.id} /><button class="icon-btn" aria-label={t('Remove entry')}><Icon name="x" size={14} /></button></form>
-							{/if}
-						{/if}
-					</div>
-				{:else}
-					<p class="muted small">{t('Nothing yet. Log when you cook it, and what you’d change.')}</p>
-				{/each}
-			</section>
+			<RecipeJournal bind:open={madeOpen} bind:editing={editingEntry} {scale} {servings} today={data.today} pantry={data.pantry} journal={data.journal} disableComments={r.settings.disableComments} />
 		</div>
 	</div>
 	{#if toast}<div class="toast" class:error={toastError} role={toastError ? 'alert' : 'status'}>{toast}</div>{/if}
@@ -374,8 +281,6 @@
 	.layout.landscape { grid-template-columns: 1fr; gap: 18px; }
 	.layout.landscape .visual { position: static; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
 	.layout.landscape .visual .pop { flex-basis: 100%; }
-	.day { width: auto; min-height: 34px; padding: 4px 8px; }
-	.entry-edit { flex: 1; gap: 8px; }
 	.visual { position: sticky; top: 24px; display: grid; gap: 22px; justify-items: center; }
 	.plate-big { width: min(100%, 360px); animation: settle 1.1s var(--ease); }
 	@keyframes settle { from { transform: rotate(-25deg) scale(0.92); opacity: 0; } }
@@ -407,28 +312,13 @@
 	.timer { height: 30px; font-size: 13px; justify-self: start; }
 	.note { padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--ember) 35%, transparent); background: color-mix(in srgb, var(--ember) 6%, var(--surface)); border-radius: 12px; }
 	.note p { white-space: pre-wrap; }
-	.journal { border-top: 1px solid var(--line); padding-top: 24px; }
-	.entry { display: flex; gap: 12px; align-items: flex-start; }
-	.dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--ink-3); margin-top: 6px; flex: none; }
-	.dot.made { background: var(--ember); border-color: var(--ember); }
 	.units { width: auto; min-height: 36px; padding: 4px 10px; font-size: 14px; }
 	.ref { font-family: var(--sans); font-size: 12px; color: var(--ember); text-decoration: none; margin-left: 4px; }
 	.settings { min-width: 300px; padding: 16px; gap: 10px; }
-	.assets .leader a { text-decoration: none; }
 	.extras .amt { white-space: normal; overflow-wrap: anywhere; text-align: right; max-width: 65%; }
-	.attach .input { flex: 1; min-width: 160px; }
-	@media (max-width: 640px) { .attach .input[type='file'] { flex-basis: 100%; } }
-	.made-form { padding: 14px; }
 	.subs { display: block; font-family: var(--sans); font-size: 13px; color: var(--muted); }
 	.have { color: var(--ember); display: inline-grid; place-items: center; transform: translateY(2px); }
 	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-	.use { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; gap: 6px; margin: 0; }
-	.use legend { padding: 0 6px; color: var(--muted); }
-	.userow { display: flex; align-items: center; gap: 8px; }
-	.userow .grow { flex: 1; }
-	.userow .qty { width: 80px; min-height: 32px; padding: 4px 8px; }
-	.userow .unit { min-width: 28px; }
-	.jphoto { width: 160px; height: 120px; object-fit: cover; border-radius: 10px; margin-top: 6px; }
 	.toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--text); color: var(--surface); padding: 12px 18px; border-radius: 12px; box-shadow: var(--shadow); z-index: 40; animation: up 0.3s var(--ease); }
 	.toast.error { background: var(--danger); color: #fff; }
 	@keyframes up { from { transform: translate(-50%, 10px); opacity: 0; } }
@@ -438,7 +328,7 @@
 		.plate-big { width: min(74vw, 320px); }
 	}
 	@media print {
-		.bar, .actions, .chips, .journal, .pop { display: none !important; }
+		.bar, .actions, .chips, .pop { display: none !important; }
 		.layout { grid-template-columns: 200px 1fr; }
 	}
 </style>
