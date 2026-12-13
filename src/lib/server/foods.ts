@@ -44,11 +44,13 @@ const list = (v: unknown): string[] => {
 const clean = (s: unknown) => String(s ?? '').trim().replace(/\s+/g, ' ');
 const key = (s: string) => s.trim().toLowerCase();
 
-type Row = Record<string, any>;
-const toFood = (r: Row): FoodRecord => ({
+type FoodRow = { name: string; plural: string | null; aliases: string; label: string | null; on_hand: number; substitutes: string };
+type UnitRow = { name: string; plural: string | null; abbreviation: string | null; use_abbreviation: number; fraction: number; aliases: string };
+
+const toFood = (r: FoodRow): FoodRecord => ({
 	name: r.name, plural: r.plural || null, aliases: list(r.aliases), label: r.label || null, onHand: !!r.on_hand, substitutes: list(r.substitutes)
 });
-const toUnit = (r: Row): UnitRecord => ({
+const toUnit = (r: UnitRow): UnitRecord => ({
 	name: r.name, plural: r.plural || null, abbreviation: r.abbreviation || null, useAbbreviation: !!r.use_abbreviation, fraction: !!r.fraction, aliases: list(r.aliases)
 });
 
@@ -64,14 +66,14 @@ function lookup() {
 	const unitsExact = new Map<string, UnitRecord>();
 	const unitsPhysical = new Map<string, UnitRecord>();
 	const abbrevKeys = new Set<string>();
-	const foodRows = all<Row>('SELECT * FROM foods').map(toFood);
+	const foodRows = all<FoodRow>('SELECT * FROM foods').map(toFood);
 	// Names win over plurals, plurals over aliases, so one record's alias can't steal another's name.
 	for (const pass of [0, 1, 2])
 		for (const f of foodRows) {
 			const names = pass === 0 ? [f.name] : pass === 1 ? [f.plural] : f.aliases;
 			for (const n of names) if (n && !foods.has(key(n))) foods.set(key(n), f);
 		}
-	const unitRows = all<Row>('SELECT * FROM units').map(toUnit);
+	const unitRows = all<UnitRow>('SELECT * FROM units').map(toUnit);
 	for (const pass of [0, 1, 2, 3])
 		for (const u of unitRows) {
 			const names = pass === 0 ? [u.name] : pass === 1 ? [u.plural] : pass === 2 ? [u.abbreviation] : u.aliases;
@@ -182,8 +184,8 @@ export function metaFor(food: string | null | undefined, unit: string | null | u
 
 /* ---------- reading and writing records ---------- */
 
-export const foodRecords = () => all<Row>('SELECT * FROM foods ORDER BY name COLLATE NOCASE').map(toFood);
-export const unitRecords = () => all<Row>('SELECT * FROM units ORDER BY name COLLATE NOCASE').map(toUnit);
+export const foodRecords = () => all<FoodRow>('SELECT * FROM foods ORDER BY name COLLATE NOCASE').map(toFood);
+export const unitRecords = () => all<UnitRow>('SELECT * FROM units ORDER BY name COLLATE NOCASE').map(toUnit);
 export const labels = () => all<LabelRecord>('SELECT name, color FROM labels ORDER BY name COLLATE NOCASE');
 export const labelColors = () => Object.fromEntries(labels().filter((l) => l.color).map((l) => [l.name, l.color!])) as Record<string, string>;
 
@@ -193,7 +195,7 @@ const splitList = (v: unknown) =>
 export function saveFood(name: string, patch: Partial<Omit<FoodRecord, 'name'>> | Record<string, unknown>) {
 	const n = clean(name);
 	if (!n) return;
-	const cur = get<Row>('SELECT * FROM foods WHERE name = ?', n);
+	const cur = get<FoodRow>('SELECT * FROM foods WHERE name = ?', n);
 	const p = patch as Record<string, unknown>;
 	const val = <T>(k: string, from: (v: unknown) => T, fallback: T): T => (k in p ? from(p[k]) : fallback);
 	const f = cur ? toFood(cur) : { name: n, plural: null, aliases: [], label: null, onHand: false, substitutes: [] };
@@ -226,7 +228,7 @@ export function saveFood(name: string, patch: Partial<Omit<FoodRecord, 'name'>> 
 export function saveUnit(name: string, patch: Record<string, unknown>) {
 	const n = clean(name);
 	if (!n) return;
-	const cur = get<Row>('SELECT * FROM units WHERE name = ?', n);
+	const cur = get<UnitRow>('SELECT * FROM units WHERE name = ?', n);
 	const u = cur ? toUnit(cur) : { name: n, plural: null, abbreviation: null, useAbbreviation: false, fraction: true, aliases: [] };
 	const has = (k: string) => k in patch;
 	const bool = (v: unknown) => v === true || v === 'on' || v === '1';
@@ -242,9 +244,12 @@ export function saveUnit(name: string, patch: Record<string, unknown>) {
 	invalidate();
 }
 
+/** A row of foods or units, whichever table renameRecord copies: every column is text or an integer. */
+type RecordRow = Record<string, string | number | null>;
+
 /** Move a food or unit record along with a rename (merging into an existing record keeps that one). */
 export function renameRecord(table: 'foods' | 'units', from: string, to: string | null) {
-	const old = get<Row>(`SELECT * FROM ${table} WHERE name = ?`, from);
+	const old = get<RecordRow>(`SELECT * FROM ${table} WHERE name = ?`, from);
 	if (!old) return;
 	run(`DELETE FROM ${table} WHERE name = ?`, from);
 	if (to && !get(`SELECT 1 FROM ${table} WHERE name = ?`, to)) {
