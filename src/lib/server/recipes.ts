@@ -5,7 +5,7 @@ import { importFoodSubstitutes, metaFor, normalizeIngredient } from './foods';
 import { randomToken } from './settings';
 import { householdPreferences, libraryVisible } from './households';
 import { MAX_FILTER } from '$lib/types';
-import { removeImage } from './images';
+import { removeImage, storeImage } from './images';
 import { removeAsset } from './assets';
 import { emit } from './webhooks';
 import { recipeWhere, type RecipeFilter } from './recipe-filter';
@@ -155,6 +155,29 @@ function normalizeDate(v: unknown): string | null {
 
 export function setRecipeImage(id: string, image: string | null) {
 	run('UPDATE recipes SET image = ? WHERE id = ?', image, id);
+}
+
+/**
+ * Store a recipe's photo and point the recipe at it, taking the file of the photo it replaces with it.
+ * Returns the new file name, or null when the bytes aren't an image: nothing stored, nothing changed.
+ */
+export function attachImage(recipeId: string, bytes: Uint8Array): string | null {
+	const name = storeImage(recipeId, bytes);
+	if (!name) return null;
+	const old = get<{ image: string | null }>('SELECT image FROM recipes WHERE id = ?', recipeId)?.image ?? null;
+	try {
+		setRecipeImage(recipeId, name);
+	} catch (e) {
+		// The recipe never kept this name: take the file back rather than leave it orphaned.
+		try {
+			removeImage(name);
+		} catch {
+			/* it stays for Maintenance's unused-file cleanup */
+		}
+		throw e;
+	}
+	if (old && old !== name) removeImage(old);
+	return name;
 }
 
 function termsFor(recipeId: string) {

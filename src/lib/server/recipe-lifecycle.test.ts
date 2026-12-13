@@ -99,6 +99,54 @@ describe('removeRecipe', () => {
 	});
 });
 
+describe('attachImage', () => {
+	it('replaces the photo and takes the old file with it', () => {
+		const { id } = recipes.saveRecipe({ name: 'Muffins', ingredients: [], steps: [] }, { userId: owner });
+		const first = recipes.attachImage(id, PNG)!;
+		expect(get<{ image: string }>('SELECT image FROM recipes WHERE id = ?', id)?.image).toBe(first);
+		expect(existsSync(join(IMAGE_DIR, first))).toBe(true);
+		const second = recipes.attachImage(id, new Uint8Array([...PNG, 9]))!;
+		expect(second).not.toBe(first);
+		expect(get<{ image: string }>('SELECT image FROM recipes WHERE id = ?', id)?.image).toBe(second);
+		expect(existsSync(join(IMAGE_DIR, first))).toBe(false);
+	});
+
+	it('leaves the recipe alone when the bytes aren’t an image', () => {
+		const { id } = recipes.saveRecipe({ name: 'Waffles', ingredients: [], steps: [] }, { userId: owner });
+		const image = recipes.attachImage(id, PNG)!;
+		expect(recipes.attachImage(id, new Uint8Array([1, 2, 3, 4]))).toBeNull();
+		expect(get<{ image: string }>('SELECT image FROM recipes WHERE id = ?', id)?.image).toBe(image);
+		expect(existsSync(join(IMAGE_DIR, image))).toBe(true);
+	});
+
+	it('returns null for oversize bytes without touching the recipe', () => {
+		const { id } = recipes.saveRecipe({ name: 'Feast', ingredients: [], steps: [] }, { userId: owner });
+		const image = recipes.attachImage(id, PNG)!;
+		expect(recipes.attachImage(id, new Uint8Array(15 * 1024 * 1024 + 1))).toBeNull();
+		expect(get<{ image: string }>('SELECT image FROM recipes WHERE id = ?', id)?.image).toBe(image);
+	});
+
+	it('keeps the old file when a duplicate still uses it', () => {
+		const { id } = recipes.saveRecipe({ name: 'Tart', ingredients: [], steps: [] }, { userId: owner });
+		const first = recipes.attachImage(id, PNG)!;
+		const copy = recipes.duplicateRecipe(id, owner)!;
+		const second = recipes.attachImage(id, new Uint8Array([...PNG, 7]))!;
+		expect(second).not.toBe(first);
+		expect(existsSync(join(IMAGE_DIR, first))).toBe(true);
+		expect(get<{ image: string }>('SELECT image FROM recipes WHERE id = ?', copy.id)?.image).toBe(first);
+	});
+
+	it('keeps the old file when a journal entry still uses it', () => {
+		const { id } = recipes.saveRecipe({ name: 'Pancakes', ingredients: [], steps: [] }, { userId: owner });
+		const first = recipes.attachImage(id, PNG)!;
+		journal.addEntry(id, owner, 'made', 'Owner', 'Same shot', { image: first });
+		const second = recipes.attachImage(id, new Uint8Array([...PNG, 8]))!;
+		expect(second).not.toBe(first);
+		expect(get<{ image: string }>('SELECT image FROM recipes WHERE id = ?', id)?.image).toBe(second);
+		expect(existsSync(join(IMAGE_DIR, first))).toBe(true);
+	});
+});
+
 describe('recipeFor', () => {
 	it('is 404 for a missing recipe and 403 for editing someone else’s locked one', () => {
 		const { id, slug } = recipes.saveRecipe({ name: 'Locked soup', ingredients: [], steps: [], settings: { locked: true } }, { userId: owner });
