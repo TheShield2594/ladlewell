@@ -15,6 +15,15 @@ describe('isBlockedAddress', () => {
 			expect(isBlockedAddress(ip, true), ip).toBe(true);
 		expect(isBlockedAddress('172.32.0.1', true)).toBe(false);
 	});
+	it('blocks home networks when LADLEWELL_BLOCK_PRIVATE_NETWORKS is on, and only then', () => {
+		for (const v of ['on', '1', 'true', 'yes']) {
+			process.env.LADLEWELL_BLOCK_PRIVATE_NETWORKS = v;
+			expect(isBlockedAddress('192.168.1.20'), v).toBe(true);
+			expect(isBlockedAddress('93.184.216.34'), v).toBe(false);
+		}
+		delete process.env.LADLEWELL_BLOCK_PRIVATE_NETWORKS;
+		expect(isBlockedAddress('192.168.1.20')).toBe(false);
+	});
 });
 
 describe('checkOutboundUrl', () => {

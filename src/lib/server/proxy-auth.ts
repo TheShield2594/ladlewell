@@ -1,12 +1,10 @@
 import { BlockList, isIP } from 'node:net';
 import { accountFor, SignInRefused, type ExternalIdentity } from './sso';
+import { env, envFlag } from './json';
 
 /* Sign-in from a header set by a trusted reverse proxy (Authelia, Authentik's proxy outpost,
    oauth2-proxy, Cloudflare Access…). The header is only believed when the request comes
    straight from one of the configured proxy addresses. */
-
-const env = (k: string) => process.env[k]?.trim() || undefined;
-const flag = (k: string, d = false) => (env(k) ? /^(1|true|yes|on)$/i.test(env(k)!) : d);
 
 export interface ProxyAuthConfig {
 	userHeader: string;
@@ -45,7 +43,7 @@ let cached: { key: string; value: ProxyAuthConfig | null } | null = null;
 
 export function proxyAuthConfig(): ProxyAuthConfig | null {
 	const trustedSpec = env('REVERSE_PROXY_TRUSTED_PROXIES');
-	const enabled = flag('REVERSE_PROXY_AUTH_ENABLED', !!trustedSpec);
+	const enabled = envFlag('REVERSE_PROXY_AUTH_ENABLED', !!trustedSpec);
 	const key = [enabled, trustedSpec, env('REVERSE_PROXY_USER_HEADER'), env('REVERSE_PROXY_EMAIL_HEADER'), env('REVERSE_PROXY_NAME_HEADER'), env('REVERSE_PROXY_GROUPS_HEADER'), env('REVERSE_PROXY_USER_GROUP'), env('REVERSE_PROXY_ADMIN_GROUP'), env('REVERSE_PROXY_SIGNUP_ENABLED'), env('REVERSE_PROXY_LOGOUT_URL')].join('\n');
 	if (cached?.key === key) return cached.value;
 	let value: ProxyAuthConfig | null = null;
@@ -58,7 +56,7 @@ export function proxyAuthConfig(): ProxyAuthConfig | null {
 			groupsHeader: (env('REVERSE_PROXY_GROUPS_HEADER') ?? 'Remote-Groups').toLowerCase(),
 			userGroup: env('REVERSE_PROXY_USER_GROUP'),
 			adminGroup: env('REVERSE_PROXY_ADMIN_GROUP'),
-			signup: flag('REVERSE_PROXY_SIGNUP_ENABLED', true),
+			signup: envFlag('REVERSE_PROXY_SIGNUP_ENABLED', true),
 			trusted: trustedList(trustedSpec),
 			logoutUrl: env('REVERSE_PROXY_LOGOUT_URL')
 		};

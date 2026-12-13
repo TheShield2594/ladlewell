@@ -1,4 +1,5 @@
 import { all, get, run, tx, uid } from './db';
+import { jsonList } from './json';
 import { recipeWhere, type RecipeFilter } from './recipe-filter';
 import { addRecipeToList } from './shopping';
 import { emit } from './webhooks';
@@ -129,16 +130,8 @@ export interface MealRule {
 }
 
 type RuleRow = { id: string; day: number | null; meal: string | null; categories: string; tags: string; foods: string; exclude_foods: string; households: string };
-const list = (s: string | null | undefined): string[] => {
-	try {
-		const v = JSON.parse(s || '[]');
-		return Array.isArray(v) ? v.map(String) : [];
-	} catch {
-		return [];
-	}
-};
 const toRule = (r: RuleRow): MealRule => ({
-	id: r.id, day: r.day, meal: r.meal, categories: list(r.categories), tags: list(r.tags), foods: list(r.foods), excludeFoods: list(r.exclude_foods), households: list(r.households)
+	id: r.id, day: r.day, meal: r.meal, categories: jsonList(r.categories), tags: jsonList(r.tags), foods: jsonList(r.foods), excludeFoods: jsonList(r.exclude_foods), households: jsonList(r.households)
 });
 
 export const mealRules = (hid: string) =>
