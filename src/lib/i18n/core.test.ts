@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fromAcceptLanguage, translate } from './core';
+import { fromAcceptLanguage, translate, catalogFor } from './core';
 
 const dir = join(process.cwd(), 'src/lib/i18n');
 const catalogs = readdirSync(dir).filter((f) => /^[a-z]{2}\.json$/.test(f));
@@ -25,5 +25,13 @@ describe('translations', () => {
 		expect(fromAcceptLanguage('nn-NO,en;q=0.5')).toBe('nb');
 		expect(fromAcceptLanguage('ko,th;q=0.5')).toBe('en');
 		expect(fromAcceptLanguage(null)).toBe('en');
+	});
+
+	it('hands the layout one locale’s catalog; English and unknown get none', () => {
+		expect(catalogFor('en')).toEqual({});
+		expect(catalogFor('xx')).toEqual({});
+		expect(catalogFor(null)).toEqual({});
+		expect(catalogFor('de')['Weeknight dinners']).toBe('Schnelle Feierabendküche');
+		expect(Object.keys(catalogFor('de')).length).toBeGreaterThan(500);
 	});
 });
