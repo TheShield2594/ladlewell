@@ -2,7 +2,8 @@ import { fail } from '@sveltejs/kit';
 import { aisleNames, deleteTerm, foods, mergeTerms, renameTerm, renameText, setAisle, termsWithCounts, units, type TermKind } from '$lib/server/organize';
 import { builtinAisles, deleteFoodRecord, deleteLabel, deleteUnitRecord, labels, renameLabel, saveFood, saveLabel, saveUnit } from '$lib/server/foods';
 import { SEED_LANGUAGES, seedDefaults } from '$lib/server/seed';
-import { translate } from '$lib/i18n/core';
+import { localT } from '$lib/i18n/core';
+import { form } from '$lib/server/form';
 
 import type { Permission } from '$lib/server/auth';
 import { refused } from '$lib/server/guards';
@@ -28,85 +29,87 @@ export const load = ({ url, locals }) => {
 	};
 };
 
-const text = (f: FormData, k: string) => String(f.get(k) ?? '');
-
 export const actions = {
 	renameTerm: async ({ request, locals }) => {
 		const no = denied(locals, 'organize');
 		if (no) return no;
-		const f = await request.formData();
-		renameTerm(text(f, 'id'), text(f, 'name'));
+		const f = await form(request);
+		renameTerm(f.text('id'), f.text('name'));
 	},
 	mergeTerm: async ({ request, locals }) => {
 		const no = denied(locals, 'organize');
 		if (no) return no;
-		const f = await request.formData();
-		const into = text(f, 'into');
-		if (!into) return fail(400, { error: translate(locals.locale, 'Pick what to merge into.') });
-		mergeTerms(text(f, 'id'), into);
-		return { done: translate(locals.locale, 'Merged.') };
+		const f = await form(request);
+		const t = localT(locals);
+		const into = f.text('into');
+		if (!into) return fail(400, { error: t('Pick what to merge into.') });
+		mergeTerms(f.text('id'), into);
+		return { done: t('Merged.') };
 	},
 	deleteTerm: async ({ request, locals }) => {
 		const no = denied(locals, 'organize');
 		if (no) return no;
-		deleteTerm(text(await request.formData(), 'id'));
+		deleteTerm((await form(request)).text('id'));
 	},
 	renameText: async ({ request, locals }) => {
 		const no = denied(locals, 'manage');
 		if (no) return no;
-		const f = await request.formData();
-		const column = f.get('column') === 'unit' ? 'unit' : 'food';
-		const from = text(f, 'from');
-		const to = text(f, 'to');
+		const f = await form(request);
+		const t = localT(locals);
+		const column = f.text('column') === 'unit' ? 'unit' : 'food';
+		const from = f.text('from');
+		const to = f.text('to');
 		if (from === to) return;
 		const n = renameText(column, from, to);
-		return { done: n === 1 ? translate(locals.locale, 'Changed {n} place.', { n }) : translate(locals.locale, 'Changed {n} places.', { n }) };
+		return { done: n === 1 ? t('Changed {n} place.', { n }) : t('Changed {n} places.', { n }) };
 	},
 	aisle: async ({ request, locals }) => {
 		const no = denied(locals, 'manage');
 		if (no) return no;
-		const f = await request.formData();
-		setAisle(text(f, 'food'), text(f, 'aisle'));
+		const f = await form(request);
+		setAisle(f.text('food'), f.text('aisle'));
 	},
 	food: async ({ request, locals }) => {
 		const no = denied(locals, 'manage');
 		if (no) return no;
-		const f = await request.formData();
+		const f = await form(request);
+		const t = localT(locals);
 		// A list field sent back unchanged keeps its entries as they were (one may contain a ";").
 		const changed = (k: string) => (f.get(k) !== f.get(`${k}Was`) ? { [k]: f.get(k) } : {});
-		saveFood(text(f, 'name'), { plural: f.get('plural'), ...changed('aliases'), ...changed('substitutes'), onHand: f.get('onHand') === 'on' });
-		return { done: translate(locals.locale, 'Saved.') };
+		saveFood(f.text('name'), { plural: f.text('plural'), ...changed('aliases'), ...changed('substitutes'), onHand: f.on('onHand') });
+		return { done: t('Saved.') };
 	},
 	unit: async ({ request, locals }) => {
 		const no = denied(locals, 'manage');
 		if (no) return no;
-		const f = await request.formData();
-		saveUnit(text(f, 'name'), {
-			plural: f.get('plural'), abbreviation: f.get('abbreviation'), ...(f.get('aliases') !== f.get('aliasesWas') ? { aliases: f.get('aliases') } : {}),
-			useAbbreviation: f.get('useAbbreviation') === 'on', fraction: f.get('fraction') === 'on'
+		const f = await form(request);
+		const t = localT(locals);
+		saveUnit(f.text('name'), {
+			plural: f.text('plural'), abbreviation: f.text('abbreviation'), ...(f.get('aliases') !== f.get('aliasesWas') ? { aliases: f.get('aliases') } : {}),
+			useAbbreviation: f.on('useAbbreviation'), fraction: f.on('fraction')
 		});
-		return { done: translate(locals.locale, 'Saved.') };
+		return { done: t('Saved.') };
 	},
-	forgetFood: async ({ request, locals }) => denied(locals, 'manage') ?? deleteFoodRecord(text(await request.formData(), 'name')),
-	forgetUnit: async ({ request, locals }) => denied(locals, 'manage') ?? deleteUnitRecord(text(await request.formData(), 'name')),
+	forgetFood: async ({ request, locals }) => denied(locals, 'manage') ?? deleteFoodRecord((await form(request)).text('name')),
+	forgetUnit: async ({ request, locals }) => denied(locals, 'manage') ?? deleteUnitRecord((await form(request)).text('name')),
 	label: async ({ request, locals }) => {
 		const no = denied(locals, 'manage');
 		if (no) return no;
-		const f = await request.formData();
-		const from = text(f, 'from');
-		const name = text(f, 'name').trim();
+		const f = await form(request);
+		const from = f.text('from');
+		const name = f.trimmed('name');
 		if (from && name && from !== name) renameLabel(from, name);
-		saveLabel(name || from, text(f, 'color') || null);
+		saveLabel(name || from, f.text('color') || null);
 	},
-	deleteLabel: async ({ request, locals }) => denied(locals, 'manage') ?? deleteLabel(text(await request.formData(), 'name')),
+	deleteLabel: async ({ request, locals }) => denied(locals, 'manage') ?? deleteLabel((await form(request)).text('name')),
 	seed: async ({ request, locals }) => {
 		const no = denied(locals, 'manage');
 		if (no) return no;
-		const f = await request.formData();
-		const lang = text(f, 'lang');
+		const f = await form(request);
+		const t = localT(locals);
+		const lang = f.text('lang');
 		if (!SEED_LANGUAGES.includes(lang)) return fail(400);
-		const n = seedDefaults(lang, { foods: f.get('foods') === 'on', units: f.get('units') === 'on', labels: true });
-		return { done: n === 1 ? translate(locals.locale, 'Added {n} record.', { n }) : translate(locals.locale, 'Added {n} records.', { n }) };
+		const n = seedDefaults(lang, { foods: f.on('foods'), units: f.on('units'), labels: true });
+		return { done: n === 1 ? t('Added {n} record.', { n }) : t('Added {n} records.', { n }) };
 	}
 };
-

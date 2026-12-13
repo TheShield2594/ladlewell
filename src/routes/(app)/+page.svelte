@@ -1,11 +1,14 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { t, tn, locale } from '$lib/i18n';
 	import { goto } from '$app/navigation';
 	import RecipeCard from '$lib/components/RecipeCard.svelte';
+	import WeekStrip from '$lib/components/WeekStrip.svelte';
+	import FilterBar from '$lib/components/FilterBar.svelte';
 	import Plate from '$lib/components/Plate.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { formatMinutes } from '$lib/format';
-	import { MAX_FILTER, RECIPE_SWITCHES, type RecipeSummary, type RecipeSwitch } from '$lib/types';
+	import { RECIPE_SWITCHES, type RecipeSummary, type RecipeSwitch } from '$lib/types';
 
 	import { enhance } from '$app/forms';
 	let { data, form } = $props();
@@ -17,23 +20,13 @@
 	const switchLabel = (k: RecipeSwitch): string =>
 		({ public: t('Public'), showAssets: t('Show attachments'), landscapeView: t('Landscape view'), disableComments: t('Turn off notes and comments'), disableAmounts: t('Don’t scale amounts'), hideNutrition: t('Hide nutrition'), locked: t('Locked') })[k];
 	const toggleSel = (id: string) => (selected = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
-	let q = $state(data.filters.q);
+	let q = $state(untrack(() => data.filters.q));
 	let more = $state<RecipeSummary[]>([]);
 	let loadingMore = $state(false);
 	$effect(() => { void data.results; more = []; });
 
 	const tonight = $derived(data.plan.filter((p) => p.date === data.today));
 	const hero = $derived(tonight.find((p) => p.meal === 'dinner') ?? tonight[0]);
-	const days = $derived.by(() => {
-		const out: { date: string; label: string; items: typeof data.plan }[] = [];
-		const d = new Date(data.today + 'T12:00:00');
-		for (let i = 0; i < 7; i++) {
-			const iso = d.toISOString().slice(0, 10);
-			out.push({ date: iso, label: i === 0 ? t('Today') : d.toLocaleDateString(locale(), { weekday: 'short' }), items: data.plan.filter((p) => p.date === iso) });
-			d.setDate(d.getDate() + 1);
-		}
-		return out;
-	});
 	const greeting = $derived.by(() => {
 		const h = new Date().getHours();
 		return h < 11 ? t('Good morning') : h < 17 ? t('Good afternoon') : t('Good evening');
@@ -48,21 +41,6 @@
 
 	type Kind = 'category' | 'tag' | 'tool' | 'food';
 	const KINDS: Kind[] = ['category', 'tag', 'tool', 'food'];
-	const LIST = { category: 'categories', tag: 'tags', tool: 'tools', food: 'foods' } as const;
-	const ALL = { category: 'categoriesAll', tag: 'tagsAll', tool: 'toolsAll', food: 'foodsAll' } as const;
-	const kindLabel = (k: Kind): string => ({ category: t('Categories'), tag: t('Tags'), tool: t('Tools'), food: t('Ingredients') })[k];
-	/** What each kind can be picked from: the value in the URL (a slug, or a food's name) and what to show. */
-	const options = $derived({
-		category: data.categories.map((c) => ({ value: c.slug, name: c.name, count: c.count })),
-		tag: data.tags.map((c) => ({ value: c.slug, name: c.name, count: c.count })),
-		tool: data.tools.map((c) => ({ value: c.slug, name: c.name, count: c.count })),
-		food: data.foods.map((f) => ({ value: f.name, name: f.name, count: f.count }))
-	});
-	const picked = (k: Kind) => data.filters[LIST[k]];
-	const nameOf = (k: Kind, v: string) => options[k].find((o) => o.value.toLowerCase() === v.toLowerCase())?.name ?? v;
-	const activeCount = $derived(KINDS.reduce((n, k) => n + picked(k).length, 0));
-	let showFilters = $state(false);
-	let adding = $state<Record<Kind, string>>({ category: '', tag: '', tool: '', food: '' });
 
 	function setList(k: Kind, values: string[]) {
 		const u = new URL(location.href);
@@ -70,13 +48,6 @@
 		for (const v of values) u.searchParams.append(k, v);
 		if (values.length < 2) u.searchParams.delete(`${k}Mode`);
 		goto(u.pathname + u.search, { keepFocus: true, noScroll: true });
-	}
-	const toggle = (k: Kind, v: string) => setList(k, picked(k).includes(v) ? picked(k).filter((x) => x !== v) : [...picked(k), v]);
-	function add(k: Kind) {
-		const typed = adding[k].trim().toLowerCase();
-		const hit = options[k].find((o) => o.name.toLowerCase() === typed || o.value.toLowerCase() === typed);
-		adding[k] = '';
-		if (hit && !picked(k).includes(hit.value) && picked(k).length < MAX_FILTER) setList(k, [...picked(k), hit.value]);
 	}
 	function clearFilters() {
 		const u = new URL(location.href);
@@ -126,19 +97,7 @@
 			{#if hero?.slug}<a class="hero-plate" href="/r/{hero.slug}" aria-label={hero.name}><Plate src={hero.image} /></a>{/if}
 		</section>
 
-		<section class="week" aria-label={t('This week')}>
-			{#each days as d}
-				<a class="day" class:today={d.date === data.today} href="/plan?week={d.date}">
-					<span class="eyebrow">{d.label}</span>
-					{#if d.items.length}
-						{#each d.items.slice(0, 2) as it}<span class="dish serif">{it.name ?? it.title}</span>{/each}
-						{#if d.items.length > 2}<span class="muted small">{t('+{n} more', { n: d.items.length - 2 })}</span>{/if}
-					{:else}
-						<span class="muted small">—</span>
-					{/if}
-				</a>
-			{/each}
-		</section>
+		<WeekStrip plan={data.plan} today={data.today} />
 	{/if}
 
 	<section class="stack" style="gap:16px">
@@ -161,66 +120,19 @@
 			<Icon name="search" />
 			<input bind:value={q} oninput={onSearch} placeholder={t('Search by name, ingredient or tag')} aria-label={t('Search recipes')} />
 		</div>
-		<div class="chips">
-			<button class="chip" aria-pressed={!data.filtered} onclick={clearFilters}>{t('All')}</button>
-			{#if data.person}
-				<button class="chip on" onclick={() => setParam('favorites', null)} aria-label={t('Stop showing {name}’s favorites', { name: data.person.name })}><Icon name="heart" size={14} /> {t('{name}’s favorites', { name: data.person.name })} <Icon name="x" size={14} /></button>
-			{:else}
-				<button class="chip" aria-pressed={data.filters.favorites} onclick={() => setParam('favorites', data.filters.favorites ? null : '1')}><Icon name="heart" size={14} /> {t('Favorites')}</button>
-			{/if}
-			<button class="chip" aria-pressed={showFilters} aria-expanded={showFilters} aria-controls="filters" onclick={() => (showFilters = !showFilters)}><Icon name="list" size={14} /> {activeCount ? t('Filters ({n})', { n: activeCount }) : t('Filters')}</button>
-			{#each data.categories as c}
-				<button class="chip" aria-pressed={data.filters.categories.includes(c.slug)} onclick={() => toggle('category', c.slug)}>{c.name}</button>
-			{/each}
-			{#each (['tag', 'tool', 'food'] as const) as k}
-				{#each picked(k) as v (v)}
-					<button class="chip on" onclick={() => toggle(k, v)} aria-label={t('Remove filter {name}', { name: nameOf(k, v) })}>{k === 'tag' ? '#' : ''}{nameOf(k, v)} <Icon name="x" size={14} /></button>
-				{/each}
-			{/each}
-		</div>
-		{#if showFilters}
-			<div class="filters card" id="filters">
-				{#each KINDS as k (k)}
-					{@const chosen = picked(k)}
-					<fieldset class="fgroup stack">
-						<div class="spread">
-							<legend class="eyebrow">{kindLabel(k)}</legend>
-							{#if chosen.length > 1}
-								<div class="seg" role="group" aria-label={t('Match')}>
-									<button type="button" aria-pressed={!data.filters[ALL[k]]} onclick={() => setParam(`${k}Mode`, null)}>{t('Any')}</button>
-									<button type="button" aria-pressed={data.filters[ALL[k]]} onclick={() => setParam(`${k}Mode`, 'all')}>{t('All')}</button>
-								</div>
-							{/if}
-						</div>
-						{#if chosen.length}
-							<div class="row" style="gap:6px">
-								{#each chosen as v (v)}<button type="button" class="chip on sm-chip" onclick={() => toggle(k, v)} aria-label={t('Remove filter {name}', { name: nameOf(k, v) })}>{nameOf(k, v)} <Icon name="x" size={12} /></button>{/each}
-							</div>
-						{/if}
-						{#if chosen.length >= MAX_FILTER}
-							<span class="muted small" role="status">{t('That’s the most for one filter ({n}). Remove one to add another.', { n: MAX_FILTER })}</span>
-						{:else if options[k].length}
-							<form class="row addf" onsubmit={(e) => { e.preventDefault(); add(k); }}>
-								<input class="input" list="opts-{k}" bind:value={adding[k]} onchange={() => add(k)} placeholder={t('Add…')} aria-label={t('Add a filter: {kind}', { kind: kindLabel(k) })} />
-								<datalist id="opts-{k}">{#each options[k] as o (o.value)}{#if !chosen.includes(o.value)}<option value={o.name}>{o.count}</option>{/if}{/each}</datalist>
-							</form>
-						{:else}<span class="muted small">—</span>{/if}
-					</fieldset>
-				{/each}
-				{#if data.people.length}
-					<fieldset class="fgroup stack">
-						<legend class="eyebrow">{t('Whose favorites')}</legend>
-						<select class="select sm" aria-label={t('Whose favorites')} value={data.person?.username ?? (data.filters.favorites ? '1' : '')} onchange={(e) => setParam('favorites', e.currentTarget.value || null)}>
-							<option value="">{t('Anyone’s recipes')}</option>
-							<option value="1">{t('My favorites')}</option>
-							{#each data.people as p (p.id)}<option value={p.username}>{t('{name}’s favorites', { name: p.name })}</option>{/each}
-						</select>
-						{#if data.person}<span class="muted small">{t('Stars show {name}’s ratings.', { name: data.person.name })}</span>{/if}
-					</fieldset>
-				{/if}
-				{#if activeCount}<button type="button" class="btn sm ghost clearall" onclick={clearFilters}>{t('Clear filters')}</button>{/if}
-			</div>
-		{/if}
+		<FilterBar
+			filtered={data.filtered}
+			filters={data.filters}
+			person={data.person}
+			people={data.people}
+			categories={data.categories}
+			tags={data.tags}
+			tools={data.tools}
+			foods={data.foods}
+			onparam={setParam}
+			onsetlist={setList}
+			onclear={clearFilters}
+		/>
 	</section>
 
 	{#if data.recent.length && data.results.total > 8}
@@ -304,24 +216,10 @@
 	.hello h1 em { font-style: italic; }
 	.hero-plate { width: clamp(120px, 20vw, 210px); display: block; animation: spin-in 1.2s var(--ease); }
 	@keyframes spin-in { from { transform: rotate(-40deg) scale(0.9); opacity: 0; } }
-	.week { display: grid; grid-template-columns: repeat(7, minmax(110px, 1fr)); gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
-	.day { display: grid; align-content: start; gap: 4px; padding: 12px; border-radius: var(--r); border: 1px solid var(--line); text-decoration: none; min-height: 92px; }
-	.day.today { background: var(--surface); border-color: var(--text); }
-	.dish { font-size: 14px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 	.sans { font-family: var(--sans); }
 	.sort { width: auto; min-height: 38px; padding: 6px 12px; }
 	.searchbar { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 50px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); }
 	.searchbar input { flex: 1; border: 0; background: transparent; outline: none; font-size: 16px; }
-	.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; padding: 16px; }
-	.fgroup { border: 0; margin: 0; padding: 0; gap: 8px; min-width: 0; }
-	.fgroup legend { float: left; padding: 0; }
-	.addf .input { min-height: 36px; padding: 4px 10px; }
-	.sm-chip { height: 28px; font-size: 13px; }
-	.clearall { justify-self: start; align-self: end; }
-	.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 999px; overflow: hidden; }
-	.seg button { border: 0; background: none; padding: 2px 10px; font-size: 12px; cursor: pointer; color: var(--muted); }
-	.seg button[aria-pressed='true'] { background: var(--text); color: var(--surface); }
-	.chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
 	.strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 230px); gap: 16px; overflow-x: auto; padding: 4px 2px 12px; scrollbar-width: thin; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; }
 	.empty { padding: 48px 24px; display: grid; gap: 14px; justify-items: center; text-align: center; }

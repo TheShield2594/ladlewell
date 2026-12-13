@@ -6,7 +6,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import { formatQuantity, unitFor, foodFor, ingredientText } from '$lib/format';
 	import { parseIngredient } from '$lib/parse';
-	import type { ListOp } from '$lib/types';
+	import { offlineQueue } from '$lib/offline-queue';
 
 	let { data, form } = $props();
 	type Item = (typeof data.items)[number];
@@ -15,7 +15,12 @@
 	let text = $state('');
 	let online = $state(true);
 	let pending = $state(0);
-	const KEY = $derived(`ladlewell:queue:${data.list.id}`);
+	const queue = offlineQueue({
+		listId: () => data.list.id,
+		onPending: (n) => (pending = n),
+		onOnline: (up) => (online = up),
+		onDrained: () => invalidateAll()
+	});
 
 	const groups = $derived.by(() => {
 		const open = items.filter((i) => !i.checked);
@@ -49,54 +54,25 @@
 	let dragAisle = $state<number | null>(null);
 	const done = $derived(items.filter((i) => i.checked));
 
-	function queue(op: ListOp) {
-		const q = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-		q.push(op);
-		localStorage.setItem(KEY, JSON.stringify(q));
-		pending = q.length;
-		flush();
-	}
-	let flushing = false;
-	async function flush() {
-		if (flushing) return;
-		const q = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-		if (!q.length) return;
-		flushing = true;
-		try {
-			const res = await fetch(`/api/lists/${data.list.id}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(q) });
-			if (res.ok) {
-				const rest = JSON.parse(localStorage.getItem(KEY) ?? '[]').slice(q.length);
-				localStorage.setItem(KEY, JSON.stringify(rest));
-				pending = rest.length;
-				online = true;
-				// Once everything is saved, reload so names, plurals and aisles come from the records.
-				if (!rest.length) await invalidateAll();
-			}
-		} catch {
-			online = false;
-		} finally {
-			flushing = false;
-		}
-	}
 	onMount(() => {
-		pending = JSON.parse(localStorage.getItem(KEY) ?? '[]').length;
-		flush();
-		const on = () => { online = true; flush(); };
+		pending = queue.size();
+		queue.flush();
+		const on = () => { online = true; queue.flush(); };
 		const off = () => (online = false);
 		addEventListener('online', on);
 		addEventListener('offline', off);
-		const timer = setInterval(flush, 15000);
+		const timer = setInterval(() => queue.flush(), 15000);
 		return () => { removeEventListener('online', on); removeEventListener('offline', off); clearInterval(timer); };
 	});
 
 	function toggle(i: Item) {
 		i.checked = i.checked ? 0 : 1;
 		navigator.vibrate?.(8);
-		queue({ op: 'check', id: i.id, checked: !!i.checked });
+		queue.enqueue({ op: 'check', id: i.id, checked: !!i.checked });
 	}
 	function remove(i: Item) {
 		items = items.filter((x) => x !== i);
-		queue({ op: 'delete', id: i.id });
+		queue.enqueue({ op: 'delete', id: i.id });
 	}
 	function add(e: SubmitEvent) {
 		e.preventDefault();
@@ -107,7 +83,7 @@
 				id, list_id: data.list.id, checked: 0, quantity: p.food ? (p.quantity ?? null) : null, unit: p.food ? (p.unit ?? null) : null, food: p.food ?? line,
 				note: p.food ? (p.note ?? null) : null, aisle: null, position: 9999, recipe_id: null, from_recipe: 0, recipe_name: null, recipe_slug: null
 			});
-			queue({ op: 'add', id, text: line });
+			queue.enqueue({ op: 'add', id, text: line });
 		}
 		text = '';
 	}
@@ -126,11 +102,11 @@
 			const p = parseIngredient(txt);
 			// The food or unit may have changed, so its display details wait for the server's copy.
 			Object.assign(i, { quantity: p.food ? p.quantity : null, unit: p.food ? p.unit : null, food: p.food ?? txt, note: p.food ? p.note : null, meta: undefined });
-			queue({ op: 'edit', id: i.id, text: txt });
+			queue.enqueue({ op: 'edit', id: i.id, text: txt });
 		}
 		if ((editAisle.trim() || null) !== (i.aisle ?? null)) {
 			i.aisle = editAisle.trim() || null;
-			queue({ op: 'aisle', id: i.id, aisle: i.aisle, remember });
+			queue.enqueue({ op: 'aisle', id: i.id, aisle: i.aisle, remember });
 		}
 		editing = null;
 	}
@@ -143,7 +119,7 @@
 		order.splice(at, 0, i);
 		order.forEach((x, n) => (x.position = n));
 		items = [...items].sort((a, b) => a.position - b.position);
-		queue({ op: 'order', ids: order.map((x) => x.id) });
+		queue.enqueue({ op: 'order', ids: order.map((x) => x.id) });
 	}
 	let dragItem: Item | null = null;
 	const amount = (i: Item) => [formatQuantity(i.quantity, i.meta?.fraction ?? true), unitFor(i.unit, i.quantity, i.meta)].filter(Boolean).join(' ');
@@ -246,7 +222,7 @@
 			<div class="spread" style="flex-wrap:wrap">
 				<h3 class="eyebrow">{t('In the basket')} · {done.length}</h3>
 				<div class="row" style="gap:6px">
-					<form method="POST" action="?/putAway" use:enhance={() => async () => { localStorage.removeItem(KEY); await invalidateAll(); }}><button class="btn sm" title={t('Add checked items to your pantry')}><Icon name="jar" size={16} /> {t('Put away')}</button></form>
+					<form method="POST" action="?/putAway" use:enhance={() => async () => { queue.clear(); await invalidateAll(); }}><button class="btn sm" title={t('Add checked items to your pantry')}><Icon name="jar" size={16} /> {t('Put away')}</button></form>
 					<form method="POST" action="?/clear" use:enhance><button class="btn sm ghost">{t('Clear')}</button></form>
 				</div>
 			</div>

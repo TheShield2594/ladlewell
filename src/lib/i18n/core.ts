@@ -49,6 +49,11 @@ export function translate(locale: string | null | undefined, key: string, params
 	return params ? s.replace(/\{(\w+)\}/g, (m, k) => (params[k] ?? m) + '') : s;
 }
 
+/** `translate` bound to the locale of the request being handled: `const t = localT(locals)` in a load or action. */
+export function localT(locals: App.Locals): (key: string, params?: Params) => string {
+	return (key, params) => translate(locals.locale, key, params);
+}
+
 /** Best match from an Accept-Language header. */
 export function fromAcceptLanguage(header: string | null): Locale {
 	for (const part of (header ?? '').split(',')) {

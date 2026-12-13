@@ -7,7 +7,10 @@ export const DATA_DIR = process.env.LADLEWELL_DATA ?? join(process.cwd(), 'data'
 export const IMAGE_DIR = join(DATA_DIR, 'images');
 mkdirSync(IMAGE_DIR, { recursive: true });
 
-export const MIGRATIONS: string[] = [
+/** One numbered migration: SQL to run, a JS step with the database, or both (the SQL first). */
+export type Migration = string | { sql?: string; run?: (db: DatabaseSync) => void };
+
+export const MIGRATIONS: Migration[] = [
 	/* 1: initial schema */ `
 	CREATE TABLE users (
 		id TEXT PRIMARY KEY,
@@ -332,10 +335,22 @@ export const MIGRATIONS: string[] = [
 		preferences = coalesce((SELECT value FROM settings WHERE key = 'household:' || households.id), '{}'),
 		kitchen_tools = (SELECT value FROM settings WHERE key = 'tools:' || households.id);
 	DELETE FROM settings WHERE key LIKE 'ical:%' OR key LIKE 'household:%' OR key LIKE 'tools:%';
-	`
+	`,
+	/* 12: remembered renames of the built-in aisles were "aisle-rename:<builtin>" rows in settings — the last
+	   domain data there — and move to their own table, so settings holds only site settings */
+	`CREATE TABLE builtin_aisles (builtin TEXT PRIMARY KEY, name TEXT NOT NULL);
+	INSERT INTO builtin_aisles (builtin, name) SELECT substr(key, 14), value FROM settings WHERE key LIKE 'aisle-rename:%';
+	DELETE FROM settings WHERE key LIKE 'aisle-rename:%';
+	`,
+	/* 13: accounts that predate user names get one here, not by a lazy step on every start */
+	{ run: backfillUsernames },
+	/* 14: the single provider of earlier versions (Settings → AI, its key sometimes only in AI_API_KEY) becomes
+	   the first saved providers. An install whose lazy predecessor already moved it has empty ai settings, so
+	   this moves nothing there and just clears the leftover ai.migrated flag: the version number says it now. */
+	{ run: moveSingleAiProvider }
 ];
 
-/** Runs after the migrations on every start: gives accounts without one a user name. */
+/** Migration 13: gives accounts without one a user name. Was a lazy step on every start until it was versioned. */
 function backfillUsernames(db: DatabaseSync) {
 	const rows = db.prepare('SELECT id, email, name FROM users WHERE username IS NULL').all() as { id: string; email: string; name: string }[];
 	for (const r of rows) {
@@ -350,11 +365,54 @@ function backfillUsernames(db: DatabaseSync) {
 	}
 }
 
+/**
+ * Migration 14: the one provider earlier versions had (Settings → AI) becomes the first saved providers, with
+ * a second one when a vision model was set (that one reads photos, so it becomes the default for that task).
+ * The old settings rows and the ai.migrated flag are cleared either way: the version number says it from now on.
+ */
+function moveSingleAiProvider(db: DatabaseSync) {
+	const setting = (k: string) => {
+		const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(`site:ai.${k}`) as { value: string } | undefined;
+		if (!row) return '';
+		try {
+			const v = JSON.parse(row.value);
+			return typeof v === 'string' ? v : '';
+		} catch {
+			return '';
+		}
+	};
+	const baseUrl = setting('baseUrl');
+	const model = setting('model');
+	if (baseUrl && model && !db.prepare('SELECT 1 FROM ai_providers LIMIT 1').get()) {
+		// Earlier versions took each field from the environment or the form, so a key may have lived only in AI_API_KEY.
+		const apiKey = setting('apiKey') || process.env.AI_API_KEY?.trim() || null;
+		const id = uid();
+		db.prepare('INSERT INTO ai_providers (id, name, base_url, api_key, model, timeout_seconds, position) VALUES (?,?,?,?,?,120,0)').run(id, model, baseUrl, apiKey, model);
+		const vision = setting('visionModel');
+		if (vision && vision !== model) {
+			const vid = uid();
+			db.prepare('INSERT INTO ai_providers (id, name, base_url, api_key, model, timeout_seconds, position) VALUES (?,?,?,?,?,120,1)').run(vid, vision, baseUrl, apiKey, vision);
+			db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run('site:ai.task.image', JSON.stringify(vid));
+		}
+	}
+	const drop = db.prepare('DELETE FROM settings WHERE key = ?');
+	for (const k of ['baseUrl', 'model', 'apiKey', 'visionModel', 'migrated']) drop.run(`site:ai.${k}`);
+}
+
 /** Letters, digits, dots, dashes and underscores; 2–40 characters. */
 export const USERNAME_RE = /^[\p{L}\p{N}._-]{2,40}$/u;
 export function usernameBase(s: string): string {
 	const clean = s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}._-]+/gu, '').replace(/^[._-]+|[._-]+$/g, '').slice(0, 36);
 	return clean.length >= 2 ? clean : `cook${clean}`;
+}
+
+/** Runs one migration — plain SQL, or a JS step — on a database; the runner and the tests of old databases use it. */
+export function applyMigration(db: DatabaseSync, m: Migration) {
+	if (typeof m === 'string') db.exec(m);
+	else {
+		if (m.sql) db.exec(m.sql);
+		if (m.run) m.run(db);
+	}
 }
 
 function open() {
@@ -366,7 +424,7 @@ function open() {
 	for (let v = version; v < MIGRATIONS.length; v++) {
 		db.exec('BEGIN');
 		try {
-			db.exec(MIGRATIONS[v]);
+			applyMigration(db, MIGRATIONS[v]);
 			db.exec(`PRAGMA user_version = ${v + 1}`);
 			db.exec('COMMIT');
 		} catch (e) {
@@ -374,7 +432,6 @@ function open() {
 			throw e;
 		}
 	}
-	backfillUsernames(db);
 	return db;
 }
 
