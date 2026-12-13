@@ -1,4 +1,5 @@
 import { all, get, run, tx, uid } from './db';
+import { jsonList } from './json';
 import { getRecipe } from './recipes';
 import { builtinAisle, foodKey, foodRecord, invalidate as invalidateFoods, metaFor, normalizeIngredient, physicalUnit, unitKey } from './foods';
 import { convertTo } from '$lib/format';
@@ -176,12 +177,7 @@ export function reconcileSources(itemId: string, before: { food: string | null; 
 
 /** A list's store order: aisle names, first to last. */
 export function labelOrder(listId: string): string[] {
-	try {
-		const o = JSON.parse(get<{ o: string }>('SELECT label_order AS o FROM shopping_lists WHERE id = ?', listId)?.o ?? '[]');
-		return Array.isArray(o) ? o.map(String) : [];
-	} catch {
-		return [];
-	}
+	return jsonList(get<{ o: string }>('SELECT label_order AS o FROM shopping_lists WHERE id = ?', listId)?.o);
 }
 
 export function setLabelOrder(listId: string, order: string[]) {

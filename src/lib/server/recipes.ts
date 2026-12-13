@@ -1,17 +1,16 @@
 import { all, get, run, tx, uid } from './db';
+import { jsonListStrict } from './json';
 import { slugify } from '$lib/format';
 import { cleanExtras } from '$lib/extras';
 import { importFoodSubstitutes, metaFor, normalizeIngredient } from './foods';
 import { randomToken } from './settings';
 import { householdPreferences, libraryVisible } from './households';
 import { MAX_FILTER } from '$lib/types';
-import { removeImage } from './images';
+import { removeImage, storeImage } from './images';
 import { removeAsset } from './assets';
 import { emit } from './webhooks';
 import { recipeWhere, type RecipeFilter } from './recipe-filter';
 import type { Ingredient, Note, Recipe, RecipeDraft, RecipeSettings, RecipeSummary, RecipeSwitch, Step } from '$lib/types';
-
-type Row = Record<string, any>;
 
 function uniqueSlug(name: string, exceptId?: string): string {
 	const base = slugify(name);
@@ -50,7 +49,7 @@ export interface SaveOptions {
 export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string; slug: string } {
 	return tx(() => {
 		const name = d.name?.trim() || 'Untitled recipe';
-		const existing = opts.id ? get<Row>('SELECT id, slug FROM recipes WHERE id = ?', opts.id) : undefined;
+		const existing = opts.id ? get<{ id: string; slug: string }>('SELECT id, slug FROM recipes WHERE id = ?', opts.id) : undefined;
 		const id = existing?.id ?? opts.id ?? uid();
 		const preferred = opts.slug ? slugify(opts.slug) : null;
 		const slug =
@@ -63,14 +62,14 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 		const householdId = existing ? null : (opts.householdId ?? (opts.userId ? get<{ h: string }>('SELECT household_id AS h FROM users WHERE id = ?', opts.userId)?.h : null) ?? null);
 		const defaults = existing ? null : householdPreferences(householdId).recipeDefaults;
 		const settings: RecipeSettings = existing
-			? (d.settings ?? JSON.parse(String(get<Row>('SELECT settings FROM recipes WHERE id = ?', id)?.settings ?? '{}')))
+			? (d.settings ?? JSON.parse(String(get<{ settings: string }>('SELECT settings FROM recipes WHERE id = ?', id)?.settings ?? '{}')))
 			: { ...switchesToSettings(defaults!), ...(d.settings ?? {}) };
 		const fields = [
 			slug, name, d.description?.trim() ?? '', str(d.sourceUrl), num(d.prepMinutes), num(d.cookMinutes),
 			num(d.totalMinutes), num(d.servings), str(d.yieldText), str(d.cookTemp),
 			d.nutrition && Object.values(d.nutrition).some(Boolean) ? JSON.stringify(d.nutrition) : null,
 			JSON.stringify(settings),
-			JSON.stringify(d.extras === undefined && existing ? readExtras(get<Row>('SELECT extras FROM recipes WHERE id = ?', id)?.extras) : cleanExtras(d.extras))
+			JSON.stringify(d.extras === undefined && existing ? readExtras(get<{ extras: string }>('SELECT extras FROM recipes WHERE id = ?', id)?.extras) : cleanExtras(d.extras))
 		];
 		if (existing) {
 			run(
@@ -159,6 +158,29 @@ export function setRecipeImage(id: string, image: string | null) {
 	run('UPDATE recipes SET image = ? WHERE id = ?', image, id);
 }
 
+/**
+ * Store a recipe's photo and point the recipe at it, taking the file of the photo it replaces with it.
+ * Returns the new file name, or null when the bytes aren't an image: nothing stored, nothing changed.
+ */
+export function attachImage(recipeId: string, bytes: Uint8Array): string | null {
+	const name = storeImage(recipeId, bytes);
+	if (!name) return null;
+	const old = get<{ image: string | null }>('SELECT image FROM recipes WHERE id = ?', recipeId)?.image ?? null;
+	try {
+		setRecipeImage(recipeId, name);
+	} catch (e) {
+		// The recipe never kept this name: take the file back rather than leave it orphaned.
+		try {
+			removeImage(name);
+		} catch {
+			/* it stays for Maintenance's unused-file cleanup */
+		}
+		throw e;
+	}
+	if (old && old !== name) removeImage(old);
+	return name;
+}
+
 function termsFor(recipeId: string) {
 	const rows = all<{ kind: string; name: string }>(
 		'SELECT t.kind, t.name FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = ? ORDER BY t.name',
@@ -203,10 +225,22 @@ export function findRecipeId(slugOrId: string, householdId?: string | null): str
 	return id && (householdId === undefined || recipeVisible(id, householdId)) ? id : null;
 }
 
+type RecipeRow = {
+	id: string; slug: string; name: string; description: string;
+	image: string | null; source_url: string | null;
+	prep_minutes: number | null; cook_minutes: number | null; total_minutes: number | null;
+	servings: number | null; yield_text: string | null; cook_temp: string | null; nutrition: string | null;
+	settings: string; extras: string;
+	created_at: string; updated_at: string; import_source: string | null; created_by: string | null;
+	household_id: string | null;
+};
+type IngredientRow = { section: string | null; quantity: number | null; unit: string | null; food: string | null; note: string | null; original_text: string | null; ref_slug: string | null; ref_name: string | null; substitutes: string | null };
+type StepRow = { section: string | null; text: string; timer_seconds: number | null; ingredient_refs: string | null };
+
 export function getRecipe(slugOrId: string, userId?: string | null): Recipe | null {
-	const r = get<Row>('SELECT * FROM recipes WHERE slug = ? OR id = ?', slugOrId, slugOrId);
+	const r = get<RecipeRow>('SELECT * FROM recipes WHERE slug = ? OR id = ?', slugOrId, slugOrId);
 	if (!r) return null;
-	const mine = userId ? get<Row>('SELECT rating, favorite FROM user_recipes WHERE user_id = ? AND recipe_id = ?', userId, r.id) : undefined;
+	const mine = userId ? get<{ rating: number | null; favorite: number }>('SELECT rating, favorite FROM user_recipes WHERE user_id = ? AND recipe_id = ?', userId, r.id) : undefined;
 	const avg = get<{ r: number | null }>('SELECT avg(rating) AS r FROM user_recipes WHERE recipe_id = ? AND rating > 0', r.id);
 	const lastMade = get<{ at: string | null }>("SELECT max(at) AS at FROM journal WHERE recipe_id = ? AND kind = 'made'", r.id);
 	return {
@@ -223,18 +257,18 @@ export function getRecipe(slugOrId: string, userId?: string | null): Recipe | nu
 		yieldText: r.yield_text,
 		cookTemp: r.cook_temp,
 		nutrition: r.nutrition ? JSON.parse(r.nutrition) : null,
-		ingredients: all<Row>(
+		ingredients: all<IngredientRow>(
 			'SELECT i.*, x.slug AS ref_slug, x.name AS ref_name FROM recipe_ingredients i LEFT JOIN recipes x ON x.id = i.ref_recipe_id WHERE i.recipe_id = ? ORDER BY i.position',
 			r.id
 		).map(
 			(i): Ingredient => ({
 				section: i.section, quantity: i.quantity, unit: i.unit, food: i.food, note: i.note, originalText: i.original_text,
 				...(i.ref_slug ? { refSlug: i.ref_slug, refName: i.ref_name } : {}),
-				...(i.substitutes ? { substitutes: JSON.parse(i.substitutes) } : {}),
+				...(i.substitutes ? { substitutes: jsonListStrict(i.substitutes) } : {}),
 				...withMeta(i.food, i.unit)
 			})
 		),
-		steps: all<Row>('SELECT * FROM recipe_steps WHERE recipe_id = ? ORDER BY position', r.id).map(
+		steps: all<StepRow>('SELECT * FROM recipe_steps WHERE recipe_id = ? ORDER BY position', r.id).map(
 			(s): Step => ({ section: s.section, text: s.text, timerSeconds: s.timer_seconds, ...(s.ingredient_refs ? { ingredients: JSON.parse(s.ingredient_refs) } : {}) })
 		),
 		notes: all<Note>('SELECT title, text FROM recipe_notes WHERE recipe_id = ? ORDER BY position', r.id),
@@ -303,6 +337,8 @@ export function queryFromParams(p: URLSearchParams) {
 /** Any positive seed → 1…999999 (never 0, which would mean "no seed"). */
 const normSeed = (n: number) => ((Math.floor(n) - 1) % 999_999) + 1;
 
+type ListRow = { id: string; slug: string; name: string; description: string; image: string | null; minutes: number | null; rating: number | null; favorite: number | null; tags: string | null };
+
 export function listRecipes(userId: string | null, query: ListQuery = {}): { items: RecipeSummary[]; total: number } {
 	// A query is a filter too; "favorites" means the viewer's own unless it names someone (none without an account).
 	// Someone signed in sees only the recipes their household may see.
@@ -322,7 +358,7 @@ export function listRecipes(userId: string | null, query: ListQuery = {}): { ite
 			random: query.seed ? `(r.rowid * ${seed * 2 + 1} + ${seed}) % 1000003, r.rowid` : 'random()'
 		}[query.sort ?? 'recent'] ?? 'r.created_at DESC';
 	const total = get<{ n: number }>(`SELECT count(*) AS n FROM recipes r ${w}`, ...params)?.n ?? 0;
-	const rows = all<Row>(
+	const rows = all<ListRow>(
 		`SELECT r.id, r.slug, r.name, r.description, r.image,
 		   coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes, r.cook_minutes, r.prep_minutes) AS minutes,
 		   ${query.ratingsOf

@@ -13,7 +13,8 @@ import hu from './hu.json';
 import uk from './uk.json';
 import ja from './ja.json';
 import zh from './zh.json';
-import { setServerCatalogs } from './catalog';
+import { setServerCatalogs, translate } from './catalog';
+import type { Params } from './catalog';
 
 /**
  * The server's half of i18n: every catalog, statically imported, so `translate()` (re-exported from
@@ -28,3 +29,8 @@ setServerCatalogs(catalogs);
 export const catalogFor = (locale: string | null | undefined): Record<string, string> => (locale && catalogs[locale]) || {};
 
 export * from './catalog';
+
+/** `translate` bound to the locale of the request being handled: `const t = localT(locals)` in a load or action. */
+export function localT(locals: App.Locals): (key: string, params?: Params) => string {
+	return (key, params) => translate(locals.locale, key, params);
+}

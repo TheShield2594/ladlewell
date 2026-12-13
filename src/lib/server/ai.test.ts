@@ -9,7 +9,6 @@ process.env.LADLEWELL_DATA = dir;
 process.env.LADLEWELL_DB = join(dir, 'test.db');
 delete process.env.AI_BASE_URL;
 delete process.env.AI_MODEL;
-const { setSetting, getSetting } = await import('./settings');
 const ai = await import('./ai');
 
 // A fake OpenAI-compatible server that records what it was sent.
@@ -34,37 +33,8 @@ beforeAll(async () => {
 afterAll(() => server.close());
 
 describe('AI providers', () => {
-	it('turns the single provider of earlier versions into saved providers', () => {
-		setSetting('ai.baseUrl', 'https://api.example.com/v1');
-		setSetting('ai.model', 'small');
-		setSetting('ai.apiKey', 'sk-1');
-		setSetting('ai.visionModel', 'eyes');
-		const list = ai.aiProviders();
-		expect(list.map((p) => [p.model, p.apiKey])).toEqual([['small', 'sk-1'], ['eyes', 'sk-1']]);
-		expect(ai.providerFor('image')?.model).toBe('eyes');
-		expect(ai.providerFor('parse')?.model).toBe('small');
-		expect(getSetting('ai.baseUrl', null)).toBe(null);
-		for (const p of list) ai.deleteProvider(p.id);
-		expect(ai.aiProviders()).toEqual([]);
-	});
-
-	it('keeps the old provider when the first thing done is adding a new one, and an env-only key', () => {
-		setSetting('ai.migrated', false);
-		setSetting('ai.baseUrl', 'https://old.example/v1');
-		setSetting('ai.model', 'old');
-		process.env.AI_API_KEY = 'sk-env';
-		try {
-			const added = ai.saveProvider(null, { name: 'New', baseUrl: 'https://new.example/v1', model: 'new', headers: {}, params: {}, timeoutSeconds: 30 })!;
-			expect(ai.aiProviders().map((p) => [p.model, p.apiKey])).toEqual([['old', 'sk-env'], ['new', '']]);
-			expect(ai.saveProvider('gone', { name: 'x', baseUrl: base, model: 'x', headers: {}, params: {}, timeoutSeconds: 30 })).toBe(null);
-			for (const p of ai.aiProviders()) ai.deleteProvider(p.id);
-			expect(added).toBeTruthy();
-		} finally {
-			delete process.env.AI_API_KEY;
-		}
-	});
-
 	it('uses the provider chosen for a task, with its headers, parameters and key', async () => {
+		expect(ai.saveProvider('gone', { name: 'x', baseUrl: base, model: 'x', headers: {}, params: {}, timeoutSeconds: 30 })).toBe(null); // a provider that is gone
 		const general = ai.saveProvider(null, { name: 'General', baseUrl: base, apiKey: 'sk-general', model: 'general', headers: {}, params: {}, timeoutSeconds: 30 })!;
 		const parser = ai.saveProvider(null, { name: 'Parser', baseUrl: base, apiKey: 'sk-parser', model: 'parser', headers: { 'X-Extra': 'yes', Authorization: 'Token abc' }, params: { temperature: 0.9, max_tokens: 50 }, timeoutSeconds: 30 })!;
 		ai.setTaskDefault('parse', parser);

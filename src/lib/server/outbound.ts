@@ -13,8 +13,11 @@ import { request as httpRequest, type RequestOptions } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { isIP } from 'node:net';
+import { envFlag } from './json';
 
-const blockPrivate = () => /^(1|true|yes)$/i.test(process.env.LADLEWELL_BLOCK_PRIVATE_NETWORKS ?? '');
+/** Blocks home networks unless the operator asks for it with LADLEWELL_BLOCK_PRIVATE_NETWORKS
+ *  (1/true/yes/on, like every other flag). */
+const blockPrivate = () => envFlag('LADLEWELL_BLOCK_PRIVATE_NETWORKS');
 
 function v4(ip: string): number[] | null {
 	const p = ip.split('.').map(Number);

@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 const dir = mkdtempSync(join(tmpdir(), 'ladlewell-test-'));
 process.env.LADLEWELL_DATA = dir;
 process.env.LADLEWELL_DB = join(dir, 'test.db');
-const { get, run, MIGRATIONS, IMAGE_DIR } = await import('./db');
+const { get, run, MIGRATIONS, applyMigration, IMAGE_DIR } = await import('./db');
 const auth = await import('./auth');
 const recipes = await import('./recipes');
 const { recipeFor } = await import('./recipe-access');
@@ -33,10 +33,10 @@ const status = (fn: () => unknown) => {
 describe('share links', () => {
 	it('moves links kept in settings onto their recipe when upgrading', () => {
 		const old = new DatabaseSync(join(dir, 'old.db'));
-		for (const sql of MIGRATIONS.slice(0, 9)) old.exec(sql);
+		for (const m of MIGRATIONS.slice(0, 9)) applyMigration(old, m);
 		old.exec(`INSERT INTO recipes (id, slug, name) VALUES ('r1', 'soup', 'Soup'), ('r2', 'stew', 'Stew');
 			INSERT INTO settings (key, value) VALUES ('share:r1', 'tok1'), ('sharetoken:tok1', 'r1'), ('site:name', '"Home"')`);
-		old.exec(MIGRATIONS[9]);
+		applyMigration(old, MIGRATIONS[9]);
 		expect(old.prepare('SELECT id, share_token FROM recipes ORDER BY id').all()).toEqual([{ id: 'r1', share_token: 'tok1' }, { id: 'r2', share_token: null }]);
 		expect(old.prepare('SELECT key FROM settings').all()).toEqual([{ key: 'site:name' }]);
 		old.close();
@@ -96,6 +96,54 @@ describe('removeRecipe', () => {
 		recipes.removeRecipe(id);
 		expect(existsSync(join(IMAGE_DIR, image))).toBe(true);
 		expect(get<{ image: string }>('SELECT image FROM recipes WHERE id = ?', copy.id)?.image).toBe(image);
+	});
+});
+
+describe('attachImage', () => {
+	it('replaces the photo and takes the old file with it', () => {
+		const { id } = recipes.saveRecipe({ name: 'Muffins', ingredients: [], steps: [] }, { userId: owner });
+		const first = recipes.attachImage(id, PNG)!;
+		expect(get<{ image: string }>('SELECT image FROM recipes WHERE id = ?', id)?.image).toBe(first);
+		expect(existsSync(join(IMAGE_DIR, first))).toBe(true);
+		const second = recipes.attachImage(id, new Uint8Array([...PNG, 9]))!;
+		expect(second).not.toBe(first);
+		expect(get<{ image: string }>('SELECT image FROM recipes WHERE id = ?', id)?.image).toBe(second);
+		expect(existsSync(join(IMAGE_DIR, first))).toBe(false);
+	});
+
+	it('leaves the recipe alone when the bytes aren’t an image', () => {
+		const { id } = recipes.saveRecipe({ name: 'Waffles', ingredients: [], steps: [] }, { userId: owner });
+		const image = recipes.attachImage(id, PNG)!;
+		expect(recipes.attachImage(id, new Uint8Array([1, 2, 3, 4]))).toBeNull();
+		expect(get<{ image: string }>('SELECT image FROM recipes WHERE id = ?', id)?.image).toBe(image);
+		expect(existsSync(join(IMAGE_DIR, image))).toBe(true);
+	});
+
+	it('returns null for oversize bytes without touching the recipe', () => {
+		const { id } = recipes.saveRecipe({ name: 'Feast', ingredients: [], steps: [] }, { userId: owner });
+		const image = recipes.attachImage(id, PNG)!;
+		expect(recipes.attachImage(id, new Uint8Array(15 * 1024 * 1024 + 1))).toBeNull();
+		expect(get<{ image: string }>('SELECT image FROM recipes WHERE id = ?', id)?.image).toBe(image);
+	});
+
+	it('keeps the old file when a duplicate still uses it', () => {
+		const { id } = recipes.saveRecipe({ name: 'Tart', ingredients: [], steps: [] }, { userId: owner });
+		const first = recipes.attachImage(id, PNG)!;
+		const copy = recipes.duplicateRecipe(id, owner)!;
+		const second = recipes.attachImage(id, new Uint8Array([...PNG, 7]))!;
+		expect(second).not.toBe(first);
+		expect(existsSync(join(IMAGE_DIR, first))).toBe(true);
+		expect(get<{ image: string }>('SELECT image FROM recipes WHERE id = ?', copy.id)?.image).toBe(first);
+	});
+
+	it('keeps the old file when a journal entry still uses it', () => {
+		const { id } = recipes.saveRecipe({ name: 'Pancakes', ingredients: [], steps: [] }, { userId: owner });
+		const first = recipes.attachImage(id, PNG)!;
+		journal.addEntry(id, owner, 'made', 'Owner', 'Same shot', { image: first });
+		const second = recipes.attachImage(id, new Uint8Array([...PNG, 8]))!;
+		expect(second).not.toBe(first);
+		expect(get<{ image: string }>('SELECT image FROM recipes WHERE id = ?', id)?.image).toBe(second);
+		expect(existsSync(join(IMAGE_DIR, first))).toBe(true);
 	});
 });
 

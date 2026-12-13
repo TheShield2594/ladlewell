@@ -1,14 +1,12 @@
 import { constants, createHash, createPublicKey, randomBytes, verify as verifySig, type JsonWebKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { get, run } from './db';
+import { env, envFlag } from './json';
 import { createUser, userCount } from './auth';
 import { siteSettings } from './settings';
 
 /* Sign-in with an identity provider (OIDC) or a directory (LDAP).
    Settings use the same environment variable names as Mealie, so an existing setup carries over. */
-
-const env = (k: string) => process.env[k]?.trim() || undefined;
-const flag = (k: string, d = false) => (env(k) ? /^(1|true|yes|on)$/i.test(env(k)!) : d);
 
 // ---------- shared ----------
 
@@ -66,7 +64,7 @@ export interface OidcConfig {
 }
 
 export function oidcConfig(): OidcConfig | null {
-	if (!flag('OIDC_AUTH_ENABLED', !!env('OIDC_CONFIGURATION_URL'))) return null;
+	if (!envFlag('OIDC_AUTH_ENABLED', !!env('OIDC_CONFIGURATION_URL'))) return null;
 	const discovery = env('OIDC_CONFIGURATION_URL') ?? (env('OIDC_ISSUER') ? env('OIDC_ISSUER')!.replace(/\/+$/, '') + '/.well-known/openid-configuration' : undefined);
 	const clientId = env('OIDC_CLIENT_ID');
 	if (!discovery || !clientId) return null;
@@ -77,11 +75,11 @@ export function oidcConfig(): OidcConfig | null {
 		clientId,
 		clientSecret: env('OIDC_CLIENT_SECRET'),
 		providerName: env('OIDC_PROVIDER_NAME') ?? 'OAuth',
-		signup: flag('OIDC_SIGNUP_ENABLED', true),
-		requireVerifiedEmail: flag('OIDC_REQUIRES_EMAIL_VERIFICATION', true),
+		signup: envFlag('OIDC_SIGNUP_ENABLED', true),
+		requireVerifiedEmail: envFlag('OIDC_REQUIRES_EMAIL_VERIFICATION', true),
 		userGroup: env('OIDC_USER_GROUP'),
 		adminGroup: env('OIDC_ADMIN_GROUP'),
-		autoRedirect: flag('OIDC_AUTO_REDIRECT'),
+		autoRedirect: envFlag('OIDC_AUTO_REDIRECT'),
 		userClaim: env('OIDC_USER_CLAIM') ?? 'email',
 		nameClaim: env('OIDC_NAME_CLAIM') ?? 'name',
 		groupsClaim,
@@ -230,15 +228,15 @@ export interface LdapConfig {
 }
 
 export function ldapConfig(): LdapConfig | null {
-	if (!flag('LDAP_AUTH_ENABLED')) return null;
+	if (!envFlag('LDAP_AUTH_ENABLED')) return null;
 	const url = env('LDAP_SERVER_URL');
 	const baseDn = env('LDAP_BASE_DN');
 	if (!url || !baseDn) return null;
 	return {
 		url,
-		insecure: flag('LDAP_TLS_INSECURE'),
+		insecure: envFlag('LDAP_TLS_INSECURE'),
 		caFile: env('LDAP_TLS_CACERTFILE'),
-		startTls: flag('LDAP_ENABLE_STARTTLS'),
+		startTls: envFlag('LDAP_ENABLE_STARTTLS'),
 		baseDn,
 		queryBind: env('LDAP_QUERY_BIND'),
 		queryPassword: env('LDAP_QUERY_PASSWORD'),
