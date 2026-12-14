@@ -1158,5 +1158,7 @@
 	"whole recipe, estimated": "整份食谱，估算",
 	"Worked out from {n} of {total} ingredients, using the nutrition saved for each food.": "根据 {total} 种食材中的 {n} 种，按各食材保存的营养数据计算。",
 	"Currency for food prices": "食材价格的货币",
-	"A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).": "三个字母的代码，如 USD、EUR 或 CNY。食材有价格后，食谱会显示估算费用（整理 → 食材）。"
+	"A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).": "三个字母的代码，如 USD、EUR 或 CNY。食材有价格后，食谱会显示估算费用（整理 → 食材）。",
+	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or what’s said in the video.": "烹饪视频也可以（YouTube、TikTok、Instagram）：食谱取自视频简介、简介链接的食谱页面，或视频里说的内容。",
+	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "烹饪视频也可以（YouTube、TikTok、Instagram），只要简介里列出了食材或链接到食谱。"
 }

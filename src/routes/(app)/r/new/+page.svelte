@@ -44,6 +44,7 @@
 		<form method="POST" action="?/url" use:enhance={busyEnhance} class="card pane stack" bind:this={linkForm}>
 			<h2>{t('Import from a website')}</h2>
 			<p class="muted">{t('Paste a recipe link. Ladlewell reads the recipe card, skips the life story, and keeps the photo.')}</p>
+			<p class="small muted">{data.ai ? t('Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or what’s said in the video.') : t('Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.')}</p>
 			<div class="row" style="flex-wrap:nowrap">
 				<input class="input" name="url" type="url" required placeholder="https://example.com/best-ever-lasagne" value={form?.url ?? data.url} aria-label={t('Recipe URL')} />
 				<button class="btn solid" disabled={busy}>{busy ? t('Reading…') : t('Import')}</button>

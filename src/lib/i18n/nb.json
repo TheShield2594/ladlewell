@@ -1158,5 +1158,7 @@
 	"whole recipe, estimated": "hele oppskriften, anslått",
 	"Worked out from {n} of {total} ingredients, using the nutrition saved for each food.": "Regnet ut fra {n} av {total} ingredienser, med næringen som er lagret for hver matvare.",
 	"Currency for food prices": "Valuta for matvarepriser",
-	"A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).": "En kode på tre bokstaver som USD, EUR eller NOK. Oppskrifter viser anslått kostnad når matvarer har priser (Organiser → Matvarer)."
+	"A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).": "En kode på tre bokstaver som USD, EUR eller NOK. Oppskrifter viser anslått kostnad når matvarer har priser (Organiser → Matvarer).",
+	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or what’s said in the video.": "Matlagingsvideoer fungerer også (YouTube, TikTok, Instagram): oppskriften hentes fra beskrivelsen, fra oppskriftssiden den lenker til, eller fra det som sies i videoen.",
+	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "Matlagingsvideoer fungerer også (YouTube, TikTok, Instagram) når beskrivelsen lister ingrediensene eller lenker til oppskriften."
 }

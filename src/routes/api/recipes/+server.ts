@@ -1,6 +1,6 @@
 import { error, json } from '@sveltejs/kit';
 import { attachImage, getRecipe, listRecipes, queryFromParams, saveRecipe } from '$lib/server/recipes';
-import { scrapeUrl } from '$lib/server/importers/schemaorg';
+import { importFromUrl } from '$lib/server/importers/video';
 import { fetchImage } from '$lib/server/images';
 import { emit } from '$lib/server/webhooks';
 import type { RecipeDraft } from '$lib/types';
@@ -27,7 +27,7 @@ export const POST = async ({ request, locals }) => {
 	let draft: RecipeDraft;
 	let imageUrl: string | null = body.imageUrl ?? null;
 	if (typeof body.url === 'string') {
-		const s = await scrapeUrl(body.url).catch((e) => { throw error(422, (e as Error).message); });
+		const s = await importFromUrl(body.url).catch((e) => { throw error(422, (e as Error).message); });
 		draft = s.draft;
 		imageUrl ??= s.imageUrl;
 	} else {

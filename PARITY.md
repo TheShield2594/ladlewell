@@ -9,6 +9,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Fork feature | Status | Notes |
 | --- | --- | --- |
 | Create from URL (schema.org / JSON-LD scraper) | ✅ | Handles `@graph`, HowToSection, microdata fallback, and duplicate-URL warnings |
+| Import from videos | ✅ | Not in the fork. YouTube (watch, youtu.be, Shorts), TikTok and Instagram links, in the link box, bulk import, the share menu and the API: the recipe comes from the description, a recipe page it links to, or (with AI) the title, description and captions. `YOUTUBE_API_KEY` is optional, for servers YouTube turns away |
 | Bulk URL import | ✅ | Runs in the background with a progress page |
 | Create manually | ✅ | Text-first editor: one ingredient per line, `## Section` headers, live parse preview |
 | Create from pasted text / HTML | ✅ | Plain text, a page's HTML source, or schema.org JSON. "Tidy with AI" when a provider is set |

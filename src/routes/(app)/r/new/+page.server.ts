@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { extractFromHtml, findRecipeNodes, normalizeSchemaRecipe, scrapeUrl } from '$lib/server/importers/schemaorg';
+import { extractFromHtml, findRecipeNodes, normalizeSchemaRecipe } from '$lib/server/importers/schemaorg';
+import { importFromUrl } from '$lib/server/importers/video';
 import { aiEnabled, recipeFromImages, recipeFromPrompt, recipeFromText } from '$lib/server/ai';
 import { sniffImage, MIME } from '$lib/server/images';
 import { attachImage, saveRecipe, slugForSource } from '$lib/server/recipes';
@@ -68,7 +69,7 @@ export const actions = {
 		if (dupe && f.text('force') !== '1') return fail(409, { tab: 'link', url, dupe, error: t('You already have this one.') });
 		let scraped;
 		try {
-			scraped = await scrapeUrl(url);
+			scraped = await importFromUrl(url);
 		} catch (e) {
 			return fail(422, { tab: 'link', url, error: (e as Error).message });
 		}
@@ -90,7 +91,7 @@ export const actions = {
 				recipes: (async function* () {
 					for (const url of urls) {
 						try {
-							const s = await scrapeUrl(url);
+							const s = await importFromUrl(url);
 							yield { externalId: url, draft: s.draft, image: s.imageUrl ? () => fetchImage(s.imageUrl!) : null };
 						} catch (e) {
 							yield { failed: `${url}: ${(e as Error).message}` };

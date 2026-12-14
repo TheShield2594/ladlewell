@@ -1158,5 +1158,7 @@
 	"whole recipe, estimated": "receita inteira, estimado",
 	"Worked out from {n} of {total} ingredients, using the nutrition saved for each food.": "Calculado a partir de {n} de {total} ingredientes, com a nutrição guardada para cada alimento.",
 	"Currency for food prices": "Moeda dos preços",
-	"A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).": "Um código de três letras como USD, EUR ou GBP. As receitas mostram um custo estimado quando os alimentos têm preço (Organizar → Alimentos)."
+	"A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).": "Um código de três letras como USD, EUR ou GBP. As receitas mostram um custo estimado quando os alimentos têm preço (Organizar → Alimentos).",
+	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or what’s said in the video.": "Os vídeos de culinária também funcionam (YouTube, TikTok, Instagram): a receita vem da descrição, da página da receita para que remete ou do que é dito no vídeo.",
+	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "Os vídeos de culinária também funcionam (YouTube, TikTok, Instagram) quando a descrição lista os ingredientes ou remete para a receita."
 }

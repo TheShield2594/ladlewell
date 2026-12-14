@@ -1158,5 +1158,7 @@
 	"whole recipe, estimated": "heel recept, geschat",
 	"Worked out from {n} of {total} ingredients, using the nutrition saved for each food.": "Berekend uit {n} van {total} ingrediënten, met de voedingswaarde die bij elk ingrediënt is opgeslagen.",
 	"Currency for food prices": "Valuta voor prijzen",
-	"A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).": "Een code van drie letters zoals USD, EUR of GBP. Recepten tonen geschatte kosten zodra ingrediënten prijzen hebben (Ordenen → Producten & afdelingen)."
+	"A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).": "Een code van drie letters zoals USD, EUR of GBP. Recepten tonen geschatte kosten zodra ingrediënten prijzen hebben (Ordenen → Producten & afdelingen).",
+	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or what’s said in the video.": "Kookvideo’s werken ook (YouTube, TikTok, Instagram): het recept komt uit de beschrijving, de receptpagina waarnaar die linkt, of wat er in de video gezegd wordt.",
+	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "Kookvideo’s werken ook (YouTube, TikTok, Instagram) als de beschrijving de ingrediënten noemt of naar het recept linkt."
 }
