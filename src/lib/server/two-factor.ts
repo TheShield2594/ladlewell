@@ -28,6 +28,7 @@ export function twoFactorStatus(userId: string) {
 
 /** Start setting it up: a fresh secret, kept aside until a code from the app confirms it, with its link and QR code. */
 export function beginTwoFactor(userId: string, account: string, issuer: string) {
+	if (twoFactorEnabled(userId)) return null;
 	const secret = newTotpSecret();
 	run('UPDATE users SET totp_pending = ? WHERE id = ?', secret, userId);
 	return setupFor(secret, account, issuer);
@@ -46,6 +47,8 @@ function setupFor(secret: string, account: string, issuer: string) {
 
 /** Finish setting it up with a code from the app. Returns the recovery codes (shown once), or null when the code is wrong. */
 export function confirmTwoFactor(userId: string, code: string, now = Date.now()): string[] | null {
+	// Replacing a factor that's on isn't setting one up: it has to be turned off first, which takes a code.
+	if (twoFactorEnabled(userId)) return null;
 	const pending = get<{ s: string | null }>('SELECT totp_pending AS s FROM users WHERE id = ?', userId)?.s;
 	if (!pending) return null;
 	const step = verifyTotp(pending, code, { now });
@@ -86,6 +89,35 @@ export function checkSecondStep(userId: string, typed: string, now = Date.now())
 		run('UPDATE users SET recovery_codes = ? WHERE id = ?', JSON.stringify(codes.filter((c) => c !== h)), userId);
 		return 'recovery';
 	}
+	return null;
+}
+
+/** Half sign-ins made with a password that has since changed don't count any more. */
+export const endChallengesOf = (userId: string) => run('DELETE FROM signin_challenges WHERE user_id = ?', userId);
+
+/* Codes typed in Settings (to turn it off or get new recovery codes) are limited like the sign-in step:
+   a few wrong ones in a row and that person has to wait. Kept in memory: a restart only forgives early. */
+const SETTINGS_TRIES = 5;
+const SETTINGS_WAIT_MINUTES = 15;
+const settingsMisses = new Map<string, { n: number; until: number }>();
+
+/** Minutes left to wait before the next code may be tried in Settings, or 0. */
+export function settingsCodeWait(userId: string, now = Date.now()): number {
+	const m = settingsMisses.get(userId);
+	return m && m.until > now ? Math.ceil((m.until - now) / 60_000) : 0;
+}
+
+/** Check a code typed in Settings, counting wrong ones. Null while the person has to wait. */
+export function checkSettingsCode(userId: string, typed: string, now = Date.now()): 'app' | 'recovery' | null {
+	if (settingsCodeWait(userId, now)) return null;
+	const ok = checkSecondStep(userId, typed, now);
+	if (ok) {
+		settingsMisses.delete(userId);
+		return ok;
+	}
+	const m = settingsMisses.get(userId);
+	const n = (m && m.until <= now && m.until ? 0 : (m?.n ?? 0)) + 1;
+	settingsMisses.set(userId, n >= SETTINGS_TRIES ? { n: 0, until: now + SETTINGS_WAIT_MINUTES * 60_000 } : { n, until: 0 });
 	return null;
 }
 

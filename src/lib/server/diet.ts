@@ -15,32 +15,60 @@ export function foodProfile(name: string): DietProfile {
 	return { allergens: r?.allergens ?? guess.allergens, diet: r?.diet ?? guess.diet };
 }
 
-type Line = { food: string | null; original_text: string | null };
+type Line = { food: string | null; original_text: string | null; ref_recipe_id?: string | null };
 
 /** What a list of ingredient lines adds up to. A line without a parsed food is read from its text. */
-export const profileOf = (lines: Line[]) =>
-	combineProfiles(lines.map((l) => l.food?.trim() || l.original_text?.trim()).filter((s): s is string => !!s).map(foodProfile));
+export const profileOf = (lines: Line[], subRecipe: (id: string) => DietProfile | null = () => null) =>
+	combineProfiles(
+		lines.flatMap((l) => {
+			// A line that uses another recipe brings that recipe's profile.
+			const sub = l.ref_recipe_id ? subRecipe(l.ref_recipe_id) : null;
+			if (sub) return [sub];
+			const text = l.food?.trim() || l.original_text?.trim();
+			return text ? [foodProfile(text)] : [];
+		})
+	);
+
+const linesOf = (recipeId: string) => all<Line>('SELECT food, original_text, ref_recipe_id FROM recipe_ingredients WHERE recipe_id = ?', recipeId);
+
+/** Work out a recipe's profile, sub-recipes included (each once, so a loop of links can't recurse forever). */
+function compute(recipeId: string, seen = new Set<string>()): DietProfile {
+	seen.add(recipeId);
+	return profileOf(linesOf(recipeId), (id) => (seen.has(id) ? null : compute(id, seen)));
+}
 
 function store(recipeId: string) {
-	const p = profileOf(all<Line>('SELECT food, original_text FROM recipe_ingredients WHERE recipe_id = ?', recipeId));
+	const p = compute(recipeId);
 	run('UPDATE recipes SET allergens = ?, diet = ? WHERE id = ?', JSON.stringify(p.allergens), p.diet, recipeId);
 }
 
 let refreshedAt = -1;
 
-/** Refresh one recipe's stored profile (after its ingredients changed). */
+/** Refresh one recipe's stored profile (after its ingredients changed), and the recipes that use it. */
 export function refreshProfile(recipeId: string) {
 	ensureProfiles();
-	store(recipeId);
+	tx(() => {
+		const done = new Set<string>();
+		const queue = [recipeId];
+		while (queue.length) {
+			const id = queue.shift()!;
+			if (done.has(id)) continue;
+			done.add(id);
+			store(id);
+			for (const { recipe_id } of all<{ recipe_id: string }>('SELECT DISTINCT recipe_id FROM recipe_ingredients WHERE ref_recipe_id = ?', id)) queue.push(recipe_id);
+		}
+	});
 }
 
 /** Refresh every recipe's stored profile if food records changed since the last time (or this is the first use). */
 export function ensureProfiles() {
 	if (refreshedAt === foodsVersion) return;
-	refreshedAt = foodsVersion;
+	const version = foodsVersion;
 	tx(() => {
 		for (const { id } of all<{ id: string }>('SELECT id FROM recipes')) store(id);
 	});
+	// Only once it worked: a failed refresh is tried again next time.
+	refreshedAt = version;
 }
 
 /** A recipe's stored profile. */

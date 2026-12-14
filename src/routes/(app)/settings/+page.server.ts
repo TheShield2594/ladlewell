@@ -4,7 +4,7 @@ import { apiTokens, changePassword, emailTaken, MIN_PASSWORD, passwordMatches, r
 import { createApiToken, usernameProblem } from '$lib/server/auth';
 import { kitchenStats } from '$lib/server/recipes';
 import { clearIcalToken, icalToken, rotateIcalToken } from '$lib/server/ical';
-import { beginTwoFactor, checkSecondStep, pendingTwoFactor, confirmTwoFactor, disableTwoFactor, renewRecoveryCodes, twoFactorStatus } from '$lib/server/two-factor';
+import { beginTwoFactor, checkSettingsCode, settingsCodeWait, pendingTwoFactor, confirmTwoFactor, disableTwoFactor, renewRecoveryCodes, twoFactorStatus } from '$lib/server/two-factor';
 import { get } from '$lib/server/db';
 import { siteSettings } from '$lib/server/settings';
 
@@ -13,6 +13,20 @@ const usesPasswordForm = (userId: string) => {
 	const p = get<{ p: string | null }>('SELECT auth_provider AS p FROM users WHERE id = ?', userId)?.p;
 	return !p || p === 'ldap';
 };
+
+/** Null when the code is right; otherwise the answer to give (a wrong code, or a wait after too many). */
+function settingsCodeRefused(locals: App.Locals, code: string) {
+	const userId = locals.user!.id;
+	if (checkSettingsCode(userId, code)) return null;
+	const n = settingsCodeWait(userId);
+	return fail(n ? 429 : 400, {
+		totpOffError: n
+			? n === 1
+				? translate(locals.locale, 'Too many wrong codes. Try again in {n} minute.', { n })
+				: translate(locals.locale, 'Too many wrong codes. Try again in {n} minutes.', { n })
+			: translate(locals.locale, 'That code isn’t right. Try the newest one from your app.')
+	});
+}
 
 export const load = ({ locals }) => ({
 	tokens: apiTokens(locals.user!.id),
@@ -24,7 +38,8 @@ export const load = ({ locals }) => ({
 export const actions = {
 	twoFactorStart: async ({ locals }) => {
 		if (!usesPasswordForm(locals.user!.id)) return fail(400);
-		return { totpSetup: beginTwoFactor(locals.user!.id, locals.user!.email, siteSettings().name) };
+		const setup = beginTwoFactor(locals.user!.id, locals.user!.email, siteSettings().name);
+		return setup ? { totpSetup: setup } : fail(409);
 	},
 	twoFactorConfirm: async ({ request, locals }) => {
 		const f = await request.formData();
@@ -34,12 +49,14 @@ export const actions = {
 	},
 	// Turning it off or replacing the recovery codes takes a code, so a forgotten open session isn't enough.
 	twoFactorOff: async ({ request, locals }) => {
-		if (!checkSecondStep(locals.user!.id, String((await request.formData()).get('code') ?? ''))) return fail(400, { totpOffError: translate(locals.locale, 'That code isn’t right. Try the newest one from your app.') });
+		const wrong = settingsCodeRefused(locals, String((await request.formData()).get('code') ?? ''));
+		if (wrong) return wrong;
 		disableTwoFactor(locals.user!.id);
 		return { totpOff: true };
 	},
 	twoFactorCodes: async ({ request, locals }) => {
-		if (!checkSecondStep(locals.user!.id, String((await request.formData()).get('code') ?? ''))) return fail(400, { totpOffError: translate(locals.locale, 'That code isn’t right. Try the newest one from your app.') });
+		const wrong = settingsCodeRefused(locals, String((await request.formData()).get('code') ?? ''));
+		if (wrong) return wrong;
 		return { recoveryCodes: renewRecoveryCodes(locals.user!.id) };
 	},
 	profile: async ({ request, locals }) => {

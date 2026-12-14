@@ -10,6 +10,7 @@ process.env.LADLEWELL_DB = join(dir, 'test.db');
 const auth = await import('./auth');
 const tf = await import('./two-factor');
 const { totpCode, totpStep } = await import('./totp');
+const accounts = await import('./accounts');
 
 /** A stand-in for SvelteKit's cookies. */
 const jar = () => {
@@ -22,7 +23,7 @@ describe('two-step sign-in', () => {
 	const now = 1_800_000_000_000;
 
 	it('turns on only after a right code from the pending secret', () => {
-		const { secret, url, qr } = tf.beginTwoFactor(id, 'ann@x.test', 'Ladlewell');
+		const { secret, url, qr } = tf.beginTwoFactor(id, 'ann@x.test', 'Ladlewell')!;
 		expect(url).toContain(`secret=${secret}`);
 		expect(qr).toMatch(/^<svg/);
 		expect(tf.pendingTwoFactor(id, 'ann@x.test', 'Ladlewell')?.secret).toBe(secret);
@@ -60,6 +61,34 @@ describe('two-step sign-in', () => {
 		expect(tf.hasChallenge(cookies)).toBe(true);
 		for (let i = 0; i < 5; i++) expect(tf.takeChallengeAttempt(cookies)).toEqual({ userId: id, next: '/plan' });
 		expect(tf.takeChallengeAttempt(cookies)).toBeNull();
+		expect(tf.hasChallenge(cookies)).toBe(false);
+	});
+});
+
+describe('review follow-ups', () => {
+	const id = auth.createUser('bo@x.test', 'Bo', 'password1');
+	const now = 1_800_000_000_000;
+	const { secret } = tf.beginTwoFactor(id, 'bo@x.test', 'L')!;
+	tf.confirmTwoFactor(id, totpCode(secret, totpStep(now)), now);
+
+	it('won’t set up a second factor over one that is on', () => {
+		expect(tf.beginTwoFactor(id, 'bo@x.test', 'L')).toBeNull();
+		expect(tf.confirmTwoFactor(id, totpCode(secret, totpStep(now + 30_000)), now + 30_000)).toBeNull();
+	});
+	it('limits wrong codes in Settings, then waits', () => {
+		const t = now + 60_000;
+		for (let i = 0; i < 5; i++) expect(tf.checkSettingsCode(id, '000000', t)).toBeNull();
+		expect(tf.settingsCodeWait(id, t)).toBe(15);
+		// Even a right code waits
+		expect(tf.checkSettingsCode(id, totpCode(secret, totpStep(t)), t)).toBeNull();
+		const after = t + 16 * 60_000;
+		expect(tf.checkSettingsCode(id, totpCode(secret, totpStep(after)), after)).toBe('app');
+	});
+	it('ends half sign-ins when the password changes', () => {
+		const cookies = jar();
+		tf.startChallenge(id, cookies, false, null);
+		expect(tf.hasChallenge(cookies)).toBe(true);
+		accounts.changePassword(id, 'password2', jar());
 		expect(tf.hasChallenge(cookies)).toBe(false);
 	});
 });

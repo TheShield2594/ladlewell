@@ -22,7 +22,7 @@ const NUMBERS: [keyof NutrientValues, string[]][] = [
 	['fat', ['204']],
 	['saturatedFat', ['606']],
 	['carbohydrate', ['205']],
-	['sugar', ['269', '2000']],
+	['sugar', ['269', '269.3', '2000']],
 	['fiber', ['291']],
 	['sodium', ['307']]
 ];

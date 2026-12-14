@@ -1159,6 +1159,8 @@
 	"Worked out from {n} of {total} ingredients, using the nutrition saved for each food.": "{total} 品目中 {n} 品目から、各食品に保存された栄養をもとに計算しました。",
 	"Currency for food prices": "食品価格の通貨",
 	"A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).": "USD、EUR、JPY などの3文字のコード。食品に価格を入れると、レシピに推定費用が表示されます（整理 → 食品）。",
-	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or what’s said in the video.": "料理動画（YouTube、TikTok、Instagram）も使えます。説明欄、そこからリンクされたレシピページ、または動画で話されている内容からレシピを読み取ります。",
-	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "料理動画（YouTube、TikTok、Instagram）も、説明欄に材料が書かれているかレシピへのリンクがあれば使えます。"
+	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "料理動画（YouTube、TikTok、Instagram）も、説明欄に材料が書かれているかレシピへのリンクがあれば使えます。",
+	"Too many wrong codes. Try again in {n} minute.": "誤ったコードが多すぎます。{n} 分後にもう一度お試しください。",
+	"Too many wrong codes. Try again in {n} minutes.": "誤ったコードが多すぎます。{n} 分後にもう一度お試しください。",
+	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or AI reading the video’s words (on YouTube, its captions too).": "料理動画（YouTube、TikTok、Instagram）も使えます。説明欄、そこからリンクされたレシピページ、または AI が動画のテキスト（YouTube では字幕も）から読み取ります。"
 }

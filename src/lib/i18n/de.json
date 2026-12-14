@@ -1159,6 +1159,8 @@
 	"Worked out from {n} of {total} ingredients, using the nutrition saved for each food.": "Berechnet aus {n} von {total} Zutaten mit den Nährwerten, die bei den Lebensmitteln hinterlegt sind.",
 	"Currency for food prices": "Währung für Lebensmittelpreise",
 	"A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).": "Ein Code aus drei Buchstaben wie USD, EUR oder GBP. Rezepte zeigen geschätzte Kosten, sobald Lebensmittel Preise haben (Aufräumen → Lebensmittel).",
-	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or what’s said in the video.": "Kochvideos gehen auch (YouTube, TikTok, Instagram): Das Rezept kommt aus der Beschreibung, von der verlinkten Rezeptseite oder aus dem, was im Video gesagt wird.",
-	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "Kochvideos gehen auch (YouTube, TikTok, Instagram), wenn die Beschreibung die Zutaten nennt oder auf das Rezept verlinkt."
+	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "Kochvideos gehen auch (YouTube, TikTok, Instagram), wenn die Beschreibung die Zutaten nennt oder auf das Rezept verlinkt.",
+	"Too many wrong codes. Try again in {n} minute.": "Zu viele falsche Codes. Versuche es in {n} Minute noch einmal.",
+	"Too many wrong codes. Try again in {n} minutes.": "Zu viele falsche Codes. Versuche es in {n} Minuten noch einmal.",
+	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or AI reading the video’s words (on YouTube, its captions too).": "Kochvideos gehen auch (YouTube, TikTok, Instagram): Das Rezept kommt aus der Beschreibung, von der verlinkten Rezeptseite oder KI liest es aus den Texten zum Video (bei YouTube auch aus den Untertiteln)."
 }

@@ -12,7 +12,8 @@ export const load = ({ locals, url, cookies }) => {
 	if (url.searchParams.has('restart')) endChallenge(cookies);
 	const oidc = oidcConfig();
 	const error = url.searchParams.get('error');
-	if (oidc?.autoRedirect && !url.searchParams.has('direct') && !error) {
+	// Someone half signed in (a right password, or a password reset) still has their code to give here.
+	if (oidc?.autoRedirect && !url.searchParams.has('direct') && !error && !hasChallenge(cookies)) {
 		const next = url.searchParams.get('next');
 		throw redirect(303, `/auth/oidc${next ? `?next=${encodeURIComponent(next)}` : ''}`);
 	}

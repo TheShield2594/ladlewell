@@ -1158,7 +1158,9 @@
 	"whole recipe, estimated": "увесь рецепт, орієнтовно",
 	"Worked out from {n} of {total} ingredients, using the nutrition saved for each food.": "Обчислено з {n} з {total} інгредієнтів за поживністю, збереженою для кожного продукту.",
 	"Currency for food prices": "Валюта цін на продукти",
-	"A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).": "Тризначний код, як-от USD, EUR чи UAH. Рецепти показують орієнтовну вартість, щойно продукти мають ціни (Упорядкувати → Продукти).",
-	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or what’s said in the video.": "Кулінарні відео теж підходять (YouTube, TikTok, Instagram): рецепт береться з опису, зі сторінки рецепта, на яку він посилається, або з того, що звучить у відео.",
-	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "Кулінарні відео теж підходять (YouTube, TikTok, Instagram), якщо в описі є інгредієнти або посилання на рецепт."
+	"A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).": "Трилітерний код, як-от USD, EUR чи UAH. Рецепти показують орієнтовну вартість, щойно продукти мають ціни (Упорядкувати → Продукти).",
+	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "Кулінарні відео теж підходять (YouTube, TikTok, Instagram), якщо в описі є інгредієнти або посилання на рецепт.",
+	"Too many wrong codes. Try again in {n} minute.": "Забагато неправильних кодів. Спробуйте знову через {n} хвилину.",
+	"Too many wrong codes. Try again in {n} minutes.": "Забагато неправильних кодів. Спробуйте знову через {n} хв.",
+	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or AI reading the video’s words (on YouTube, its captions too).": "Кулінарні відео теж підходять (YouTube, TikTok, Instagram): рецепт береться з опису, зі сторінки рецепта, на яку він посилається, або ШІ читає його з текстів відео (на YouTube — і з субтитрів)."
 }

@@ -21,3 +21,8 @@ Open `/r/new?title=&text=...` directly; that is exactly what the browser opens f
 
 - The real Share sheet can't be driven headless; the journey opens the URL the sheet would.
 - Importing a real link needs outbound network, so the journey uses `recipes.invalid` and only checks the import was sent.
+
+A link is imported on its own only when the person opened the page themselves (`Sec-Fetch-Site: none` or
+`same-origin`: the Share menu, the address bar, a link inside Ladlewell). Arriving from another site (a
+bookmarklet tapped on a recipe page, or any other site's link) fills the box and waits for **Import**, so
+another site can't add recipes to someone's library. A Share-menu launch may carry only `url`.

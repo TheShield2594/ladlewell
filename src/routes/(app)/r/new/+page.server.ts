@@ -23,14 +23,20 @@ const validUrl = (s: string) => {
 
 /**
  * `tab` and `url` pre-fill the page. The phone's Share menu (the manifest's share_target) and the bookmarklet
- * land here too, with `title`/`text`/`url` or `go=1`: a link they send is imported straight away, words are pasted.
+ * land here too, with `title`/`text`/`url` or `go=1`: words are pasted, and a link is put in the box.
+ * The link is imported straight away only when the person opened this page themselves (the Share menu, the
+ * address bar or a link on this site); one followed from another site waits for them to press Import, so a
+ * page elsewhere can't add recipes to someone's library.
  */
-export const load = ({ url }) => {
+export const load = ({ url, request }) => {
 	const p = url.searchParams;
 	const ai = aiEnabled();
-	if (p.has('title') || p.has('text') || p.get('go') === '1') {
+	const site = request.headers.get('sec-fetch-site');
+	const ownNavigation = site === 'none' || site === 'same-origin';
+	// The Share menu leaves out fields it has nothing for, so a launch may carry only `url`.
+	if (p.has('title') || p.has('text') || p.get('go') === '1' || (p.has('url') && ownNavigation)) {
 		const shared = sharedImport({ url: p.get('url'), text: p.get('text'), title: p.get('title') });
-		if (shared && 'url' in shared) return { tab: 'link', url: shared.url, text: '', go: true, ai };
+		if (shared && 'url' in shared) return { tab: 'link', url: shared.url, text: '', go: ownNavigation, ai };
 		if (shared) return { tab: 'text', url: '', text: shared.text, go: false, ai };
 	}
 	return { tab: p.get('tab') ?? 'link', url: p.get('url') ?? '', text: '', go: false, ai };

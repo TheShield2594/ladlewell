@@ -11,7 +11,7 @@ import { removeAsset } from './assets';
 import { emit } from './webhooks';
 import { recipeWhere, type RecipeFilter } from './recipe-filter';
 import { ensureProfiles, refreshProfile, storedProfile } from './diet';
-import { isDiet, type Diet } from '$lib/diet';
+import { isAllergen, isDiet, type Diet } from '$lib/diet';
 import type { Ingredient, Note, Recipe, RecipeDraft, RecipeSettings, RecipeSummary, RecipeSwitch, Step } from '$lib/types';
 
 function uniqueSlug(name: string, exceptId?: string): string {
@@ -332,7 +332,8 @@ export function queryFromParams(p: URLSearchParams) {
 		toolsAll: p.get('toolMode') === 'all',
 		foodsAll: p.get('foodMode') === 'all',
 		diet: isDiet(p.get('diet')) ? (p.get('diet') as Diet) : undefined,
-		without: listParam(p, 'without'),
+		// Only allergens it knows, so an unknown one neither filters nor counts as a filter.
+		without: listParam(p, 'without').filter(isAllergen),
 		favorites: !!p.get('favorites') && p.get('favorites') !== '0',
 		/** favorites=<user name>: someone else's favorites (checked against who may see them by the caller) */
 		favoritesOf: p.get('favorites') && p.get('favorites') !== '1' && p.get('favorites') !== '0' ? p.get('favorites')!.trim() : '',

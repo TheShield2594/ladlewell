@@ -55,3 +55,15 @@ describe('recipe allergens and diets', () => {
 		expect(names({ without: ['milk'] })).toEqual(['Dal', 'Prawn rice']);
 	});
 });
+
+describe('sub-recipes', () => {
+	it('bring their allergens and diet into the recipes that use them, and changes reach the parent', () => {
+		const sauce = recipes.saveRecipe({ name: 'Plain sauce', ingredients: [{ food: 'olive oil', originalText: 'olive oil' }], steps: [] }, { userId: cook });
+		save('Sauced greens', [['spinach', '200g spinach']]);
+		const parent = recipes.getRecipe('sauced-greens')!;
+		recipes.saveRecipe({ name: 'Sauced greens', ingredients: [{ food: 'spinach', originalText: '200g spinach' }, { food: 'Plain sauce', refSlug: sauce.slug }], steps: [] }, { userId: cook, id: parent.id });
+		expect(recipes.getRecipe('sauced-greens')).toMatchObject({ allergens: [], diet: 'vegan' });
+		recipes.saveRecipe({ name: 'Plain sauce', ingredients: [{ food: 'butter', originalText: 'butter' }], steps: [] }, { userId: cook, id: sauce.id });
+		expect(recipes.getRecipe('sauced-greens')).toMatchObject({ allergens: ['milk'], diet: 'vegetarian' });
+	});
+});

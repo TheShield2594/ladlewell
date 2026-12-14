@@ -1159,6 +1159,8 @@
 	"Worked out from {n} of {total} ingredients, using the nutrition saved for each food.": "根据 {total} 种食材中的 {n} 种，按各食材保存的营养数据计算。",
 	"Currency for food prices": "食材价格的货币",
 	"A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).": "三个字母的代码，如 USD、EUR 或 CNY。食材有价格后，食谱会显示估算费用（整理 → 食材）。",
-	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or what’s said in the video.": "烹饪视频也可以（YouTube、TikTok、Instagram）：食谱取自视频简介、简介链接的食谱页面，或视频里说的内容。",
-	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "烹饪视频也可以（YouTube、TikTok、Instagram），只要简介里列出了食材或链接到食谱。"
+	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "烹饪视频也可以（YouTube、TikTok、Instagram），只要简介里列出了食材或链接到食谱。",
+	"Too many wrong codes. Try again in {n} minute.": "错误代码次数过多。请在 {n} 分钟后重试。",
+	"Too many wrong codes. Try again in {n} minutes.": "错误代码次数过多。请在 {n} 分钟后重试。",
+	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or AI reading the video’s words (on YouTube, its captions too).": "烹饪视频也可以（YouTube、TikTok、Instagram）：食谱取自视频简介、简介链接的食谱页面，或由 AI 从视频的文字中读取（YouTube 还包括字幕）。"
 }

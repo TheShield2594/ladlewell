@@ -100,11 +100,32 @@ describe('recipeFromVideo', () => {
 		expect(r.imageUrl).toBe('https://blog/img.jpg');
 	});
 	it('then AI, with the captions, and otherwise says what would help', async () => {
-		const ai = vi.fn(async () => ({ name: '', ingredients: [{ food: 'eggs' }], steps: [] }));
+		const ai = vi.fn(async () => ({ name: '', ingredients: [{ food: 'eggs' }], steps: [{ text: 'Fry them.' }] }));
 		const info = { title: 'Eggs 3 ways', description: 'So easy', thumbnail: null, transcript: 'crack two eggs' };
 		const r = await recipeFromVideo(url, info, { scrape: vi.fn(), ai });
 		expect((ai.mock.calls[0] as unknown as string[])[0]).toContain('crack two eggs');
 		expect(r.draft).toMatchObject({ name: 'Eggs 3 ways', tags: ['ai'] });
 		await expect(recipeFromVideo(url, info, { scrape: vi.fn(), ai: null })).rejects.toThrow(/AI provider/);
+	});
+});
+
+describe('review follow-ups', () => {
+	const url = 'https://youtu.be/abc';
+	it('takes a short recipe with ingredient and method headings', () => {
+		const d = draftFromDescription({ title: 'Pancakes', description: 'Ingredients\n2 bananas\n4 eggs\n\nMethod\n1. Mash, mix and fry in small rounds.' });
+		expect(d?.ingredients.map((i) => i.food)).toEqual(['bananas', 'eggs']);
+	});
+	it('keeps the video thumbnail over the linked page’s photo, and reads links with brackets', async () => {
+		const scrape = vi.fn(async () => ({ draft: { name: 'B', ingredients: [{ food: 'x' }], steps: [] }, imageUrl: 'https://blog/img.jpg' }));
+		const r = await recipeFromVideo(url, { title: 'T', description: 'Recipe (https://blog.example/r_(1))', thumbnail: 'https://i/t.jpg' }, { scrape, ai: null });
+		expect(r.imageUrl).toBe('https://i/t.jpg');
+		expect(scrape).toHaveBeenCalledWith('https://blog.example/r_(1)');
+	});
+	it('reads captions only when AI needs them, and refuses an empty AI answer', async () => {
+		const loadTranscript = vi.fn(async () => 'whisk three eggs');
+		const ai = vi.fn(async () => ({ name: 'Nothing', ingredients: [], steps: [] }));
+		await expect(recipeFromVideo(url, { title: 'T', description: '', thumbnail: null, loadTranscript }, { scrape: vi.fn(), ai })).rejects.toThrow(/couldn’t find a recipe/);
+		expect((ai.mock.calls[0] as unknown as string[])[0]).toContain('whisk three eggs');
+		await recipeFromVideo(url, { title: 'P', description: DESCRIPTION, thumbnail: null, loadTranscript: vi.fn() }, { scrape: vi.fn(), ai });
 	});
 });

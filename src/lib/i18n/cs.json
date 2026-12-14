@@ -1159,6 +1159,8 @@
 	"Worked out from {n} of {total} ingredients, using the nutrition saved for each food.": "Spočítáno z {n} z {total} surovin podle nutričních hodnot uložených u potravin.",
 	"Currency for food prices": "Měna cen potravin",
 	"A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).": "Třípísmenný kód jako USD, EUR nebo CZK. Recepty ukážou odhad ceny, jakmile potraviny mají ceny (Uspořádat → Potraviny).",
-	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or what’s said in the video.": "Fungují i videa s vařením (YouTube, TikTok, Instagram): recept se vezme z popisu, ze stránky s receptem, na kterou odkazuje, nebo z toho, co ve videu zazní.",
-	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "Fungují i videa s vařením (YouTube, TikTok, Instagram), pokud popis uvádí suroviny nebo odkazuje na recept."
+	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "Fungují i videa s vařením (YouTube, TikTok, Instagram), pokud popis uvádí suroviny nebo odkazuje na recept.",
+	"Too many wrong codes. Try again in {n} minute.": "Příliš mnoho chybných kódů. Zkuste to znovu za {n} minutu.",
+	"Too many wrong codes. Try again in {n} minutes.": "Příliš mnoho chybných kódů. Zkuste to znovu za {n} minut.",
+	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or AI reading the video’s words (on YouTube, its captions too).": "Fungují i videa s vařením (YouTube, TikTok, Instagram): recept se vezme z popisu, ze stránky s receptem, na kterou odkazuje, nebo ho AI vyčte z textů videa (u YouTube i z titulků)."
 }

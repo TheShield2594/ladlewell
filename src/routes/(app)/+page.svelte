@@ -75,12 +75,13 @@
 <div class="page stack" style="gap:34px">
 	{#if data.trashed || bf?.trashed?.length}
 		<form class="undo card row" method="POST" action="/trash?/restore" role="status">
-			{#if data.trashed}
-				<span>{t('“{name}” is in the trash.', { name: data.trashed.name })}</span>
-				<input type="hidden" name="id" value={data.trashed.id} /><input type="hidden" name="next" value="/r/{data.trashed.slug}" />
-			{:else if bf?.trashed}
+			<!-- A bulk delete on this page is newer than the one the address names. -->
+			{#if bf?.trashed?.length}
 				<span>{bf.bulkDone}</span>
 				{#each bf.trashed as id (id)}<input type="hidden" name="id" value={id} />{/each}<input type="hidden" name="next" value="/" />
+			{:else if data.trashed}
+				<span>{t('“{name}” is in the trash.', { name: data.trashed.name })}</span>
+				<input type="hidden" name="id" value={data.trashed.id} /><input type="hidden" name="next" value="/r/{data.trashed.slug}" />
 			{/if}
 			<button class="btn sm solid"><Icon name="reset" size={15} /> {t('Undo')}</button>
 			<a class="btn sm ghost" href="/trash">{t('Open the trash')}</a>

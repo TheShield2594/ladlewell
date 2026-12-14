@@ -47,3 +47,27 @@ describe('combineProfiles', () => {
 		expect(dietsWithin('vegan')).toEqual(['vegan']);
 	});
 });
+
+describe('guessFood: words, not prefixes, and exceptions only where they apply', () => {
+	it('does not read unrelated words by their start', () => {
+		expect(guessFood('butternut squash')).toEqual({ allergens: [], diet: 'vegan' });
+		expect(guessFood('Aleppo pepper')).toEqual({ allergens: [], diet: 'vegan' });
+		expect(guessFood('minced garlic').diet).toBe('vegan');
+		expect(guessFood('nutmeg').allergens).toEqual([]);
+	});
+	it('still reads plurals and listed compounds', () => {
+		expect(guessFood('anchovies').allergens).toEqual(['fish']);
+		expect(guessFood('cheesecake').allergens).toEqual(['gluten', 'milk']);
+		expect(guessFood('buttermilk').allergens).toEqual(['milk']);
+		expect(guessFood('mixed nuts').allergens).toEqual(['nuts']);
+	});
+	it('keeps what the rest of the name says', () => {
+		expect(guessFood('coconut milk and cream').allergens).toEqual(['milk']);
+		expect(guessFood('eggplant with eggs').allergens).toEqual(['eggs']);
+		expect(guessFood('chicken and mushroom').diet).toBe('meat');
+		expect(guessFood('coconut milk')).toEqual({ allergens: [], diet: 'vegan' });
+		expect(guessFood('almond milk').allergens).toEqual(['nuts']);
+		expect(guessFood('vegetable stock').diet).toBe('vegan');
+		expect(guessFood('eggplant').diet).toBe('vegan');
+	});
+});

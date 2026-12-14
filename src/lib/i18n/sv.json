@@ -1159,6 +1159,8 @@
 	"Worked out from {n} of {total} ingredients, using the nutrition saved for each food.": "Beräknat från {n} av {total} ingredienser, med näringen som sparats för varje livsmedel.",
 	"Currency for food prices": "Valuta för livsmedelspriser",
 	"A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).": "En kod med tre bokstäver som USD, EUR eller SEK. Recept visar en uppskattad kostnad när livsmedel har priser (Organisera → Livsmedel).",
-	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or what’s said in the video.": "Matlagningsvideor fungerar också (YouTube, TikTok, Instagram): receptet hämtas från beskrivningen, receptsidan den länkar till eller det som sägs i videon.",
-	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "Matlagningsvideor fungerar också (YouTube, TikTok, Instagram) när beskrivningen listar ingredienserna eller länkar till receptet."
+	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "Matlagningsvideor fungerar också (YouTube, TikTok, Instagram) när beskrivningen listar ingredienserna eller länkar till receptet.",
+	"Too many wrong codes. Try again in {n} minute.": "För många felaktiga koder. Försök igen om {n} minut.",
+	"Too many wrong codes. Try again in {n} minutes.": "För många felaktiga koder. Försök igen om {n} minuter.",
+	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or AI reading the video’s words (on YouTube, its captions too).": "Matlagningsvideor fungerar också (YouTube, TikTok, Instagram): receptet hämtas från beskrivningen, receptsidan den länkar till, eller så läser AI ut det ur videons text (på YouTube även undertexterna)."
 }

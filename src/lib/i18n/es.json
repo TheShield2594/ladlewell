@@ -1159,6 +1159,8 @@
 	"Worked out from {n} of {total} ingredients, using the nutrition saved for each food.": "Calculado a partir de {n} de {total} ingredientes, con la nutrición guardada para cada alimento.",
 	"Currency for food prices": "Moneda de los precios",
 	"A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).": "Un código de tres letras como USD, EUR o GBP. Las recetas muestran un coste estimado cuando los alimentos tienen precio (Organizar → Alimentos).",
-	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or what’s said in the video.": "También funcionan los vídeos de cocina (YouTube, TikTok, Instagram): la receta sale de la descripción, de la página de la receta que enlaza o de lo que se dice en el vídeo.",
-	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "También funcionan los vídeos de cocina (YouTube, TikTok, Instagram) cuando la descripción lista los ingredientes o enlaza a la receta."
+	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "También funcionan los vídeos de cocina (YouTube, TikTok, Instagram) cuando la descripción lista los ingredientes o enlaza a la receta.",
+	"Too many wrong codes. Try again in {n} minute.": "Demasiados códigos incorrectos. Vuelve a intentarlo en {n} minuto.",
+	"Too many wrong codes. Try again in {n} minutes.": "Demasiados códigos incorrectos. Vuelve a intentarlo en {n} minutos.",
+	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or AI reading the video’s words (on YouTube, its captions too).": "También funcionan los vídeos de cocina (YouTube, TikTok, Instagram): la receta sale de la descripción, de la página de la receta que enlaza o de la IA leyendo los textos del vídeo (en YouTube, también los subtítulos)."
 }

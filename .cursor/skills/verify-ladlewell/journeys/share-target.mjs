@@ -24,6 +24,12 @@ export default async ({ page, step, shot, api, save, expect }) => {
   expect(body.includes('recipes.invalid'), 'import submitted on its own');
   await shot('shared-link');
 
+  step('a Share-menu launch with only a link imports it too');
+  const sentAgain = page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('/r/new?/url'), { timeout: 5000 });
+  await page.goto('/r/new?url=' + encodeURIComponent('https://recipes.invalid/soup_(winter)'));
+  expect((await page.getByRole('textbox', { name: 'Recipe URL' }).inputValue()) === 'https://recipes.invalid/soup_(winter)', 'link kept whole, brackets included');
+  expect(((await sentAgain).postData() ?? '').includes('soup_'), 'URL-only share imported on its own');
+
   step('Settings offers the bookmarklet');
   await page.goto('/settings');
   const href = await page.getByRole('link', { name: 'Save to Ladlewell' }).getAttribute('href');

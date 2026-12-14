@@ -1,4 +1,5 @@
 import type { Cookies } from '@sveltejs/kit';
+import { endChallengesOf } from './two-factor';
 import { all, get, run, tx } from './db';
 import { createUser, endOtherSessions, hashPassword, unlockUser, verifyPassword } from './auth';
 import { isLocale } from '$lib/i18n/core';
@@ -28,6 +29,7 @@ export function passwordMatches(userId: string, password: string) {
 export function changePassword(userId: string, password: string, cookies: Cookies) {
 	run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(password), userId);
 	endOtherSessions(cookies, userId);
+	endChallengesOf(userId);
 }
 
 export const apiTokens = (userId: string) =>
@@ -84,6 +86,7 @@ export function completeReset(token: string, password: string, now = Date.now())
 		run('DELETE FROM password_resets WHERE user_id = ?', r.user_id);
 		unlockUser(r.user_id);
 		run('DELETE FROM sessions WHERE user_id = ?', r.user_id);
+		endChallengesOf(r.user_id);
 		return r.user_id;
 	});
 }

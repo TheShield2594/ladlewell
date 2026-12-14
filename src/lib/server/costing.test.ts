@@ -49,11 +49,17 @@ describe('recipeEstimate', () => {
 			{ userId: cook }
 		);
 		const e = recipeEstimate(recipes.getRecipe('pancakes')!);
-		expect(e.lines).toBe(3);
+		// The text-only line counts too, uncovered
+		expect(e.lines).toBe(4);
 		expect(e.cost!.covered).toBe(2);
 		expect(e.cost!.total).toBeCloseTo(0.4 + 0.6);
 		expect(e.cost!.perServing).toBeCloseTo(0.5);
 		expect(e.nutrition!.values.calories).toBeCloseTo((728 + 143) / 2);
+	});
+	it('reads a price in a unit record’s own spelling', () => {
+		foods.saveFood('sugar', { price: { amount: 2, quantity: 1000, unit: 'Gramm' } });
+		const e = recipeEstimate({ servings: 1, ingredients: [{ quantity: 500, unit: 'g', food: 'sugar' }] });
+		expect(e.cost!.total).toBeCloseTo(1);
 	});
 });
 

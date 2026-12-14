@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { safeNext } from '$lib/server/next';
 import { canEdit, listTrash, purgeRecipe, restoreRecipe, TRASH_DAYS, type TrashedRecipe } from '$lib/server/recipes';
 
 export const load = ({ locals }) => {
@@ -18,7 +19,7 @@ async function chosen(request: Request, locals: App.Locals): Promise<{ items: Tr
 /** Where to go after a restore: a `next` path on this site, or back to the trash. */
 const nextPath = (form: FormData) => {
 	const n = String(form.get('next') ?? '');
-	return n.startsWith('/') && !n.startsWith('//') ? n : null;
+	return n && safeNext(n) === n ? n : null;
 };
 
 export const actions = {

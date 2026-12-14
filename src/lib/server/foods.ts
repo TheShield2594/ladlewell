@@ -92,7 +92,9 @@ export function readNutrients(v: unknown): NutrientValues | null {
 /** What costing needs to know about a food, from its record. */
 export function foodFacts(name: string | null | undefined): FoodFacts {
 	const r = foodRecord(name);
-	return { price: r?.price ?? null, per100g: r?.per100g ?? null, gramsEach: r?.gramsEach ?? null, gramsPerMl: r?.gramsPerMl ?? null };
+	// The price's unit in a spelling the converter knows, like the ingredient's ("Gramm" → "g").
+	const price = r?.price ? { ...r.price, unit: physicalUnit(r.price.unit) } : null;
+	return { price, per100g: r?.per100g ?? null, gramsEach: r?.gramsEach ?? null, gramsPerMl: r?.gramsPerMl ?? null };
 }
 const toUnit = (r: UnitRow): UnitRecord => ({
 	name: r.name, plural: r.plural || null, abbreviation: r.abbreviation || null, useAbbreviation: !!r.use_abbreviation, fraction: !!r.fraction, aliases: jsonList(r.aliases, { trim: true })

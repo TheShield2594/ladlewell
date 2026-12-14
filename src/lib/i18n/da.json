@@ -1159,6 +1159,8 @@
 	"Worked out from {n} of {total} ingredients, using the nutrition saved for each food.": "Udregnet ud fra {n} af {total} ingredienser med den næring, der er gemt for hver madvare.",
 	"Currency for food prices": "Valuta for madvarepriser",
 	"A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).": "En kode på tre bogstaver som USD, EUR eller DKK. Opskrifter viser en anslået pris, når madvarer har priser (Organiser → Fødevarer).",
-	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or what’s said in the video.": "Madlavningsvideoer virker også (YouTube, TikTok, Instagram): opskriften hentes fra beskrivelsen, fra opskriftssiden den linker til, eller fra det, der bliver sagt i videoen.",
-	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "Madlavningsvideoer virker også (YouTube, TikTok, Instagram), når beskrivelsen lister ingredienserne eller linker til opskriften."
+	"Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.": "Madlavningsvideoer virker også (YouTube, TikTok, Instagram), når beskrivelsen lister ingredienserne eller linker til opskriften.",
+	"Too many wrong codes. Try again in {n} minute.": "For mange forkerte koder. Prøv igen om {n} minut.",
+	"Too many wrong codes. Try again in {n} minutes.": "For mange forkerte koder. Prøv igen om {n} minutter.",
+	"Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or AI reading the video’s words (on YouTube, its captions too).": "Madlavningsvideoer virker også (YouTube, TikTok, Instagram): opskriften hentes fra beskrivelsen, fra opskriftssiden den linker til, eller AI læser den ud af videoens tekst (på YouTube også undertekster)."
 }

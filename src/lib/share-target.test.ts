@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sharedImport } from './share-target';
+import { sharedImport, trimLink } from './share-target';
 
 describe('sharedImport', () => {
 	it('takes the url field when the app fills it', () => {
@@ -22,5 +22,14 @@ describe('sharedImport', () => {
 	it('is null when nothing was shared', () => {
 		expect(sharedImport({})).toBeNull();
 		expect(sharedImport({ text: '  ' })).toBeNull();
+	});
+});
+
+describe('links with brackets', () => {
+	it('keeps brackets the link opened and drops the sentence’s', () => {
+		expect(sharedImport({ url: 'https://example.com/recipe_(vegan)' })).toEqual({ url: 'https://example.com/recipe_(vegan)' });
+		expect(sharedImport({ text: 'Try https://example.com/recipe_(vegan).' })).toEqual({ url: 'https://example.com/recipe_(vegan)' });
+		expect(sharedImport({ text: '(see https://example.com/pie)' })).toEqual({ url: 'https://example.com/pie' });
+		expect(trimLink('https://x.example/a?b=1!')).toBe('https://x.example/a?b=1');
 	});
 });
