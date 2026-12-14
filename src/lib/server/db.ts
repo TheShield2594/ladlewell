@@ -366,6 +366,13 @@ export const MIGRATIONS: Migration[] = [
 		attempts INTEGER NOT NULL DEFAULT 0,
 		expires_at INTEGER NOT NULL
 	);
+	`,
+	/* 17: allergens and diets. A food record may say what it contains (NULL: worked out from its name); each recipe
+	   keeps the result for its ingredients, so the library can filter by it (filled in on the next start, see diet.ts) */ `
+	ALTER TABLE foods ADD COLUMN allergens TEXT;
+	ALTER TABLE foods ADD COLUMN diet TEXT;
+	ALTER TABLE recipes ADD COLUMN allergens TEXT NOT NULL DEFAULT '[]';
+	ALTER TABLE recipes ADD COLUMN diet TEXT;
 	`
 ];
 

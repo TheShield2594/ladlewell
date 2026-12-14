@@ -42,7 +42,7 @@
 	type Kind = 'category' | 'tag' | 'tool' | 'food';
 	const KINDS: Kind[] = ['category', 'tag', 'tool', 'food'];
 
-	function setList(k: Kind, values: string[]) {
+	function setList(k: Kind | 'without', values: string[]) {
 		const u = new URL(location.href);
 		u.searchParams.delete(k);
 		for (const v of values) u.searchParams.append(k, v);
@@ -51,7 +51,7 @@
 	}
 	function clearFilters() {
 		const u = new URL(location.href);
-		for (const k of ['q', 'favorites', ...KINDS, ...KINDS.map((k) => `${k}Mode`)]) u.searchParams.delete(k);
+		for (const k of ['q', 'favorites', 'diet', 'without', ...KINDS, ...KINDS.map((k) => `${k}Mode`)]) u.searchParams.delete(k);
 		q = '';
 		goto(u.pathname + u.search, { keepFocus: true, noScroll: true });
 	}

@@ -10,6 +10,7 @@ import { all, get, run, tx } from './db';
 import { jsonList } from './json';
 import type { Ingredient, IngredientMeta } from '$lib/types';
 import { convertible, converterUnit } from '$lib/format';
+import { ALLERGENS, isAllergen, isDiet, type Allergen, type Diet } from '$lib/diet';
 
 export interface FoodRecord {
 	name: string;
@@ -18,6 +19,10 @@ export interface FoodRecord {
 	label: string | null;
 	onHand: boolean;
 	substitutes: string[];
+	/** What it contains; null: worked out from its names (see $lib/diet) */
+	allergens: Allergen[] | null;
+	/** The most restrictive diet it fits; null: worked out from its names */
+	diet: Diet | null;
 }
 
 export interface UnitRecord {
@@ -37,11 +42,12 @@ export interface LabelRecord {
 const clean = (s: unknown) => String(s ?? '').trim().replace(/\s+/g, ' ');
 const key = (s: string) => s.trim().toLowerCase();
 
-type FoodRow = { name: string; plural: string | null; aliases: string; label: string | null; on_hand: number; substitutes: string };
+type FoodRow = { name: string; plural: string | null; aliases: string; label: string | null; on_hand: number; substitutes: string; allergens: string | null; diet: string | null };
 type UnitRow = { name: string; plural: string | null; abbreviation: string | null; use_abbreviation: number; fraction: number; aliases: string };
 
 const toFood = (r: FoodRow): FoodRecord => ({
-	name: r.name, plural: r.plural || null, aliases: jsonList(r.aliases, { trim: true }), label: r.label || null, onHand: !!r.on_hand, substitutes: jsonList(r.substitutes, { trim: true })
+	name: r.name, plural: r.plural || null, aliases: jsonList(r.aliases, { trim: true }), label: r.label || null, onHand: !!r.on_hand, substitutes: jsonList(r.substitutes, { trim: true }),
+	allergens: r.allergens == null ? null : jsonList(r.allergens).filter(isAllergen), diet: isDiet(r.diet) ? r.diet : null
 });
 const toUnit = (r: UnitRow): UnitRecord => ({
 	name: r.name, plural: r.plural || null, abbreviation: r.abbreviation || null, useAbbreviation: !!r.use_abbreviation, fraction: !!r.fraction, aliases: jsonList(r.aliases, { trim: true })
@@ -50,7 +56,12 @@ const toUnit = (r: UnitRow): UnitRecord => ({
 /* ---------- lookup cache: every name a record goes by → the record ---------- */
 
 let cache: { foods: Map<string, FoodRecord>; units: Map<string, UnitRecord>; unitsExact: Map<string, UnitRecord>; unitsPhysical: Map<string, UnitRecord>; physicalSpelling: Map<string, string>; abbrevKeys: Set<string> } | null = null;
-export const invalidate = () => (cache = null);
+/** Bumped whenever food or unit records change, so what's derived from them (recipes' allergens) knows to refresh. */
+export let foodsVersion = 0;
+export const invalidate = () => {
+	cache = null;
+	foodsVersion++;
+};
 
 function lookup() {
 	if (cache) return cache;
@@ -191,19 +202,23 @@ export function saveFood(name: string, patch: Partial<Omit<FoodRecord, 'name'>> 
 	const cur = get<FoodRow>('SELECT * FROM foods WHERE name = ?', n);
 	const p = patch as Record<string, unknown>;
 	const val = <T>(k: string, from: (v: unknown) => T, fallback: T): T => (k in p ? from(p[k]) : fallback);
-	const f = cur ? toFood(cur) : { name: n, plural: null, aliases: [], label: null, onHand: false, substitutes: [] };
+	const f: FoodRecord = cur ? toFood(cur) : { name: n, plural: null, aliases: [], label: null, onHand: false, substitutes: [], allergens: null, diet: null };
 	const arr = (v: unknown) => (Array.isArray(v) ? v.map(clean).filter(Boolean) : splitList(v));
 	const next = {
 		plural: val('plural', (v) => clean(v) || null, f.plural),
 		aliases: val('aliases', arr, f.aliases),
 		label: val('label', (v) => clean(v) || null, f.label),
 		onHand: val('onHand', (v) => v === true || v === 'on' || v === '1', f.onHand),
-		substitutes: val('substitutes', arr, f.substitutes)
+		substitutes: val('substitutes', arr, f.substitutes),
+		// null (or "auto") goes back to working it out from the name
+		allergens: val('allergens', (v) => (v == null || v === 'auto' ? null : (Array.isArray(v) ? v : String(v).split(',')).map((x) => String(x).trim()).filter(isAllergen)), f.allergens),
+		diet: val('diet', (v) => (isDiet(String(v ?? '')) ? (String(v) as Diet) : null), f.diet)
 	};
 	tx(() => {
 		run(
-			'INSERT INTO foods (name, plural, aliases, label, on_hand, substitutes) VALUES (?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET plural = excluded.plural, aliases = excluded.aliases, label = excluded.label, on_hand = excluded.on_hand, substitutes = excluded.substitutes',
-			cur?.name ?? n, next.plural, JSON.stringify(next.aliases), next.label, next.onHand, JSON.stringify(next.substitutes)
+			'INSERT INTO foods (name, plural, aliases, label, on_hand, substitutes, allergens, diet) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET plural = excluded.plural, aliases = excluded.aliases, label = excluded.label, on_hand = excluded.on_hand, substitutes = excluded.substitutes, allergens = excluded.allergens, diet = excluded.diet',
+			cur?.name ?? n, next.plural, JSON.stringify(next.aliases), next.label, next.onHand, JSON.stringify(next.substitutes),
+			next.allergens ? JSON.stringify(ALLERGENS.filter((a) => next.allergens!.includes(a))) : null, next.diet
 		);
 		if (next.label) run('INSERT OR IGNORE INTO labels (name) VALUES (?)', next.label);
 	});

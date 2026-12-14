@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// A fresh database for these tests, made before the db module opens one.
+const dir = mkdtempSync(join(tmpdir(), 'ladlewell-test-'));
+process.env.LADLEWELL_DATA = dir;
+process.env.LADLEWELL_DB = join(dir, 'test.db');
+const auth = await import('./auth');
+const recipes = await import('./recipes');
+const foods = await import('./foods');
+const { run } = await import('./db');
+
+const cook = auth.createUser('cook@x.test', 'Cook', 'password1');
+const save = (name: string, lines: [string | null, string][]) =>
+	recipes.saveRecipe({ name, ingredients: lines.map(([food, originalText]) => ({ food, originalText })), steps: [] }, { userId: cook });
+const names = (q: Parameters<typeof recipes.listRecipes>[1]) => recipes.listRecipes(cook, { ...q, sort: 'name' }).items.map((r) => r.name);
+
+describe('recipe allergens and diets', () => {
+	save('Scones', [['flour', '350g flour'], ['butter', '85g butter'], ['milk', '150ml milk']]);
+	save('Dal', [['red lentils', '200g red lentils'], ['coconut milk', '1 can coconut milk'], [null, 'salt to taste']]);
+	save('Carbonara', [['spaghetti', '200g spaghetti'], ['guanciale', '100g guanciale'], ['eggs', '2 eggs'], ['pecorino', 'pecorino']]);
+	save('Prawn rice', [['rice', 'rice'], ['prawns', '200g prawns'], [null, '1 tbsp sesame oil']]);
+
+	it('stores what the ingredients add up to', () => {
+		const scones = recipes.getRecipe('scones')!;
+		expect(scones).toMatchObject({ allergens: ['gluten', 'milk'], diet: 'vegetarian' });
+		expect(recipes.getRecipe('dal')).toMatchObject({ allergens: [], diet: 'vegan' });
+		expect(recipes.getRecipe('carbonara')).toMatchObject({ allergens: ['gluten', 'eggs', 'milk'], diet: 'meat' });
+		// A line without a parsed food is read from its text.
+		expect(recipes.getRecipe('prawn-rice')).toMatchObject({ allergens: ['crustaceans', 'sesame'], diet: 'pescatarian' });
+	});
+
+	it('filters the library by diet and by allergens to leave out', () => {
+		expect(names({ diet: 'vegetarian' })).toEqual(['Dal', 'Scones']);
+		expect(names({ diet: 'vegan' })).toEqual(['Dal']);
+		expect(names({ diet: 'pescatarian' })).toEqual(['Dal', 'Prawn rice', 'Scones']);
+		expect(names({ without: ['milk'] })).toEqual(['Dal', 'Prawn rice']);
+		expect(names({ without: ['gluten', 'sesame'] })).toEqual(['Dal']);
+		expect(names({ without: ['not-an-allergen'] })).toHaveLength(4);
+	});
+
+	it('follows a food record that says otherwise, and the name again when it’s cleared', () => {
+		foods.saveFood('red lentils', { allergens: ['celery'], diet: 'vegetarian' });
+		expect(recipes.getRecipe('dal')).toMatchObject({ allergens: ['celery'], diet: 'vegetarian' });
+		expect(names({ diet: 'vegan' })).toEqual([]);
+		foods.saveFood('red lentils', { allergens: null, diet: null });
+		expect(recipes.getRecipe('dal')).toMatchObject({ allergens: [], diet: 'vegan' });
+	});
+
+	it('fills in recipes stored before the columns existed', () => {
+		run("UPDATE recipes SET allergens = '[]', diet = NULL");
+		foods.invalidate();
+		expect(names({ without: ['milk'] })).toEqual(['Dal', 'Prawn rice']);
+	});
+});

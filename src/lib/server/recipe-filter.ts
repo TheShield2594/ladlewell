@@ -1,3 +1,5 @@
+import { dietsWithin, isAllergen } from '$lib/diet';
+
 /**
  * Which recipes match: the one place that turns a filter into SQL on recipes `r`.
  * The library, cookbooks, the explore pages, the API and meal-plan rules all describe
@@ -59,6 +61,10 @@ export interface RecipeFilter {
 	publicOnly?: boolean;
 	/** Only recipes people in this household may see */
 	visibleTo?: string | null;
+	/** Recipes that fit this diet (vegetarian includes vegan ones) */
+	diet?: import('$lib/diet').Diet;
+	/** Allergens a recipe must not have */
+	without?: string[];
 	/** Recipes in the trash instead of the library. Without it (in any of the filters) trashed recipes never match */
 	trashed?: boolean;
 }
@@ -111,6 +117,16 @@ function conditions(f: RecipeFilter, where: string[], params: unknown[]) {
 	if (f.favoritedBy !== undefined) {
 		where.push('EXISTS (SELECT 1 FROM user_recipes ur WHERE ur.recipe_id = r.id AND ur.user_id = ? AND ur.favorite = 1)');
 		params.push(f.favoritedBy ?? '');
+	}
+	if (f.diet) {
+		const ok = dietsWithin(f.diet);
+		where.push(`r.diet IN (${placeholders(ok.length)})`);
+		params.push(...ok);
+	}
+	const without = [...new Set(f.without ?? [])].filter(isAllergen);
+	if (without.length) {
+		where.push(`NOT EXISTS (SELECT 1 FROM json_each(r.allergens) a WHERE a.value IN (${placeholders(without.length)}))`);
+		params.push(...without);
 	}
 	if (f.publicOnly) where.push(PUBLIC_RECIPE);
 	if (f.visibleTo) {

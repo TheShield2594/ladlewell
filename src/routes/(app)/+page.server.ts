@@ -17,7 +17,7 @@ export const load = ({ locals, url }) => {
 	const { person, ...filters } = resolveFavorites(queryFromParams(p), locals.user!);
 	// Just deleted from its page: the library offers to undo it.
 	const gone = p.get('trashed') ? getRecipe(p.get('trashed')!, null, { trashed: true }) : null;
-	const filtered = !!(filters.q || filters.favorites || filters.tags.length || filters.categories.length || filters.tools.length || filters.foods.length);
+	const filtered = !!(filters.q || filters.favorites || filters.tags.length || filters.categories.length || filters.tools.length || filters.foods.length || filters.diet || filters.without.length);
 	return {
 		today: isoDate(today),
 		plan,

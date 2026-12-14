@@ -11,6 +11,7 @@
 	import { MEALS } from '$lib/types';
 	import { page } from '$app/state';
 	import { t, tn, locale } from '$lib/i18n';
+	import { allergenLabel, dietLabel } from '$lib/diet-labels';
 
 	let { data, form } = $props();
 	const r = $derived(data.recipe);
@@ -235,6 +236,17 @@
 
 			{#if data.usedIn.length}
 				<p class="small muted">{t('Used in')} {#each data.usedIn as u, k}{k ? ', ' : ''}<a href="/r/{u.slug}">{u.name}</a>{/each}</p>
+			{/if}
+
+			{#if r.ingredients.length}
+				<section class="stack" style="gap:6px" aria-labelledby="diet-h">
+					<h2 id="diet-h">{t('Allergens & diet')}</h2>
+					<div class="row" style="gap:6px">
+						{#if r.diet !== 'meat'}<a class="chip soft sm-chip" href="/?diet={r.diet}">{dietLabel(r.diet)}</a>{/if}
+						{#each r.allergens as a (a)}<span class="chip soft sm-chip">{allergenLabel(a)}</span>{:else}<span class="small muted">{t('No common allergens found')}</span>{/each}
+					</div>
+					<p class="small muted">{t('Worked out from the ingredient names, not from labels: check the packaging when it matters.')}</p>
+				</section>
 			{/if}
 
 			{#if r.nutrition && !r.settings.hideNutrition}

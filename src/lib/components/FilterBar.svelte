@@ -3,6 +3,8 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import { MAX_FILTER } from '$lib/types';
 	import type { Person } from '$lib/server/people';
+	import { ALLERGENS, DIETS, type Allergen, type Diet } from '$lib/diet';
+	import { allergenLabel, dietLabel } from '$lib/diet-labels';
 
 	type Kind = 'category' | 'tag' | 'tool' | 'food';
 	const KINDS: Kind[] = ['category', 'tag', 'tool', 'food'];
@@ -22,7 +24,7 @@
 		foods,
 		/** A single URL param changed (sort modes, favorites). */
 		onparam,
-		/** A whole kind's picked values replaced. */
+		/** A whole kind's picked values replaced (`without`: allergens to leave out). */
 		onsetlist,
 		/** Every filter and the search cleared. */
 		onclear
@@ -38,6 +40,8 @@
 			foods: string[];
 			foodsAll: boolean;
 			favorites: boolean;
+			diet?: Diet;
+			without: string[];
 		};
 		person: Person | null;
 		people: Person[];
@@ -46,7 +50,7 @@
 		tools: { name: string; slug: string; count: number }[];
 		foods: { name: string; count: number }[];
 		onparam: (k: string, v: string | null) => void;
-		onsetlist: (k: Kind, values: string[]) => void;
+		onsetlist: (k: Kind | 'without', values: string[]) => void;
 		onclear: () => void;
 	} = $props();
 
@@ -60,7 +64,8 @@
 	});
 	const picked = (k: Kind) => filters[LIST[k]];
 	const nameOf = (k: Kind, v: string) => options[k].find((o) => o.value.toLowerCase() === v.toLowerCase())?.name ?? v;
-	const activeCount = $derived(KINDS.reduce((n, k) => n + picked(k).length, 0));
+	const activeCount = $derived(KINDS.reduce((n, k) => n + picked(k).length, 0) + (filters.diet ? 1 : 0) + filters.without.length);
+	const toggleWithout = (a: Allergen) => onsetlist('without', filters.without.includes(a) ? filters.without.filter((x) => x !== a) : [...filters.without, a]);
 	let showFilters = $state(false);
 	let adding = $state<Record<Kind, string>>({ category: '', tag: '', tool: '', food: '' });
 
@@ -83,6 +88,10 @@
 	<button class="chip" aria-pressed={showFilters} aria-expanded={showFilters} aria-controls="filters" onclick={() => (showFilters = !showFilters)}><Icon name="list" size={14} /> {activeCount ? t('Filters ({n})', { n: activeCount }) : t('Filters')}</button>
 	{#each categories as c}
 		<button class="chip" aria-pressed={filters.categories.includes(c.slug)} onclick={() => toggle('category', c.slug)}>{c.name}</button>
+	{/each}
+	{#if filters.diet}<button class="chip on" onclick={() => onparam('diet', null)} aria-label={t('Remove filter {name}', { name: dietLabel(filters.diet) })}>{dietLabel(filters.diet)} <Icon name="x" size={14} /></button>{/if}
+	{#each filters.without as a (a)}
+		{#if (ALLERGENS as readonly string[]).includes(a)}<button class="chip on" onclick={() => toggleWithout(a as Allergen)} aria-label={t('Remove filter {name}', { name: t('Without {allergen}', { allergen: allergenLabel(a as Allergen) }) })}>{t('Without {allergen}', { allergen: allergenLabel(a as Allergen) })} <Icon name="x" size={14} /></button>{/if}
 	{/each}
 	{#each (['tag', 'tool', 'food'] as const) as k}
 		{#each picked(k) as v (v)}
@@ -119,6 +128,20 @@
 				{:else}<span class="muted small">—</span>{/if}
 			</fieldset>
 		{/each}
+		<fieldset class="fgroup stack">
+			<legend class="eyebrow">{t('Diet')}</legend>
+			<select class="select sm" aria-label={t('Diet')} value={filters.diet ?? ''} onchange={(e) => onparam('diet', e.currentTarget.value || null)}>
+				<option value="">{t('Any diet')}</option>
+				{#each DIETS.filter((d) => d !== 'meat') as d (d)}<option value={d}>{dietLabel(d)}</option>{/each}
+			</select>
+		</fieldset>
+		<fieldset class="fgroup stack wide">
+			<legend class="eyebrow">{t('Leave out')}</legend>
+			<div class="row" style="gap:6px">
+				{#each ALLERGENS as a (a)}<button type="button" class="chip sm-chip" aria-pressed={filters.without.includes(a)} onclick={() => toggleWithout(a)}>{allergenLabel(a)}</button>{/each}
+			</div>
+			<span class="muted small">{t('Worked out from the ingredient names, not from labels: check the packaging when it matters.')}</span>
+		</fieldset>
 		{#if people.length}
 			<fieldset class="fgroup stack">
 				<legend class="eyebrow">{t('Whose favorites')}</legend>
@@ -141,6 +164,7 @@
 	.fgroup legend { float: left; padding: 0; }
 	.addf .input { min-height: 36px; padding: 4px 10px; }
 	.sm-chip { height: 28px; font-size: 13px; }
+	.wide { grid-column: 1 / -1; }
 	.clearall { justify-self: start; align-self: end; }
 	.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 999px; overflow: hidden; }
 	.seg button { border: 0; background: none; padding: 2px 10px; font-size: 12px; cursor: pointer; color: var(--muted); }

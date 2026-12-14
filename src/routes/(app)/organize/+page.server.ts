@@ -76,7 +76,12 @@ export const actions = {
 		const t = localT(locals);
 		// A list field sent back unchanged keeps its entries as they were (one may contain a ";").
 		const changed = (k: string) => (f.get(k) !== f.get(`${k}Was`) ? { [k]: f.get(k) } : {});
-		saveFood(f.text('name'), { plural: f.text('plural'), ...changed('aliases'), ...changed('substitutes'), onHand: f.on('onHand') });
+		saveFood(f.text('name'), {
+			plural: f.text('plural'), ...changed('aliases'), ...changed('substitutes'), onHand: f.on('onHand'),
+			// Unticked "set by hand": worked out from the name again.
+			allergens: f.on('allergensSet') ? f.list('allergen') : null,
+			diet: f.text('diet') || null
+		});
 		return { done: t('Saved.') };
 	},
 	unit: async ({ request, locals }) => {

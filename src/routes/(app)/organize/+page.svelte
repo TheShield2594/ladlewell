@@ -20,6 +20,12 @@
 	const match = (s: string) => !filter || s.toLowerCase().includes(filter.toLowerCase());
 	const keep = () => ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) => update({ reset: false });
 	const submitOnChange = (e: Event) => (e.currentTarget as HTMLInputElement).form?.requestSubmit();
+	import { ALLERGENS, DIETS, guessFood, type Diet } from '$lib/diet';
+	import { allergenLabel, dietLabel } from '$lib/diet-labels';
+	/** Foods whose allergens are being set by hand in the open editor (starts as whether the record sets them). */
+	let allergensByHand = $state<Record<string, boolean>>({});
+	/** What the name alone would say, for the "From the name" option when the record overrides it. */
+	const guessDiet = (f: { name: string; aliases: string[] }): Diet => guessFood([f.name, ...f.aliases].join(' ; ')).diet;
 </script>
 
 <svelte:head><title>{t('Organize')} · Ladlewell</title></svelte:head>
@@ -96,6 +102,22 @@
 								<label class="field"><span>{t('Also called')}</span><input class="input" name="aliases" value={joined(f.aliases)} placeholder={t('Separate with ;')} /><input type="hidden" name="aliasesWas" value={joined(f.aliases)} /></label>
 								<label class="field wide"><span>{t('Substitutes')}</span><input class="input" name="substitutes" value={joined(f.substitutes)} placeholder={t('e.g. Greek yogurt; crème fraîche')} /><input type="hidden" name="substitutesWas" value={joined(f.substitutes)} /></label>
 								<label class="row small"><input type="checkbox" name="onHand" checked={f.onHand} /> {t('Always on hand: leave it off shopping lists')}</label>
+								<label class="field"><span>{t('Diet')}</span>
+									<select class="select" name="diet">
+										<option value="">{t('From the name ({diet})', { diet: dietLabel(f.diet ? guessDiet(f) : f.profile.diet) })}</option>
+										{#each DIETS as d (d)}<option value={d} selected={f.diet === d}>{dietLabel(d)}</option>{/each}
+									</select>
+								</label>
+								<fieldset class="allergens wide">
+									<label class="row small"><input type="checkbox" name="allergensSet" checked={allergensByHand[f.name] ?? f.allergens !== null} onchange={(e) => (allergensByHand[f.name] = e.currentTarget.checked)} /> {t('Set its allergens by hand')}</label>
+									{#if allergensByHand[f.name] ?? f.allergens !== null}
+										<div class="row" style="gap:4px 12px">
+											{#each ALLERGENS as a (a)}<label class="row small"><input type="checkbox" name="allergen" value={a} checked={f.profile.allergens.includes(a)} /> {allergenLabel(a)}</label>{/each}
+										</div>
+									{:else}
+										<span class="small muted">{f.profile.allergens.length ? t('From the name: {list}', { list: f.profile.allergens.map(allergenLabel).join(', ') }) : t('From the name: none')}</span>
+									{/if}
+								</fieldset>
 								<div class="row">
 									<button class="btn sm solid">{t('Save')}</button>
 									{#if f.record}<button class="btn sm ghost" formaction="?/forgetFood">{t('Clear details')}</button>{/if}
@@ -178,6 +200,7 @@
 	/* .rows resets padding after .pane in app.css, so restate the side inset here. */
 	.rows.card { padding: 8px clamp(12px, 2.5vw, 20px); }
 	.wrap { flex-wrap: wrap; }
+	.allergens { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
 	.details { flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 8px 4px 12px; }
 	.details .wide, .details > .row { grid-column: 1 / -1; }
 	.swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--line); }

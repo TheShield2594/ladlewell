@@ -10,6 +10,8 @@ import { removeImage, storeImage } from './images';
 import { removeAsset } from './assets';
 import { emit } from './webhooks';
 import { recipeWhere, type RecipeFilter } from './recipe-filter';
+import { ensureProfiles, refreshProfile, storedProfile } from './diet';
+import { isDiet, type Diet } from '$lib/diet';
 import type { Ingredient, Note, Recipe, RecipeDraft, RecipeSettings, RecipeSummary, RecipeSwitch, Step } from '$lib/types';
 
 function uniqueSlug(name: string, exceptId?: string): string {
@@ -122,6 +124,7 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 			if (!name?.trim()) continue;
 			run('INSERT OR IGNORE INTO recipe_terms (recipe_id, term_id) VALUES (?, ?)', id, termId(kind, name));
 		}
+		refreshProfile(id);
 		return { id, slug };
 	});
 }
@@ -283,7 +286,8 @@ export function getRecipe(slugOrId: string, userId?: string | null, opts: { tras
 		importSource: r.import_source,
 		settings: JSON.parse(r.settings || '{}'),
 		createdBy: r.created_by,
-		householdId: r.household_id ?? null
+		householdId: r.household_id ?? null,
+		...storedProfile(r.id)
 	};
 }
 
@@ -327,6 +331,8 @@ export function queryFromParams(p: URLSearchParams) {
 		categoriesAll: p.get('categoryMode') === 'all',
 		toolsAll: p.get('toolMode') === 'all',
 		foodsAll: p.get('foodMode') === 'all',
+		diet: isDiet(p.get('diet')) ? (p.get('diet') as Diet) : undefined,
+		without: listParam(p, 'without'),
 		favorites: !!p.get('favorites') && p.get('favorites') !== '0',
 		/** favorites=<user name>: someone else's favorites (checked against who may see them by the caller) */
 		favoritesOf: p.get('favorites') && p.get('favorites') !== '1' && p.get('favorites') !== '0' ? p.get('favorites')!.trim() : '',
@@ -343,6 +349,7 @@ type ListRow = { id: string; slug: string; name: string; description: string; im
 export function listRecipes(userId: string | null, query: ListQuery = {}): { items: RecipeSummary[]; total: number } {
 	// A query is a filter too; "favorites" means the viewer's own unless it names someone (none without an account).
 	// Someone signed in sees only the recipes their household may see.
+	ensureProfiles();
 	const visibleTo = query.visibleTo !== undefined ? query.visibleTo : userId ? householdOf(userId) : null;
 	const { sql, params } = recipeWhere({ ...query, visibleTo, favoritedBy: query.favorites ? query.favoritesOf || userId : undefined }, query.within);
 	const w = `WHERE ${sql}`;
