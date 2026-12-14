@@ -5,8 +5,9 @@ import { get } from '$lib/server/db';
 import { SignInRefused } from '$lib/server/sso';
 import { startScheduler } from '$lib/server/scheduler';
 import { fromAcceptLanguage, isLocale } from '$lib/i18n/core';
+import { ANONYMOUS_BODY_LIMIT, limitBody } from '$lib/server/body-limit';
 
-const PUBLIC = ['/welcome', '/login', '/setup', '/auth/', '/register', '/reset/', '/forgot', '/images/', '/share/', '/ical/', '/favicon', '/logo', '/brand/', '/icons/', '/manifest', '/service-worker', '/api/docs', '/explore'];
+const PUBLIC = ['/welcome', '/login', '/setup', '/auth/', '/register', '/reset/', '/forgot', '/images/', '/share/', '/ical/', '/favicon', '/logo', '/brand/', '/icons/', '/manifest', '/service-worker', '/api/docs', '/explore', '/healthz'];
 
 startScheduler();
 
@@ -19,6 +20,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (!bearer && !path.startsWith('/auth/reverse-proxy') && path !== '/logout') {
 		const refused = proxySession(event);
 		if (refused) return new Response(refused, { status: 403, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+	}
+	// Without an account, only small forms: see body-limit.ts.
+	if (!event.locals.user) {
+		const limited = limitBody(event.request, ANONYMOUS_BODY_LIMIT);
+		if (!limited) return new Response('Request too large', { status: 413, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+		event.request = limited;
 	}
 	const isPublic = PUBLIC.some((p) => path.startsWith(p));
 	if (!event.locals.user && !isPublic) {

@@ -74,7 +74,7 @@ npm run check      # type-check
 | `LADLEWELL_DATA` | `./data` | Where the database and images live |
 | `ORIGIN` | | Public URL, needed behind a proxy or on another host/port |
 | `PORT` | `3000` | |
-| `BODY_SIZE_LIMIT` | `Infinity` in Docker | Max upload size, which large Mealie backups need |
+| `BODY_SIZE_LIMIT` | `Infinity` in Docker | Max upload size for signed-in people, which large Mealie backups need. Requests from anyone not signed in are always capped at 1 MB |
 | `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_VISION_MODEL` | | Optional AI provider, listed first in Settings → AI (more can be added there, each with its own headers, parameters and timeout) |
 | `LADLEWELL_BLOCK_PRIVATE_NETWORKS` | | Set to `true` to stop webhooks and recipe actions reaching home-network addresses (10.x, 192.168.x…). Localhost and loopback, link-local and cloud-metadata addresses are always refused (the server's own LAN address is a home-network address) |
 | `LADLEWELL_NO_SCHEDULER` | | Set to turn off scheduled backups and daily webhooks (e.g. on a second instance) |
@@ -121,6 +121,8 @@ If a proxy in front of Ladlewell already signs people in (Authelia, Authentik's 
 Make sure the proxy removes these headers from what clients send, and that nothing but the proxy can reach Ladlewell from a trusted address.
 
 To upgrade, `docker compose pull && docker compose up -d`; the database is migrated on start. Releases and their notes are on the [Releases page](https://github.com/TheShield2594/ladlewell/releases).
+
+`/healthz` answers `ok` while the server and its database are up; the Docker image's health check uses it.
 
 Backups go to `/data/backups`. **Restore** in Settings → Backups is applied when Ladlewell next starts; with Docker's `restart: unless-stopped` the **Restart now** button does that for you.
 
