@@ -37,6 +37,7 @@
     "fflate": "^0.8.4",
     "ldapts": "^9.3.6",
     "node-html-parser": "^9.0.17",
-    "pdfkit": "^0.21.0"
+    "pdfkit": "^0.21.0",
+    "uqr": "^0.1.3"
   }
 }

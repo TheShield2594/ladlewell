@@ -1,13 +1,15 @@
 import { safeNext } from '$lib/server/next';
-import { fail, redirect } from '@sveltejs/kit';
+import { fail, redirect, type Cookies } from '@sveltejs/kit';
 import { findLogin, lockedUntil, recordFailedSignIn, recordUnknownFailure, startSession, unknownLockedUntil, unlockUser, userCount, verifyPassword } from '$lib/server/auth';
 import { siteSettings } from '$lib/server/settings';
 import { accountFor, ldapConfig, ldapSignIn, oidcConfig, SignInRefused } from '$lib/server/sso';
 import { mailReady } from '$lib/server/mail';
 import { translate } from '$lib/i18n/core';
+import { checkSecondStep, endChallenge, hasChallenge, startChallenge, takeChallengeAttempt, twoFactorEnabled } from '$lib/server/two-factor';
 
-export const load = ({ locals, url }) => {
+export const load = ({ locals, url, cookies }) => {
 	if (locals.user) throw redirect(303, '/');
+	if (url.searchParams.has('restart')) endChallenge(cookies);
 	const oidc = oidcConfig();
 	const error = url.searchParams.get('error');
 	if (oidc?.autoRedirect && !url.searchParams.has('direct') && !error) {
@@ -22,13 +24,17 @@ export const load = ({ locals, url }) => {
 		ldap: !!ldapConfig(),
 		canReset: mailReady(),
 		error: error?.slice(0, 300) ?? null,
-		firstRun: userCount() === 0
+		firstRun: userCount() === 0,
+		// Right password, code still to come (also after a password reset).
+		codeStep: hasChallenge(cookies)
 	};
 };
 
 export const actions = {
 	default: async ({ request, cookies, url, locals }) => {
 		const f = await request.formData();
+		// The second step posts the same form action with a code (named actions can't sit beside a default one).
+		if (f.has('code')) return secondStep(String(f.get('code')), cookies, url, locals);
 		const email = String(f.get('email') ?? '').trim();
 		const password = String(f.get('password') ?? '');
 		const local = findLogin(email);
@@ -70,9 +76,38 @@ export const actions = {
 			}
 			return fail(400, { email, error: translate(locals.locale, 'That user name or email and password don’t match.') });
 		}
+		const next = url.searchParams.get('next');
+		// Right password: with two-step sign-in, a code is still needed, and the failed-attempt count stays until it comes.
+		if (twoFactorEnabled(userId)) {
+			startChallenge(userId, cookies, url.protocol === 'https:', next);
+			return { codeStep: true };
+		}
 		unlockUser(userId);
 		startSession(userId, cookies, url.protocol === 'https:');
-		const next = url.searchParams.get('next');
 		throw redirect(303, safeNext(next));
 	}
 };
+
+/** The code after a right password. Wrong codes count toward the account's lockout like wrong passwords. */
+function secondStep(code: string, cookies: Cookies, url: URL, locals: App.Locals) {
+	const t = (k: string, p?: Record<string, string | number>) => translate(locals.locale, k, p);
+	const c = takeChallengeAttempt(cookies);
+	if (!c) return fail(400, { error: t('That took too long, or too many codes were wrong. Sign in again.') });
+	const { lockoutAttempts: attempts, lockoutMinutes: minutes } = siteSettings();
+	const lock = attempts > 0 ? lockedUntil(c.userId) : null;
+	if (lock) {
+		endChallenge(cookies);
+		return fail(429, { error: t('Too many wrong codes: this account is locked for now. An admin can unlock it sooner.') });
+	}
+	if (!checkSecondStep(c.userId, code)) {
+		if (attempts > 0 && recordFailedSignIn(c.userId, { attempts, minutes })) {
+			endChallenge(cookies);
+			return fail(429, { error: t('Too many wrong codes: this account is locked for now. An admin can unlock it sooner.') });
+		}
+		return fail(400, { codeStep: true, error: t('That code isn’t right. Try the newest one from your app.') });
+	}
+	endChallenge(cookies);
+	unlockUser(c.userId);
+	startSession(c.userId, cookies, url.protocol === 'https:');
+	throw redirect(303, safeNext(c.next));
+}

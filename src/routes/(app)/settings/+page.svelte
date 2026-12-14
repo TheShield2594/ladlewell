@@ -49,6 +49,43 @@
 	</form>
 </section>
 
+{#if data.twoFactor}
+	<section class="card pane stack">
+		<h2>{t('Two-step sign-in')}</h2>
+		{#if form?.recoveryCodes}
+			<p>{t('Two-step sign-in is on. Keep these recovery codes somewhere safe: each one signs you in once if you lose your phone. They are shown only now.')}</p>
+			<ol class="codes">{#each form.recoveryCodes as c (c)}<li><code>{c}</code></li>{/each}</ol>
+			<div class="row"><button class="btn sm" onclick={() => navigator.clipboard?.writeText(form.recoveryCodes.join('\n'))}><Icon name="link" size={16} /> {t('Copy codes')}</button></div>
+		{:else if form?.totpSetup}
+			<p class="muted">{t('Scan this with an authenticator app (such as 2FAS, Aegis, Google Authenticator or your password manager), then type the code it shows.')}</p>
+			<div class="setup">
+				<a class="qr" href={form.totpSetup.url} aria-label={t('Open in an authenticator app on this device')}>{@html form.totpSetup.qr}</a>
+				<div class="stack" style="gap:8px">
+					<span class="small muted">{t('Or enter this key by hand:')}</span>
+					<code class="key">{form.totpSetup.secret.replace(/(.{4})/g, '$1 ').trim()}</code>
+					<form method="POST" action="?/twoFactorConfirm" use:enhance class="row">
+						<input class="input code" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" placeholder="123456" aria-label={t('Code')} required />
+						<button class="btn sm solid">{t('Turn on')}</button>
+					</form>
+					{#if form?.totpError}<span class="err small">{form.totpError}</span>{/if}
+				</div>
+			</div>
+		{:else if data.twoFactor.enabled}
+			<p>{t('On. Signing in with your password also asks for a code from your authenticator app.')} <span class="muted">{t('{n} recovery codes left.', { n: data.twoFactor.codesLeft })}</span></p>
+			<form method="POST" use:enhance class="row">
+				<input class="input code" name="code" autocomplete="one-time-code" maxlength="12" placeholder={t('Code')} aria-label={t('Code from your app, or a recovery code')} required />
+				<button class="btn sm" formaction="?/twoFactorCodes">{t('New recovery codes')}</button>
+				<button class="btn sm ghost danger" formaction="?/twoFactorOff">{t('Turn off')}</button>
+			</form>
+			{#if form?.totpOffError}<span class="err small">{form.totpOffError}</span>{/if}
+		{:else}
+			<p class="muted">{t('Ask for a code from an authenticator app as well as your password, so a leaked password isn’t enough to get in.')}</p>
+			{#if form?.totpOff}<p class="small">{t('Two-step sign-in is off.')}</p>{/if}
+			<form method="POST" action="?/twoFactorStart" use:enhance><button class="btn sm"><Icon name="settings" size={16} /> {t('Set up two-step sign-in')}</button></form>
+		{/if}
+	</section>
+{/if}
+
 <section class="card pane stack">
 	<h2>{t('Save recipes from anywhere')}</h2>
 	<p class="muted">{t('On Android, add Ladlewell to your home screen and it appears in the Share menu: share a recipe page to it and it is imported.')}</p>
@@ -117,5 +154,12 @@
 
 <style>
 	code { font-size: 14px; padding: 2px 6px; border-radius: 6px; background: var(--surface); }
+	.codes { columns: 2; margin: 0; padding-left: 22px; font-size: 15px; }
+	.codes code { font-size: 15px; letter-spacing: 0.04em; }
+	.setup { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+	.qr { display: block; width: 180px; flex: none; background: white; padding: 6px; border-radius: 10px; }
+	.qr :global(svg) { display: block; width: 100%; height: auto; }
+	.key { font-size: 15px; letter-spacing: 0.06em; word-break: break-all; }
+	.input.code { width: 150px; letter-spacing: 0.12em; }
 	.about { display: grid; justify-items: center; gap: 8px; padding: 20px 0; }
 </style>

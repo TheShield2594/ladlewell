@@ -11,6 +11,7 @@ import { emailTaken } from '$lib/server/accounts';
 import { findMember, memberList, moveMember, openInvites, removeMember, revokeInvite, setAdmin, temporaryPassword } from '$lib/server/members';
 import { RECIPE_SWITCHES } from '$lib/types';
 import { purgeRecipe, recipeIdsOf } from '$lib/server/recipes';
+import { disableTwoFactor } from '$lib/server/two-factor';
 import { canEditPermissions, createInvite, createReset, createUser, permissionsOf, PERMISSIONS, setPermissions, unlockUser, usernameProblem } from '$lib/server/auth';
 
 export const load = ({ locals }) => {
@@ -90,6 +91,15 @@ export const actions = {
 		if (!canEditPermissions(locals.user!, target)) return refuse(locals);
 		unlockUser(id);
 		return { unlocked: id };
+	},
+	// For someone who lost both their phone and their recovery codes. Guarded like Unlock.
+	twoFactorOff: async ({ request, locals }) => {
+		const id = (await form(request)).text('id');
+		const target = findMember(id);
+		if (!target) return fail(404);
+		if (!canEditPermissions(locals.user!, target) || id === locals.user!.id) return refuse(locals);
+		disableTwoFactor(id);
+		return { twoFactorOff: id };
 	},
 	reset: async ({ request, url, locals }) => {
 		if (!locals.user!.isAdmin) return refuse(locals);

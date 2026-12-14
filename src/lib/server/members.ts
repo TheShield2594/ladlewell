@@ -13,7 +13,7 @@ const scoped = (viewer: Viewer, column: string) => (viewer.isAdmin ? { where: ''
 
 type MemberRow = {
 	id: string; name: string; email: string; username: string | null; avatar: string | null; is_admin: number; created_at: string; household_id: string;
-	auth_provider: string | null; can_invite: number; can_manage: number; can_organize: number; can_manage_household: number; locked_until: number | null;
+	auth_provider: string | null; can_invite: number; can_manage: number; can_organize: number; can_manage_household: number; locked_until: number | null; two_factor: number;
 };
 
 /** The people `actor` can see, oldest account first, with whether `actor` may change their permissions. */
@@ -21,7 +21,7 @@ export function memberList(actor: SignedInUser, now = Date.now()) {
 	const s = scoped(actor, 'household_id');
 	return all<MemberRow>(
 		`SELECT id, name, email, username, avatar, is_admin, created_at, household_id, auth_provider, can_invite, can_manage, can_organize, can_manage_household,
-		 CASE WHEN locked_until > ? THEN locked_until END AS locked_until FROM users ${s.where && `WHERE ${s.where}`} ORDER BY created_at`, now, ...s.params
+		 CASE WHEN locked_until > ? THEN locked_until END AS locked_until, totp_secret IS NOT NULL AS two_factor FROM users ${s.where && `WHERE ${s.where}`} ORDER BY created_at`, now, ...s.params
 	).map(({ can_invite, can_manage, can_organize, can_manage_household, ...m }) => ({
 		...m,
 		can: permissionsOf({ is_admin: m.is_admin, can_invite, can_manage, can_organize, can_manage_household }),

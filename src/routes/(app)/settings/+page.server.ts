@@ -4,14 +4,44 @@ import { apiTokens, changePassword, emailTaken, MIN_PASSWORD, passwordMatches, r
 import { createApiToken, usernameProblem } from '$lib/server/auth';
 import { kitchenStats } from '$lib/server/recipes';
 import { clearIcalToken, icalToken, rotateIcalToken } from '$lib/server/ical';
+import { beginTwoFactor, checkSecondStep, pendingTwoFactor, confirmTwoFactor, disableTwoFactor, renewRecoveryCodes, twoFactorStatus } from '$lib/server/two-factor';
+import { get } from '$lib/server/db';
+import { siteSettings } from '$lib/server/settings';
+
+/** Two-step sign-in guards the password form, so it's offered to people who sign in with one (OIDC and proxy accounts don't). */
+const usesPasswordForm = (userId: string) => {
+	const p = get<{ p: string | null }>('SELECT auth_provider AS p FROM users WHERE id = ?', userId)?.p;
+	return !p || p === 'ldap';
+};
 
 export const load = ({ locals }) => ({
 	tokens: apiTokens(locals.user!.id),
 	ical: icalToken(locals.user!.id),
-	stats: kitchenStats(locals.user!.householdId)
+	stats: kitchenStats(locals.user!.householdId),
+	twoFactor: usesPasswordForm(locals.user!.id) ? twoFactorStatus(locals.user!.id) : null
 });
 
 export const actions = {
+	twoFactorStart: async ({ locals }) => {
+		if (!usesPasswordForm(locals.user!.id)) return fail(400);
+		return { totpSetup: beginTwoFactor(locals.user!.id, locals.user!.email, siteSettings().name) };
+	},
+	twoFactorConfirm: async ({ request, locals }) => {
+		const f = await request.formData();
+		const codes = confirmTwoFactor(locals.user!.id, String(f.get('code') ?? ''));
+		if (!codes) return fail(400, { totpSetup: pendingTwoFactor(locals.user!.id, locals.user!.email, siteSettings().name), totpError: translate(locals.locale, 'That code isn’t right. Try the newest one from your app.') });
+		return { recoveryCodes: codes };
+	},
+	// Turning it off or replacing the recovery codes takes a code, so a forgotten open session isn't enough.
+	twoFactorOff: async ({ request, locals }) => {
+		if (!checkSecondStep(locals.user!.id, String((await request.formData()).get('code') ?? ''))) return fail(400, { totpOffError: translate(locals.locale, 'That code isn’t right. Try the newest one from your app.') });
+		disableTwoFactor(locals.user!.id);
+		return { totpOff: true };
+	},
+	twoFactorCodes: async ({ request, locals }) => {
+		if (!checkSecondStep(locals.user!.id, String((await request.formData()).get('code') ?? ''))) return fail(400, { totpOffError: translate(locals.locale, 'That code isn’t right. Try the newest one from your app.') });
+		return { recoveryCodes: renewRecoveryCodes(locals.user!.id) };
+	},
 	profile: async ({ request, locals }) => {
 		const f = await request.formData();
 		const name = String(f.get('name') ?? '').trim();

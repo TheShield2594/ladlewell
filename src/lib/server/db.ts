@@ -352,6 +352,20 @@ export const MIGRATIONS: Migration[] = [
 	ALTER TABLE recipes ADD COLUMN deleted_at TEXT;
 	ALTER TABLE recipes ADD COLUMN deleted_by TEXT REFERENCES users(id) ON DELETE SET NULL;
 	CREATE INDEX recipes_deleted ON recipes(deleted_at) WHERE deleted_at IS NOT NULL;
+	`,
+	/* 16: two-step sign-in with an authenticator app. totp_pending holds a secret being set up until a code confirms it;
+	   recovery_codes are SHA-256 hashes; a sign-in challenge is the step between a right password and a right code */ `
+	ALTER TABLE users ADD COLUMN totp_secret TEXT;
+	ALTER TABLE users ADD COLUMN totp_pending TEXT;
+	ALTER TABLE users ADD COLUMN totp_last_step INTEGER;
+	ALTER TABLE users ADD COLUMN recovery_codes TEXT NOT NULL DEFAULT '[]';
+	CREATE TABLE signin_challenges (
+		token TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		next TEXT,
+		attempts INTEGER NOT NULL DEFAULT 0,
+		expires_at INTEGER NOT NULL
+	);
 	`
 ];
 
