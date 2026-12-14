@@ -22,6 +22,9 @@ export const GET = () => {
 				{ src: i.maskable, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
 				...(i.logo ? [] : [{ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }])
 			],
+			// Shows Ladlewell in the phone's Share menu (Android, and desktop Chrome/Edge for installed apps).
+			// GET keeps it simple: /r/new reads the link from whichever field the sharing app filled.
+			share_target: { action: '/r/new', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
 			shortcuts: [
 				{ name: 'Meal plan', url: '/plan' },
 				{ name: 'Shopping list', url: '/lists' },

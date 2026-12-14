@@ -6,6 +6,8 @@
 	import AvatarEditor from '$lib/components/AvatarEditor.svelte';
 	import { LOCALES, t, locale } from '$lib/i18n';
 	let { data, form } = $props();
+	// Opens this server's import with the page you're on; /r/new imports it at once (go=1).
+	const bookmarklet = $derived(`javascript:location.href='${page.url.origin}/r/new?go=1&url='+encodeURIComponent(location.href)`);
 	const icalUrl = $derived(data.ical ? `${page.url.origin}/ical/${data.ical}.ics` : '');
 	const when = (s: string) => new Date(s.replace(' ', 'T') + 'Z').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
 </script>
@@ -45,6 +47,16 @@
 			{#if form?.pwError}<span class="err small">{form.pwError}</span>{/if}
 		</div>
 	</form>
+</section>
+
+<section class="card pane stack">
+	<h2>{t('Save recipes from anywhere')}</h2>
+	<p class="muted">{t('On Android, add Ladlewell to your home screen and it appears in the Share menu: share a recipe page to it and it is imported.')}</p>
+	<p class="muted">{t('On an iPhone or a computer, use this bookmarklet: drag the button to your bookmarks bar, or copy it and paste it as a bookmark’s address. Tap it on any recipe page.')}</p>
+	<div class="row">
+		<a class="btn sm" href={bookmarklet} onclick={(e) => e.preventDefault()} title={t('Drag me to your bookmarks bar')}><Icon name="plus" size={16} /> {t('Save to Ladlewell')}</a>
+		<button class="btn sm ghost" onclick={() => navigator.clipboard?.writeText(bookmarklet)}><Icon name="link" size={16} /> {t('Copy bookmarklet')}</button>
+	</div>
 </section>
 
 <section class="card pane stack">
@@ -93,6 +105,7 @@
 		<a class="btn sm" href="/api/export" download><Icon name="download" size={16} /> {t('Export recipes (.zip)')}</a>
 		<a class="btn sm" href="/import"><Icon name="upload" size={16} /> {t('Import')}</a>
 		<a class="btn sm ghost" href="/organize">{t('Organize tags, foods and units')}</a>
+		<a class="btn sm ghost" href="/trash"><Icon name="trash" size={16} /> {t('Trash')}</a>
 	</div>
 </section>
 

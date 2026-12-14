@@ -9,6 +9,7 @@ import { startImport } from '$lib/server/importers';
 import { parseRecipeText } from '$lib/server/text-recipe';
 import { localT } from '$lib/i18n/core';
 import { form } from '$lib/server/form';
+import { sharedImport } from '$lib/share-target';
 
 const validUrl = (s: string) => {
 	try {
@@ -19,7 +20,20 @@ const validUrl = (s: string) => {
 	}
 };
 
-export const load = ({ url }) => ({ tab: url.searchParams.get('tab') ?? 'link', url: url.searchParams.get('url') ?? '', ai: aiEnabled() });
+/**
+ * `tab` and `url` pre-fill the page. The phone's Share menu (the manifest's share_target) and the bookmarklet
+ * land here too, with `title`/`text`/`url` or `go=1`: a link they send is imported straight away, words are pasted.
+ */
+export const load = ({ url }) => {
+	const p = url.searchParams;
+	const ai = aiEnabled();
+	if (p.has('title') || p.has('text') || p.get('go') === '1') {
+		const shared = sharedImport({ url: p.get('url'), text: p.get('text'), title: p.get('title') });
+		if (shared && 'url' in shared) return { tab: 'link', url: shared.url, text: '', go: true, ai };
+		if (shared) return { tab: 'text', url: '', text: shared.text, go: false, ai };
+	}
+	return { tab: p.get('tab') ?? 'link', url: p.get('url') ?? '', text: '', go: false, ai };
+};
 
 /** Pasted JSON-LD or a page's HTML source goes through the same reader as links; anything else is plain text. */
 function fromPaste(text: string) {

@@ -7,6 +7,10 @@
 /** Recipes anyone may see without an account: those with a share link (the Public setting). */
 export const PUBLIC_RECIPE = 'r.share_token IS NOT NULL';
 
+/** Recipe `r` is in the trash, or isn't. Every query that lists recipes leaves trashed ones out. */
+export const TRASHED = 'r.deleted_at IS NOT NULL';
+export const NOT_TRASHED = 'r.deleted_at IS NULL';
+
 /** Whether household `col` keeps a separate library (see libraryVisible in households.ts). */
 export const SEPARATE_LIBRARY = (col: string) => `coalesce((SELECT json_extract(h.preferences, '$.separateLibrary') FROM households h WHERE h.id = ${col}), 0)`;
 
@@ -55,10 +59,12 @@ export interface RecipeFilter {
 	publicOnly?: boolean;
 	/** Only recipes people in this household may see */
 	visibleTo?: string | null;
+	/** Recipes in the trash instead of the library. Without it (in any of the filters) trashed recipes never match */
+	trashed?: boolean;
 }
 
 export interface RecipeWhere {
-	/** Conditions on `r`, joined with AND; "1" when nothing narrows */
+	/** Conditions on `r`, joined with AND; at least whether it's in the trash */
 	sql: string;
 	params: unknown[];
 }
@@ -118,5 +124,6 @@ export function recipeWhere(...filters: (RecipeFilter | null | undefined)[]): Re
 	const where: string[] = [];
 	const params: unknown[] = [];
 	for (const f of filters) if (f) conditions(f, where, params);
-	return { sql: where.length ? where.join(' AND ') : '1', params };
+	where.push(filters.some((f) => f?.trashed) ? TRASHED : NOT_TRASHED);
+	return { sql: where.join(' AND '), params };
 }

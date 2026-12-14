@@ -2,6 +2,7 @@ import { get, run } from './db';
 import { createBackup, lastBackupAt } from './backups';
 import { runDailyHooks } from './webhooks';
 import { siteSettings } from './settings';
+import { purgeExpiredTrash } from './recipes';
 
 /** One timer for the whole server: daily webhooks, scheduled backups and housekeeping. */
 export function startScheduler() {
@@ -16,6 +17,7 @@ export function startScheduler() {
 			run('DELETE FROM sessions WHERE expires_at < ?', Date.now());
 			run('DELETE FROM invites WHERE expires_at < ? OR uses_left <= 0', Date.now());
 			run('DELETE FROM password_resets WHERE expires_at < ?', Date.now());
+			purgeExpiredTrash();
 		} catch (e) {
 			console.error('[scheduler]', e);
 		}

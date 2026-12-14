@@ -10,7 +10,7 @@ import {
 import { emailTaken } from '$lib/server/accounts';
 import { findMember, memberList, moveMember, openInvites, removeMember, revokeInvite, setAdmin, temporaryPassword } from '$lib/server/members';
 import { RECIPE_SWITCHES } from '$lib/types';
-import { recipeIdsOf, removeRecipe } from '$lib/server/recipes';
+import { purgeRecipe, recipeIdsOf } from '$lib/server/recipes';
 import { canEditPermissions, createInvite, createReset, createUser, permissionsOf, PERMISSIONS, setPermissions, unlockUser, usernameProblem } from '$lib/server/auth';
 
 export const load = ({ locals }) => {
@@ -151,7 +151,7 @@ export const actions = {
 		const ownRecipes = householdPreferences(id).separateLibrary ? recipeIdsOf(id) : [];
 		const result = deleteHousehold(id);
 		// A separate library goes with its household rather than spilling into everyone's.
-		if (result === 'deleted') for (const r of ownRecipes) removeRecipe(r);
+		if (result === 'deleted') for (const r of ownRecipes) purgeRecipe(r);
 		if (result === 'first') return fail(400, { householdError: t('The first household can’t be deleted.') });
 		if (result === 'occupied') return fail(400, { householdError: t('Move its members to another household first.') });
 	},

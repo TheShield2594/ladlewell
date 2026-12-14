@@ -137,7 +137,7 @@ export function householdTimeline(householdId: string, user: Who, query: Timelin
 		where.push('j.at <= ?');
 		params.push(`${query.to} 23:59:59`);
 	}
-	const from = `FROM journal j JOIN recipes r ON r.id = j.recipe_id LEFT JOIN users u ON u.id = j.user_id WHERE ${where.join(' AND ')}`;
+	const from = `FROM journal j JOIN recipes r ON r.id = j.recipe_id LEFT JOIN users u ON u.id = j.user_id WHERE r.deleted_at IS NULL AND ${where.join(' AND ')}`;
 	const total = get<{ n: number }>(`SELECT count(*) AS n ${from}`, ...params)?.n ?? 0;
 	const rows = all<TimelineRow>(
 		`SELECT j.id, j.kind, j.subject, j.body, j.at, j.image, j.user_id, u.name AS who, u.avatar, r.slug, r.name, r.image AS recipe_image

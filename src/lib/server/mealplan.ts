@@ -33,7 +33,7 @@ const MEAL_ORDER = `CASE m.meal ${MEALS.map((m, i) => `WHEN '${m}' THEN ${i}`).j
 export const planEntries = (householdId: string, start: string, end: string) =>
 	all<PlannedMeal>(
 		`SELECT m.id, m.date, m.meal, m.title, m.note, m.scale, r.id AS recipe_id, r.slug, r.name, r.image, coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes) AS minutes
-		 FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.household_id = ? AND m.date BETWEEN ? AND ? ORDER BY m.date, ${MEAL_ORDER}, m.rowid`,
+		 FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.household_id = ? AND m.date BETWEEN ? AND ? AND (m.recipe_id IS NULL OR r.deleted_at IS NULL) ORDER BY m.date, ${MEAL_ORDER}, m.rowid`,
 		householdId, start, end
 	);
 

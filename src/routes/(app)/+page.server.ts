@@ -1,7 +1,7 @@
 import { planEntries } from '$lib/server/mealplan';
 import { householdPeople, resolveFavorites } from '$lib/server/people';
 import { fail } from '@sveltejs/kit';
-import { applySwitches, bulkTerms, canEdit, getRecipe, listRecipeFoods, listRecipes, listTerms, queryFromParams, recipeVisible, removeRecipe, setUserRecipe } from '$lib/server/recipes';
+import { applySwitches, bulkTerms, canEdit, getRecipe, listRecipeFoods, listRecipes, listTerms, queryFromParams, recipeVisible, setUserRecipe, trashRecipe } from '$lib/server/recipes';
 import { libraryVisible } from '$lib/server/households';
 import { addRecipeToList, ensureList } from '$lib/server/shopping';
 import { isoDate } from '$lib/format';
@@ -15,6 +15,8 @@ export const load = ({ locals, url }) => {
 	end.setDate(end.getDate() + 6);
 	const plan = planEntries(locals.user!.householdId, isoDate(today), isoDate(end));
 	const { person, ...filters } = resolveFavorites(queryFromParams(p), locals.user!);
+	// Just deleted from its page: the library offers to undo it.
+	const gone = p.get('trashed') ? getRecipe(p.get('trashed')!, null, { trashed: true }) : null;
 	const filtered = !!(filters.q || filters.favorites || filters.tags.length || filters.categories.length || filters.tools.length || filters.foods.length);
 	return {
 		today: isoDate(today),
@@ -28,7 +30,10 @@ export const load = ({ locals, url }) => {
 		filters: { ...filters, favoritesOf: person?.username ?? '' },
 		person,
 		people: householdPeople(locals.user!),
-		filtered
+		filtered,
+		trashed: gone && !recipeVisible(gone.id, locals.user!.householdId) && libraryVisible(gone.householdId, locals.user!.householdId)
+			? { id: gone.id, slug: gone.slug, name: gone.name }
+			: null
 	};
 };
 
@@ -70,16 +75,16 @@ export const actions = {
 			return { bulkDone: ids.length === 1 ? t('Updated {n} recipe.', { n }) : t('Updated {n} recipes.', { n }) };
 		}
 		if (op === 'delete') {
-			let n = 0;
+			const trashed: string[] = [];
 			for (const id of ids) {
 				const r = getRecipe(id);
 				if (!r || !libraryVisible(r.householdId, locals.user!.householdId) || !canEdit(r, locals.user!)) continue;
-				removeRecipe(r.id);
-				n++;
+				if (trashRecipe(r.id, locals.user!.id)) trashed.push(r.id);
 			}
+			const n = trashed.length;
 			const locked = ids.length - n;
-			if (locked) return { bulkDone: n === 1 ? t('Deleted {n} recipe ({locked} locked).', { n, locked }) : t('Deleted {n} recipes ({locked} locked).', { n, locked }) };
-			return { bulkDone: n === 1 ? t('Deleted {n} recipe.', { n }) : t('Deleted {n} recipes.', { n }) };
+			const said = n === 1 ? t('Moved {n} recipe to the trash.', { n }) : t('Moved {n} recipes to the trash.', { n });
+			return { bulkDone: locked ? `${said} ${t('{n} locked.', { n: locked })}` : said, trashed };
 		}
 		return fail(400);
 	}

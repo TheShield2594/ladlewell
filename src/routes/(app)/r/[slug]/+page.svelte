@@ -98,7 +98,7 @@
 					{:else}<a href={a.url} target="_blank" rel="noopener noreferrer"><Icon name="link" size={18} /> {a.label}</a>{/if}
 				{/each}
 				{#if data.canEdit}
-					<form method="POST" action="?/delete" use:enhance={({ cancel }) => { if (!confirm(t('Delete “{name}”? This can’t be undone.', { name: r.name }))) cancel(); }}>
+					<form method="POST" action="?/delete" use:enhance>
 						<button class="danger"><Icon name="trash" size={18} /> {t('Delete')}</button>
 					</form>
 				{/if}

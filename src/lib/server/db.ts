@@ -347,7 +347,12 @@ export const MIGRATIONS: Migration[] = [
 	/* 14: the single provider of earlier versions (Settings → AI, its key sometimes only in AI_API_KEY) becomes
 	   the first saved providers. An install whose lazy predecessor already moved it has empty ai settings, so
 	   this moves nothing there and just clears the leftover ai.migrated flag: the version number says it now. */
-	{ run: moveSingleAiProvider }
+	{ run: moveSingleAiProvider },
+	/* 15: deleting a recipe moves it to the trash, where it waits (and can be restored) until it is purged */ `
+	ALTER TABLE recipes ADD COLUMN deleted_at TEXT;
+	ALTER TABLE recipes ADD COLUMN deleted_by TEXT REFERENCES users(id) ON DELETE SET NULL;
+	CREATE INDEX recipes_deleted ON recipes(deleted_at) WHERE deleted_at IS NOT NULL;
+	`
 ];
 
 /** Migration 13: gives accounts without one a user name. Was a lazy step on every start until it was versioned. */
