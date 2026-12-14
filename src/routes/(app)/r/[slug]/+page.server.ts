@@ -1,3 +1,4 @@
+import { currency, recipeEstimate } from '$lib/server/costing';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { applySwitches, canEdit, duplicateRecipe, recipeSwitches, recipesUsing, setShared, trashRecipe, setUserRecipe, shareToken } from '$lib/server/recipes';
 import { recipeFor } from '$lib/server/recipe-access';
@@ -24,7 +25,9 @@ export const load = ({ params, locals }) => {
 		recipe, journal, assets, usedIn, actions, lists: lists(locals.user!.householdId), today: isoDate(new Date()), share: shareToken(recipe.id),
 		switches: recipeSwitches(recipe),
 		canEdit: canEdit(recipe, locals.user!),
-		pantry: pantryUsage(recipe.id, locals.user!.householdId)
+		pantry: pantryUsage(recipe.id, locals.user!.householdId),
+		estimate: recipeEstimate(recipe),
+		currency: currency()
 	};
 };
 

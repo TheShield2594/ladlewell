@@ -1,7 +1,7 @@
 import { all, get, run, tx } from './db';
 import { foodProfile } from './diet';
 import { slugify } from '$lib/format';
-import { canonFood, canonUnit, foodRecord, foodRecords, renameRecord, saveFood, unitRecords } from './foods';
+import { EMPTY_FOOD, canonFood, canonUnit, foodRecord, foodRecords, renameRecord, saveFood, unitRecords } from './foods';
 
 export type TermKind = 'tag' | 'category' | 'tool';
 
@@ -65,7 +65,7 @@ export function foods() {
 		return { ...r, recipes: u?.recipes ?? 0, uses: u?.uses ?? 0, record: true };
 	});
 	for (const u of byKey.values())
-		out.push({ name: u.name, plural: null, aliases: [], label: null, onHand: false, substitutes: [], allergens: null, diet: null, recipes: u.recipes, uses: u.uses, record: false });
+		out.push({ name: u.name, ...EMPTY_FOOD, recipes: u.recipes, uses: u.uses, record: false });
 	// What each food counts as, whether its record says or it's worked out from the name.
 	return out.map((f) => ({ ...f, profile: foodProfile(f.name) })).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 }

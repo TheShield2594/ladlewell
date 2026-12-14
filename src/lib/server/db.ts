@@ -373,6 +373,13 @@ export const MIGRATIONS: Migration[] = [
 	ALTER TABLE foods ADD COLUMN diet TEXT;
 	ALTER TABLE recipes ADD COLUMN allergens TEXT NOT NULL DEFAULT '[]';
 	ALTER TABLE recipes ADD COLUMN diet TEXT;
+	`,
+	/* 18: cost and nutrition worked out from the ingredients. A food record may hold a price (JSON: amount for a
+	   quantity and unit), nutrition per 100 g (JSON), what one piece weighs and how heavy a millilitre is */ `
+	ALTER TABLE foods ADD COLUMN price TEXT;
+	ALTER TABLE foods ADD COLUMN nutrition TEXT;
+	ALTER TABLE foods ADD COLUMN grams_each REAL;
+	ALTER TABLE foods ADD COLUMN grams_per_ml REAL;
 	`
 ];
 

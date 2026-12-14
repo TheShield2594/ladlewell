@@ -12,6 +12,8 @@
 	import { page } from '$app/state';
 	import { t, tn, locale } from '$lib/i18n';
 	import { allergenLabel, dietLabel } from '$lib/diet-labels';
+	import { nutrientLabel } from '$lib/nutrient-labels';
+	import { NUTRIENTS, formatMoney, formatNutrient } from '$lib/costing';
 
 	let { data, form } = $props();
 	const r = $derived(data.recipe);
@@ -57,7 +59,9 @@
 	const pantryAmount = (q: number | null, unit: string | null) => (q == null ? '' : [formatQuantity(q), unit].filter(Boolean).join(' '));
 	const minutes = $derived(r.totalMinutes || (r.prepMinutes ?? 0) + (r.cookMinutes ?? 0) || null);
 	const shareUrl = $derived(data.share ? `${page.url.origin}/share/${data.share}` : '');
-	const nutritionLabel = (k: string): string => ({ calories: t('Calories'), protein: t('Protein'), fat: t('Fat'), saturatedFat: t('Saturated fat'), carbohydrate: t('Carbs'), sugar: t('Sugar'), fiber: t('Fibre'), sodium: t('Sodium'), cholesterol: t('Cholesterol') } as Record<string, string>)[k] ?? k;
+	const nutritionLabel = nutrientLabel;
+	const givenNutrition = $derived(!!r.nutrition && Object.values(r.nutrition).some((v) => v));
+	const money = (v: number) => formatMoney(v, data.currency, locale());
 	const mealLabel = (m: string): string => ({ breakfast: t('Breakfast'), lunch: t('Lunch'), dinner: t('Dinner'), side: t('Side'), dessert: t('Dessert'), snack: t('Snack'), drink: t('Drink') } as Record<string, string>)[m] ?? m;
 </script>
 
@@ -249,12 +253,30 @@
 				</section>
 			{/if}
 
-			{#if r.nutrition && !r.settings.hideNutrition}
+			{#if data.estimate.cost}
+				{@const c = data.estimate.cost}
+				<section class="stack" style="gap:6px" aria-labelledby="cost-h">
+					<h2 id="cost-h">{t('Cost')}</h2>
+					<p>{#if c.perServing != null}<b>{t('{amount} a serving', { amount: money(c.perServing) })}</b>{' · '}{/if}{t('about {amount} in all', { amount: money(c.total * scale) })}</p>
+					<p class="small muted">{t('Estimated from food prices: {n} of {total} ingredients have one.', { n: c.covered, total: data.estimate.lines })}{#if c.covered < data.estimate.lines}{' '}<a href="/organize?tab=foods">{t('Add prices')}</a>{/if}</p>
+				</section>
+			{/if}
+
+			{#if givenNutrition && r.nutrition && !r.settings.hideNutrition}
 				<section class="stack" style="gap:6px">
 					<h2>{t('Nutrition')} <span class="muted small" style="font-family:var(--sans)">{t('per serving')}</span></h2>
 					<ul class="ings">
 						{#each Object.entries(r.nutrition) as [k, v]}{#if v}<li class="leader"><span>{nutritionLabel(k)}</span><span class="dots"></span><span class="amt">{v}</span></li>{/if}{/each}
 					</ul>
+				</section>
+			{:else if data.estimate.nutrition && !r.settings.hideNutrition}
+				{@const n = data.estimate.nutrition}
+				<section class="stack" style="gap:6px">
+					<h2>{t('Nutrition')} <span class="muted small" style="font-family:var(--sans)">{n.perServing ? t('per serving, estimated') : t('whole recipe, estimated')}</span></h2>
+					<ul class="ings">
+						{#each NUTRIENTS as k (k)}{#if n.values[k] != null}<li class="leader"><span>{nutritionLabel(k)}</span><span class="dots"></span><span class="amt">{formatNutrient(k, n.values[k]!)}</span></li>{/if}{/each}
+					</ul>
+					<p class="small muted">{t('Worked out from {n} of {total} ingredients, using the nutrition saved for each food.', { n: n.covered, total: data.estimate.lines })}</p>
 				</section>
 			{/if}
 

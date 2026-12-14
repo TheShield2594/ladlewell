@@ -39,6 +39,7 @@ Each feature file: H1 title, one paragraph, then exactly `Sub-features`, `How to
 - [Trash](./trash.md): delete, Undo, Trash page restore, delete for good. Journey: `../journeys/trash.mjs`.
 - [Two-step sign-in](./two-step-sign-in.md): set up with a code, sign in with the app's code or a recovery code, turn off. Journey: `../journeys/two-step-sign-in.mjs`.
 - [Share target](./share-target.md): the manifest's Share-menu target, shared text and links, the Settings bookmarklet. Journey: `../journeys/share-target.mjs`.
+- [Cost and nutrition](./cost-nutrition.md): prices and nutrition on foods, estimated cost and nutrition on recipes. Journey: `../journeys/cost-nutrition.mjs`.
 
 All eight journeys pass on fresh instances via `scripts/run-journeys.sh`, which CI runs on every push and pull request (the `journeys` job). Sub-features a journey does not cover are named in its header comment and in the feature file.
 

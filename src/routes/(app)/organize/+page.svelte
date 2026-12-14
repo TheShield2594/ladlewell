@@ -22,6 +22,14 @@
 	const submitOnChange = (e: Event) => (e.currentTarget as HTMLInputElement).form?.requestSubmit();
 	import { ALLERGENS, DIETS, guessFood, type Diet } from '$lib/diet';
 	import { allergenLabel, dietLabel } from '$lib/diet-labels';
+	import { NUTRIENTS, nutrientUnit } from '$lib/costing';
+	import { nutrientLabel } from '$lib/nutrient-labels';
+	import type { NutrientValues } from '$lib/costing';
+	/** What a USDA lookup found for this food's open editor, to fill in before saving. */
+	const foundFor = (name: string) =>
+		form && 'lookupFor' in form && form.lookupFor === name && 'lookup' in form && form.lookup && typeof form.lookup === 'object'
+			? (form.lookup as { description: string; per100g: NutrientValues; gramsEach: number | null })
+			: null;
 	/** Foods whose allergens are being set by hand in the open editor (starts as whether the record sets them). */
 	let allergensByHand = $state<Record<string, boolean>>({});
 	/** What the name alone would say, for the "From the name" option when the record overrides it. */
@@ -118,6 +126,30 @@
 										<span class="small muted">{f.profile.allergens.length ? t('From the name: {list}', { list: f.profile.allergens.map(allergenLabel).join(', ') }) : t('From the name: none')}</span>
 									{/if}
 								</fieldset>
+								<details class="costing wide" open={!!(f.price || f.per100g || form?.lookupFor === f.name)}>
+									<summary class="small">{t('Price & nutrition')}</summary>
+									<p class="small muted">{t('Used to estimate what a recipe costs and its nutrition when the recipe doesn’t say.')}</p>
+									<div class="row small price">
+										<label class="row">{t('Costs')} <input class="input num" name="priceAmount" inputmode="decimal" value={f.price?.amount ?? ''} placeholder="0.00" aria-label={t('Price in {currency}', { currency: data.currency })} /> {data.currency}</label>
+										<label class="row">{t('for')} <input class="input num" name="priceQuantity" inputmode="decimal" value={f.price?.quantity ?? ''} placeholder="1" aria-label={t('Quantity')} /></label>
+										<input class="input unit" name="priceUnit" value={f.price?.unit ?? ''} placeholder={t('unit, e.g. kg')} aria-label={t('Unit (empty: each)')} />
+									</div>
+									<div class="row small">
+										<label class="row">{t('One weighs')} <input class="input num" name="gramsEach" inputmode="decimal" value={foundFor(f.name)?.gramsEach && !f.gramsEach ? foundFor(f.name)!.gramsEach : (f.gramsEach ?? '')} /> g</label>
+										<label class="row">{t('1 ml weighs')} <input class="input num" name="gramsPerMl" inputmode="decimal" value={f.gramsPerMl ?? ''} placeholder="1" /> g</label>
+									</div>
+									<fieldset class="nutrients">
+										<legend class="small">{t('Nutrition per 100 g')}</legend>
+										{#each NUTRIENTS as k (k)}
+											<label class="row small"><span>{nutrientLabel(k)}</span><input class="input num" name="n_{k}" inputmode="decimal" value={foundFor(f.name) ? (foundFor(f.name)!.per100g[k] ?? '') : (f.per100g?.[k] ?? '')} /> {nutrientUnit(k)}</label>
+										{/each}
+									</fieldset>
+									<div class="row small">
+										<button class="btn sm" formaction="?/lookupFood">{t('Look up nutrition')}</button>
+										{#if foundFor(f.name)}<span class="ok">{t('Found “{name}” at USDA. Check the values, then save.', { name: foundFor(f.name)!.description })}</span>{/if}
+										{#if form?.lookupFor === f.name && form?.lookupError}<span class="err">{form.lookupError}</span>{/if}
+									</div>
+								</details>
 								<div class="row">
 									<button class="btn sm solid">{t('Save')}</button>
 									{#if f.record}<button class="btn sm ghost" formaction="?/forgetFood">{t('Clear details')}</button>{/if}
@@ -200,6 +232,13 @@
 	/* .rows resets padding after .pane in app.css, so restate the side inset here. */
 	.rows.card { padding: 8px clamp(12px, 2.5vw, 20px); }
 	.wrap { flex-wrap: wrap; }
+	.costing { display: grid; gap: 8px; }
+	.costing summary { cursor: pointer; }
+	.costing .row { gap: 6px 12px; align-items: center; }
+	.num { width: 84px; min-height: 34px; padding: 4px 8px; }
+	.unit { width: 130px; min-height: 34px; padding: 4px 8px; }
+	.nutrients { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 12px; }
+	.nutrients label span { flex: 1; }
 	.allergens { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
 	.details { flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 8px 4px 12px; }
 	.details .wide, .details > .row { grid-column: 1 / -1; }

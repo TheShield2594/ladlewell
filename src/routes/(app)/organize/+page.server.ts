@@ -1,6 +1,9 @@
 import { fail } from '@sveltejs/kit';
 import { aisleNames, deleteTerm, foods, mergeTerms, renameTerm, renameText, setAisle, termsWithCounts, units, type TermKind } from '$lib/server/organize';
-import { builtinAisles, deleteFoodRecord, deleteLabel, deleteUnitRecord, labels, renameLabel, saveFood, saveLabel, saveUnit } from '$lib/server/foods';
+import { NUTRIENTS } from '$lib/costing';
+import { currency } from '$lib/server/costing';
+import { LookupError, lookupNutrition } from '$lib/server/nutrition-lookup';
+import { builtinAisles, deleteFoodRecord, foodRecord, deleteLabel, deleteUnitRecord, labels, renameLabel, saveFood, saveLabel, saveUnit } from '$lib/server/foods';
 import { SEED_LANGUAGES, seedDefaults } from '$lib/server/seed';
 import { localT } from '$lib/i18n/core';
 import { form } from '$lib/server/form';
@@ -25,7 +28,8 @@ export const load = ({ url, locals }) => {
 		aisles: [...new Set([...builtinAisles(), ...aisleNames()])],
 		seedLanguages: SEED_LANGUAGES,
 		allowed: KIND[tab] ? locals.user!.can.organize : locals.user!.can.manage,
-		locale: locals.locale ?? 'en'
+		locale: locals.locale ?? 'en',
+		currency: currency()
 	};
 };
 
@@ -80,9 +84,29 @@ export const actions = {
 			plural: f.text('plural'), ...changed('aliases'), ...changed('substitutes'), onHand: f.on('onHand'),
 			// Unticked "set by hand": worked out from the name again.
 			allergens: f.on('allergensSet') ? f.list('allergen') : null,
-			diet: f.text('diet') || null
+			diet: f.text('diet') || null,
+			price: { amount: f.text('priceAmount'), quantity: f.text('priceQuantity'), unit: f.text('priceUnit') },
+			per100g: Object.fromEntries(NUTRIENTS.map((k) => [k, f.text(`n_${k}`)])),
+			gramsEach: f.text('gramsEach'),
+			gramsPerMl: f.text('gramsPerMl')
 		});
 		return { done: t('Saved.') };
+	},
+	/** Nutrition from USDA for the open food editor to fill in; nothing is saved until Save. */
+	lookupFood: async ({ request, locals }) => {
+		const no = denied(locals, 'manage');
+		if (no) return no;
+		const f = await form(request);
+		const t = localT(locals);
+		const name = f.text('name');
+		try {
+			const m = await lookupNutrition(foodRecord(name)?.name ?? name);
+			if (!m) return fail(404, { lookupFor: name, lookupError: t('USDA has nothing for “{name}”. Try another name for it, or enter the values from a label.', { name }) });
+			return { lookupFor: name, lookup: m };
+		} catch (e) {
+			const rate = e instanceof LookupError && e.message === 'rate';
+			return fail(502, { lookupFor: name, lookupError: rate ? t('USDA is limiting lookups right now. Try again later, or set USDA_API_KEY.') : t('Couldn’t reach USDA FoodData Central.') });
+		}
 	},
 	unit: async ({ request, locals }) => {
 		const no = denied(locals, 'manage');

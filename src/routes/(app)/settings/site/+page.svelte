@@ -107,6 +107,8 @@
 			</div>
 			<p class="small muted">{t('0 turns the lockout off. It doesn’t apply to signing in with OIDC. Admins can unlock an account early in Household.')}</p>
 		</fieldset>
+		<label class="field currency"><span>{t('Currency for food prices')}</span><input class="input" name="currency" value={data.site.currency} maxlength="3" pattern={'[A-Za-z]{3}'} placeholder="USD" /></label>
+		<p class="small muted">{t('A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).')}</p>
 		<div class="row"><button class="btn sm solid">{t('Save')}</button>{#if form?.saved}<span class="small muted">{t('Saved.')}</span>{/if}</div>
 	</form>
 </section>
@@ -231,4 +233,5 @@
 	.appicon { border-radius: 22%; box-shadow: var(--shadow); background: var(--blush); }
 	.lockout { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; gap: 8px; }
 	.num { width: 80px; }
+	.currency .input { max-width: 120px; text-transform: uppercase; }
 </style>
