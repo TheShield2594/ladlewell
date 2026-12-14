@@ -33,10 +33,15 @@
 		{#each data.members as m (m.id)}
 			<li>
 				<Avatar name={m.name} image={m.avatar} size={36} />
-				<span class="grow"><span class="serif">{m.name}</span>{#if m.is_admin}<span class="chip soft tiny">{t('admin')}</span>{/if}{#if m.locked_until}<span class="chip soft tiny locked" title={t('Locked after too many wrong passwords, until {time}', { time: new Date(m.locked_until).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' }) })}>{t('locked')}</span>{/if}<br /><span class="small muted">{m.email}{#if m.username}{' · '}@{m.username}{/if}{#if m.auth_provider} · {t('signs in with {provider}', { provider: m.auth_provider.toUpperCase() })}{/if}{#if multi} · {hname(m.household_id)}{/if}</span></span>
+				<span class="grow"><span class="serif">{m.name}</span>{#if m.is_admin}<span class="chip soft tiny">{t('admin')}</span>{/if}{#if m.two_factor}<span class="chip soft tiny" title={t('Signs in with a code from an authenticator app too')}>{t('2-step')}</span>{/if}{#if m.locked_until}<span class="chip soft tiny locked" title={t('Locked after too many wrong passwords, until {time}', { time: new Date(m.locked_until).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' }) })}>{t('locked')}</span>{/if}<br /><span class="small muted">{m.email}{#if m.username}{' · '}@{m.username}{/if}{#if m.auth_provider} · {t('signs in with {provider}', { provider: m.auth_provider.toUpperCase() })}{/if}{#if multi} · {hname(m.household_id)}{/if}</span></span>
 				{#if m.username}<a class="btn sm ghost" href="/?favorites={encodeURIComponent(m.username)}" title={t('Recipes {name} marked as favorites, with their ratings', { name: m.name })}><Icon name="heart" size={16} /> {t('Favorites')}</a>{/if}
 				{#if m.locked_until && m.editable}
 					<form method="POST" action="?/unlock" use:enhance><input type="hidden" name="id" value={m.id} /><button class="btn sm">{t('Unlock')}</button></form>
+				{/if}
+				{#if m.two_factor && m.editable && m.id !== data.user?.id}
+					<form method="POST" action="?/twoFactorOff" use:enhance={({ cancel }) => { if (!confirm(t('Turn off two-step sign-in for {name}? Do this only if they lost their phone and recovery codes.', { name: m.name }))) cancel(); }}>
+						<input type="hidden" name="id" value={m.id} /><button class="btn sm ghost">{t('Turn off 2-step')}</button>
+					</form>
 				{/if}
 				{#if m.editable && !m.is_admin}<button class="btn sm ghost" aria-expanded={openPerms === m.id} onclick={() => (openPerms = openPerms === m.id ? null : m.id)}>{t('Permissions')}</button>{/if}
 				{#if multi}

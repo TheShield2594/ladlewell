@@ -26,7 +26,7 @@ const TIMES: Record<string, [number, number]> = { breakfast: [8, 30], lunch: [12
 export function mealPlanFeed(householdId: string, origin: string): string {
 	const rows = all<{ id: string; date: string; meal: string; title: string; note: string; name: string | null; slug: string | null; minutes: number | null }>(
 		`SELECT m.id, m.date, m.meal, m.title, m.note, r.name, r.slug, coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes) AS minutes
-		 FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.household_id = ? AND m.date >= date('now', '-60 days') ORDER BY m.date`,
+		 FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.household_id = ? AND m.date >= date('now', '-60 days') AND (m.recipe_id IS NULL OR r.deleted_at IS NULL) ORDER BY m.date`,
 		householdId
 	);
 	const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');

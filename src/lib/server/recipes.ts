@@ -10,6 +10,8 @@ import { removeImage, storeImage } from './images';
 import { removeAsset } from './assets';
 import { emit } from './webhooks';
 import { recipeWhere, type RecipeFilter } from './recipe-filter';
+import { ensureProfiles, refreshProfile, storedProfile } from './diet';
+import { isAllergen, isDiet, type Diet } from '$lib/diet';
 import type { Ingredient, Note, Recipe, RecipeDraft, RecipeSettings, RecipeSummary, RecipeSwitch, Step } from '$lib/types';
 
 function uniqueSlug(name: string, exceptId?: string): string {
@@ -122,6 +124,7 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 			if (!name?.trim()) continue;
 			run('INSERT OR IGNORE INTO recipe_terms (recipe_id, term_id) VALUES (?, ?)', id, termId(kind, name));
 		}
+		refreshProfile(id);
 		return { id, slug };
 	});
 }
@@ -215,13 +218,13 @@ export const householdOf = (userId: string) => get<{ h: string }>('SELECT househ
 
 /** Whether people in a household may see this recipe (no household: anyone may). */
 export function recipeVisible(recipeId: string, householdId: string | null | undefined): boolean {
-	const r = get<{ h: string | null }>('SELECT household_id AS h FROM recipes WHERE id = ?', recipeId);
+	const r = get<{ h: string | null }>('SELECT household_id AS h FROM recipes WHERE id = ? AND deleted_at IS NULL', recipeId);
 	return !!r && libraryVisible(r.h, householdId);
 }
 
 /** The id of the recipe a slug or id names, or null; with a household, only a recipe it may see. */
 export function findRecipeId(slugOrId: string, householdId?: string | null): string | null {
-	const id = get<{ id: string }>('SELECT id FROM recipes WHERE slug = ? OR id = ?', slugOrId, slugOrId)?.id ?? null;
+	const id = get<{ id: string }>('SELECT id FROM recipes WHERE (slug = ? OR id = ?) AND deleted_at IS NULL', slugOrId, slugOrId)?.id ?? null;
 	return id && (householdId === undefined || recipeVisible(id, householdId)) ? id : null;
 }
 
@@ -237,8 +240,9 @@ type RecipeRow = {
 type IngredientRow = { section: string | null; quantity: number | null; unit: string | null; food: string | null; note: string | null; original_text: string | null; ref_slug: string | null; ref_name: string | null; substitutes: string | null };
 type StepRow = { section: string | null; text: string; timer_seconds: number | null; ingredient_refs: string | null };
 
-export function getRecipe(slugOrId: string, userId?: string | null): Recipe | null {
-	const r = get<RecipeRow>('SELECT * FROM recipes WHERE slug = ? OR id = ?', slugOrId, slugOrId);
+/** A recipe by slug or id, or null. A recipe in the trash is null too, unless asked for with `trashed`. */
+export function getRecipe(slugOrId: string, userId?: string | null, opts: { trashed?: boolean } = {}): Recipe | null {
+	const r = get<RecipeRow>(`SELECT * FROM recipes WHERE (slug = ? OR id = ?)${opts.trashed ? '' : ' AND deleted_at IS NULL'}`, slugOrId, slugOrId);
 	if (!r) return null;
 	const mine = userId ? get<{ rating: number | null; favorite: number }>('SELECT rating, favorite FROM user_recipes WHERE user_id = ? AND recipe_id = ?', userId, r.id) : undefined;
 	const avg = get<{ r: number | null }>('SELECT avg(rating) AS r FROM user_recipes WHERE recipe_id = ? AND rating > 0', r.id);
@@ -282,7 +286,8 @@ export function getRecipe(slugOrId: string, userId?: string | null): Recipe | nu
 		importSource: r.import_source,
 		settings: JSON.parse(r.settings || '{}'),
 		createdBy: r.created_by,
-		householdId: r.household_id ?? null
+		householdId: r.household_id ?? null,
+		...storedProfile(r.id)
 	};
 }
 
@@ -326,6 +331,9 @@ export function queryFromParams(p: URLSearchParams) {
 		categoriesAll: p.get('categoryMode') === 'all',
 		toolsAll: p.get('toolMode') === 'all',
 		foodsAll: p.get('foodMode') === 'all',
+		diet: isDiet(p.get('diet')) ? (p.get('diet') as Diet) : undefined,
+		// Only allergens it knows, so an unknown one neither filters nor counts as a filter.
+		without: listParam(p, 'without').filter(isAllergen),
 		favorites: !!p.get('favorites') && p.get('favorites') !== '0',
 		/** favorites=<user name>: someone else's favorites (checked against who may see them by the caller) */
 		favoritesOf: p.get('favorites') && p.get('favorites') !== '1' && p.get('favorites') !== '0' ? p.get('favorites')!.trim() : '',
@@ -342,6 +350,7 @@ type ListRow = { id: string; slug: string; name: string; description: string; im
 export function listRecipes(userId: string | null, query: ListQuery = {}): { items: RecipeSummary[]; total: number } {
 	// A query is a filter too; "favorites" means the viewer's own unless it names someone (none without an account).
 	// Someone signed in sees only the recipes their household may see.
+	ensureProfiles();
 	const visibleTo = query.visibleTo !== undefined ? query.visibleTo : userId ? householdOf(userId) : null;
 	const { sql, params } = recipeWhere({ ...query, visibleTo, favoritedBy: query.favorites ? query.favoritesOf || userId : undefined }, query.within);
 	const w = `WHERE ${sql}`;
@@ -396,12 +405,79 @@ export function setUserRecipe(userId: string, recipeId: string, patch: { rating?
 	if (patch.favorite !== undefined) run('UPDATE user_recipes SET favorite = ? WHERE user_id = ? AND recipe_id = ?', patch.favorite, userId, recipeId);
 }
 
+/** How long a recipe stays in the trash before it is deleted for good. */
+export const TRASH_DAYS = 30;
+
 /**
- * Delete a recipe with everything that hangs off it: its rows (cascaded), its share link (a column),
- * its photo and attachment files, and tell webhooks. False when there was no such recipe.
+ * Move a recipe to the trash: it leaves the library, search, plans, lists and the explore pages, but keeps
+ * everything (ratings, journal, photos, share link) until it is restored or purged. Webhooks hear it was deleted.
+ * False when there was no such recipe, or it was already in the trash.
  */
-export function removeRecipe(id: string): boolean {
-	const r = get<{ slug: string; name: string; image: string | null }>('SELECT slug, name, image FROM recipes WHERE id = ?', id);
+export function trashRecipe(id: string, userId: string | null): boolean {
+	const r = get<{ slug: string; name: string }>('SELECT slug, name FROM recipes WHERE id = ? AND deleted_at IS NULL', id);
+	if (!r) return false;
+	run("UPDATE recipes SET deleted_at = datetime('now'), deleted_by = ? WHERE id = ?", userId, id);
+	emit('recipe.deleted', { slug: r.slug, name: r.name });
+	return true;
+}
+
+/** Bring a recipe back from the trash, as it was. False when it wasn't in the trash. */
+export function restoreRecipe(id: string): boolean {
+	const r = get<{ slug: string; name: string }>('SELECT slug, name FROM recipes WHERE id = ? AND deleted_at IS NOT NULL', id);
+	if (!r) return false;
+	run('UPDATE recipes SET deleted_at = NULL, deleted_by = NULL WHERE id = ?', id);
+	emit('recipe.created', { slug: r.slug, name: r.name });
+	return true;
+}
+
+export interface TrashedRecipe {
+	id: string;
+	slug: string;
+	name: string;
+	image: string | null;
+	deletedAt: string;
+	deletedBy: string | null;
+	/** Whole days until it is purged (0: at the next tidy-up) */
+	daysLeft: number;
+	householdId: string | null;
+	createdBy: string | null;
+	settings: RecipeSettings;
+}
+
+/** The recipes in the trash that a household may see, most recently deleted first. */
+export function listTrash(householdId: string | null): TrashedRecipe[] {
+	const v = recipeWhere({ visibleTo: householdId, trashed: true });
+	return all<{ id: string; slug: string; name: string; image: string | null; deleted_at: string; deleted_by: string | null; household_id: string | null; created_by: string | null; settings: string; left: number }>(
+		`SELECT r.id, r.slug, r.name, r.image, r.deleted_at, u.name AS deleted_by, r.household_id, r.created_by, r.settings,
+		 ? - CAST(julianday('now') - julianday(r.deleted_at) AS INTEGER) AS left
+		 FROM recipes r LEFT JOIN users u ON u.id = r.deleted_by WHERE ${v.sql} ORDER BY r.deleted_at DESC, r.name`,
+		TRASH_DAYS, ...v.params
+	).map((r) => ({
+		id: r.id, slug: r.slug, name: r.name, image: r.image, deletedAt: r.deleted_at, deletedBy: r.deleted_by, daysLeft: Math.max(0, r.left),
+		householdId: r.household_id, createdBy: r.created_by, settings: JSON.parse(r.settings || '{}')
+	}));
+}
+
+/** How many recipes in the trash a household may see: for the sidebar's Trash link. */
+export function trashCount(householdId: string | null): number {
+	const v = recipeWhere({ visibleTo: householdId, trashed: true });
+	return get<{ n: number }>(`SELECT count(*) AS n FROM recipes r WHERE ${v.sql}`, ...v.params)?.n ?? 0;
+}
+
+/** Delete for good the recipes that have been in the trash longer than TRASH_DAYS. Returns how many. */
+export function purgeExpiredTrash(days = TRASH_DAYS): number {
+	const ids = all<{ id: string }>("SELECT id FROM recipes WHERE deleted_at IS NOT NULL AND deleted_at <= datetime('now', ?)", `-${days} days`);
+	for (const { id } of ids) purgeRecipe(id);
+	return ids.length;
+}
+
+/**
+ * Delete a recipe for good, in the trash or not, with everything that hangs off it: its rows (cascaded),
+ * its share link (a column) and its photo and attachment files. Webhooks hear about it only if it skipped
+ * the trash (they were told when it went in). False when there was no such recipe.
+ */
+export function purgeRecipe(id: string): boolean {
+	const r = get<{ slug: string; name: string; image: string | null; deleted_at: string | null }>('SELECT slug, name, image, deleted_at FROM recipes WHERE id = ?', id);
 	if (!r) return false;
 	const files = all<{ file: string }>('SELECT file FROM recipe_assets WHERE recipe_id = ?', id).map((a) => a.file);
 	run('DELETE FROM recipes WHERE id = ?', id);
@@ -413,7 +489,7 @@ export function removeRecipe(id: string): boolean {
 			console.warn(`Couldn't delete a file of recipe ${r.slug}: ${(e as Error).message}`);
 		}
 	}
-	emit('recipe.deleted', { slug: r.slug, name: r.name });
+	if (!r.deleted_at) emit('recipe.deleted', { slug: r.slug, name: r.name });
 	return true;
 }
 
@@ -482,7 +558,8 @@ export function shareToken(id: string): string | null {
 }
 
 /** Whether a recipe (by slug or id) is public, i.e. has a share link. */
-export const isPublic = (slugOrId: string) => !!get('SELECT 1 FROM recipes WHERE (slug = ? OR id = ?) AND share_token IS NOT NULL', slugOrId, slugOrId);
+export const isPublic = (slugOrId: string) =>
+	!!get('SELECT 1 FROM recipes WHERE (slug = ? OR id = ?) AND share_token IS NOT NULL AND deleted_at IS NULL', slugOrId, slugOrId);
 
 /** The recipe a share link points at, or null when the link was turned off. */
 export function recipeByShareToken(token: string): Recipe | null {

@@ -36,7 +36,11 @@ Each feature file: H1 title, one paragraph, then exactly `Sub-features`, `How to
 - [Cook mode](./cook-mode.md): step-by-step full screen, timers, "Done · I made this". Journey: `../journeys/cook-mode.mjs`.
 - [Meal plan](./meal-plan.md): plan from a recipe, week view, notes, random dinner, shop for the week. Journey: `../journeys/meal-plan.mjs`.
 - [Pantry](./pantry.md): add, use one, skip pantry items when shopping, remove. Journey: `../journeys/pantry.mjs`.
+- [Trash](./trash.md): delete, Undo, Trash page restore, delete for good. Journey: `../journeys/trash.mjs`.
+- [Two-step sign-in](./two-step-sign-in.md): set up with a code, sign in with the app's code or a recovery code, turn off. Journey: `../journeys/two-step-sign-in.mjs`.
+- [Share target](./share-target.md): the manifest's Share-menu target, shared text and links, the Settings bookmarklet. Journey: `../journeys/share-target.mjs`.
+- [Cost and nutrition](./cost-nutrition.md): prices and nutrition on foods, estimated cost and nutrition on recipes. Journey: `../journeys/cost-nutrition.mjs`.
 
-All five journeys passed on fresh instances via `scripts/run-journeys.sh`. Sub-features a journey does not cover are named in its header comment and in the feature file.
+All eight journeys pass on fresh instances via `scripts/run-journeys.sh`, which CI runs on every push and pull request (the `journeys` job). Sub-features a journey does not cover are named in its header comment and in the feature file.
 
 Not yet mapped: Import (Mealie backup via `npm run demo:mealie` → Import → From a file), Cookbooks, Organize, Timeline/journal, Settings (households, invites, API tokens, backups, webhooks, AI), share links and `/explore`, PDF/print.

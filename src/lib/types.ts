@@ -135,6 +135,9 @@ export interface Recipe extends RecipeDraft {
 	createdBy: string | null;
 	/** The household of the person who added it */
 	householdId: string | null;
+	/** Worked out from its ingredients' names and food records (see $lib/diet): a guide, not a label */
+	allergens: import('$lib/diet').Allergen[];
+	diet: import('$lib/diet').Diet;
 }
 
 export interface RecipeSummary {

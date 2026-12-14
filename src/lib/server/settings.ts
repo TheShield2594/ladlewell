@@ -25,6 +25,8 @@ export interface SiteSettings {
 	/** Wrong passwords in a row before an account is locked; 0 turns the lockout off */
 	lockoutAttempts: number;
 	lockoutMinutes: number;
+	/** What food prices are in: an ISO 4217 code, e.g. USD, EUR, GBP */
+	currency: string;
 }
 
 export const siteSettings = (): SiteSettings => ({
@@ -34,7 +36,8 @@ export const siteSettings = (): SiteSettings => ({
 	backupKeep: getSetting('backupKeep', 7),
 	publicExplore: getSetting('publicExplore', false),
 	lockoutAttempts: getSetting('lockoutAttempts', 5),
-	lockoutMinutes: getSetting('lockoutMinutes', 30)
+	lockoutMinutes: getSetting('lockoutMinutes', 30),
+	currency: getSetting('currency', 'USD')
 });
 
 export const randomToken = (bytes = 24) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString('base64url');

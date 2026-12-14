@@ -1,5 +1,6 @@
+import { currency, recipeEstimate } from '$lib/server/costing';
 import { error, fail, redirect } from '@sveltejs/kit';
-import { applySwitches, canEdit, duplicateRecipe, recipeSwitches, recipesUsing, removeRecipe, setShared, setUserRecipe, shareToken } from '$lib/server/recipes';
+import { applySwitches, canEdit, duplicateRecipe, recipeSwitches, recipesUsing, setShared, trashRecipe, setUserRecipe, shareToken } from '$lib/server/recipes';
 import { recipeFor } from '$lib/server/recipe-access';
 import { addEntry, deleteEntry, markMade, recipeJournal, updateEntry } from '$lib/server/journal';
 import { storeImage } from '$lib/server/images';
@@ -24,7 +25,9 @@ export const load = ({ params, locals }) => {
 		recipe, journal, assets, usedIn, actions, lists: lists(locals.user!.householdId), today: isoDate(new Date()), share: shareToken(recipe.id),
 		switches: recipeSwitches(recipe),
 		canEdit: canEdit(recipe, locals.user!),
-		pantry: pantryUsage(recipe.id, locals.user!.householdId)
+		pantry: pantryUsage(recipe.id, locals.user!.householdId),
+		estimate: recipeEstimate(recipe),
+		currency: currency()
 	};
 };
 
@@ -126,7 +129,8 @@ export const actions = {
 		setShared(recipeFor(locals, params.slug, { edit: true }).id, false);
 	},
 	delete: async ({ params, locals }) => {
-		removeRecipe(recipeFor(locals, params.slug, { edit: true }).id);
-		throw redirect(303, '/');
+		const r = recipeFor(locals, params.slug, { edit: true });
+		trashRecipe(r.id, locals.user!.id);
+		throw redirect(303, `/?trashed=${encodeURIComponent(r.id)}`);
 	}
 };

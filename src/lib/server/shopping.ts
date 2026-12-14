@@ -121,7 +121,7 @@ const pruneRecipeRefs = (listId: string) =>
 export function listRecipeRefs(listId: string) {
 	pruneRecipeRefs(listId);
 	return all<{ id: string; slug: string; name: string; image: string | null; scale: number }>(
-		'SELECT r.id, r.slug, r.name, r.image, l.scale FROM shopping_list_recipes l JOIN recipes r ON r.id = l.recipe_id WHERE l.list_id = ? ORDER BY l.rowid',
+		'SELECT r.id, r.slug, r.name, r.image, l.scale FROM shopping_list_recipes l JOIN recipes r ON r.id = l.recipe_id WHERE l.list_id = ? AND r.deleted_at IS NULL ORDER BY l.rowid',
 		listId
 	);
 }
@@ -208,7 +208,7 @@ export interface ListItem {
 /** A list's items: open ones first, by aisle, then in the order they were put on. */
 export const listItems = (listId: string): ListItem[] =>
 	all<ListItem>(
-		`SELECT i.*, r.name AS recipe_name, r.slug AS recipe_slug FROM shopping_items i LEFT JOIN recipes r ON r.id = i.recipe_id
+		`SELECT i.*, r.name AS recipe_name, r.slug AS recipe_slug FROM shopping_items i LEFT JOIN recipes r ON r.id = i.recipe_id AND r.deleted_at IS NULL
 		 WHERE i.list_id = ? ORDER BY i.checked, coalesce(i.aisle, 'zzz'), i.position`, listId
 	).map((i) => ({ ...i, meta: metaFor(i.food, i.unit) }));
 

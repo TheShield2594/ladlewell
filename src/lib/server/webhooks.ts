@@ -84,7 +84,7 @@ export function removeWebhook(id: string) {
 export function todaysMeals(householdId: string, date = isoDate(new Date())) {
 	return all(
 		`SELECT m.date, m.meal, coalesce(r.name, m.title) AS name, r.slug, m.note, m.scale FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id
-		 WHERE m.household_id = ? AND m.date = ? ORDER BY CASE m.meal WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END`,
+		 WHERE m.household_id = ? AND m.date = ? AND (m.recipe_id IS NULL OR r.deleted_at IS NULL) ORDER BY CASE m.meal WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END`,
 		householdId, date
 	);
 }

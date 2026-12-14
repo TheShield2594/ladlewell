@@ -347,7 +347,40 @@ export const MIGRATIONS: Migration[] = [
 	/* 14: the single provider of earlier versions (Settings → AI, its key sometimes only in AI_API_KEY) becomes
 	   the first saved providers. An install whose lazy predecessor already moved it has empty ai settings, so
 	   this moves nothing there and just clears the leftover ai.migrated flag: the version number says it now. */
-	{ run: moveSingleAiProvider }
+	{ run: moveSingleAiProvider },
+	/* 15: deleting a recipe moves it to the trash, where it waits (and can be restored) until it is purged */ `
+	ALTER TABLE recipes ADD COLUMN deleted_at TEXT;
+	ALTER TABLE recipes ADD COLUMN deleted_by TEXT REFERENCES users(id) ON DELETE SET NULL;
+	CREATE INDEX recipes_deleted ON recipes(deleted_at) WHERE deleted_at IS NOT NULL;
+	`,
+	/* 16: two-step sign-in with an authenticator app. totp_pending holds a secret being set up until a code confirms it;
+	   recovery_codes are SHA-256 hashes; a sign-in challenge is the step between a right password and a right code */ `
+	ALTER TABLE users ADD COLUMN totp_secret TEXT;
+	ALTER TABLE users ADD COLUMN totp_pending TEXT;
+	ALTER TABLE users ADD COLUMN totp_last_step INTEGER;
+	ALTER TABLE users ADD COLUMN recovery_codes TEXT NOT NULL DEFAULT '[]';
+	CREATE TABLE signin_challenges (
+		token TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		next TEXT,
+		attempts INTEGER NOT NULL DEFAULT 0,
+		expires_at INTEGER NOT NULL
+	);
+	`,
+	/* 17: allergens and diets. A food record may say what it contains (NULL: worked out from its name); each recipe
+	   keeps the result for its ingredients, so the library can filter by it (filled in on the next start, see diet.ts) */ `
+	ALTER TABLE foods ADD COLUMN allergens TEXT;
+	ALTER TABLE foods ADD COLUMN diet TEXT;
+	ALTER TABLE recipes ADD COLUMN allergens TEXT NOT NULL DEFAULT '[]';
+	ALTER TABLE recipes ADD COLUMN diet TEXT;
+	`,
+	/* 18: cost and nutrition worked out from the ingredients. A food record may hold a price (JSON: amount for a
+	   quantity and unit), nutrition per 100 g (JSON), what one piece weighs and how heavy a millilitre is */ `
+	ALTER TABLE foods ADD COLUMN price TEXT;
+	ALTER TABLE foods ADD COLUMN nutrition TEXT;
+	ALTER TABLE foods ADD COLUMN grams_each REAL;
+	ALTER TABLE foods ADD COLUMN grams_per_ml REAL;
+	`
 ];
 
 /** Migration 13: gives accounts without one a user name. Was a lazy step on every start until it was versioned. */

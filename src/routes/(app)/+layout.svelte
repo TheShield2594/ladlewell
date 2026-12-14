@@ -70,6 +70,9 @@
 			<a href="/organize" class:on={page.url.pathname.startsWith('/organize')}><Icon name="filter" /> {t('Organize')}</a>
 			<a href="/import" class:on={page.url.pathname.startsWith('/import')}><Icon name="upload" /> {t('Import')}</a>
 			<a href="/settings" class:on={page.url.pathname.startsWith('/settings')}><Icon name="settings" /> {t('Settings')}</a>
+			{#if data.trashCount || page.url.pathname === '/trash'}
+				<a href="/trash" class:on={page.url.pathname === '/trash'}><Icon name="trash" /> {t('Trash')} <span class="muted small">{data.trashCount || ''}</span></a>
+			{/if}
 		</nav>
 		<div class="me">
 			<a href="/settings" aria-label={t('Settings')}><Avatar name={data.user?.name} image={data.user?.avatar} size={32} /></a>

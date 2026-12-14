@@ -16,6 +16,8 @@ const { publicRecipe } = await import('./explore');
 const { storeImage } = await import('./images');
 const { ASSET_DIR, storeAsset } = await import('./assets');
 const journal = await import('./journal');
+const { planEntries } = await import('./mealplan');
+const shopping = await import('./shopping');
 
 const owner = auth.createUser('owner@x.test', 'Owner', 'password1');
 const other = auth.createUser('other@x.test', 'Other', 'password1');
@@ -57,7 +59,7 @@ describe('share links', () => {
 	});
 });
 
-describe('removeRecipe', () => {
+describe('purgeRecipe', () => {
 	it('takes the photo, attachments and share link with it', () => {
 		const { id } = recipes.saveRecipe({ name: 'Cake', ingredients: [], steps: [] }, { userId: owner });
 		const image = storeImage(id, PNG)!;
@@ -67,12 +69,12 @@ describe('removeRecipe', () => {
 		recipes.setShared(id, true);
 		const token = recipes.shareToken(id)!;
 
-		expect(recipes.removeRecipe(id)).toBe(true);
+		expect(recipes.purgeRecipe(id)).toBe(true);
 		expect(recipes.getRecipe(id)).toBeNull();
 		expect(existsSync(join(IMAGE_DIR, image))).toBe(false);
 		expect(existsSync(join(ASSET_DIR, file))).toBe(false);
 		expect(recipes.recipeByShareToken(token)).toBeNull();
-		expect(recipes.removeRecipe(id)).toBe(false);
+		expect(recipes.purgeRecipe(id)).toBe(false);
 	});
 
 	it('still finishes when a file can’t be deleted', () => {
@@ -82,7 +84,7 @@ describe('removeRecipe', () => {
 		mkdirSync(join(ASSET_DIR, file), { recursive: true });
 		run('INSERT INTO recipe_assets (id, recipe_id, name, file) VALUES (?, ?, ?, ?)', 'a2', id, 'Scan', file);
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-		expect(recipes.removeRecipe(id)).toBe(true);
+		expect(recipes.purgeRecipe(id)).toBe(true);
 		expect(recipes.getRecipe(id)).toBeNull();
 		expect(warn).toHaveBeenCalledOnce();
 		warn.mockRestore();
@@ -93,9 +95,76 @@ describe('removeRecipe', () => {
 		const image = storeImage(id, PNG)!;
 		recipes.setRecipeImage(id, image);
 		const copy = recipes.duplicateRecipe(id, owner)!;
-		recipes.removeRecipe(id);
+		recipes.purgeRecipe(id);
 		expect(existsSync(join(IMAGE_DIR, image))).toBe(true);
 		expect(get<{ image: string }>('SELECT image FROM recipes WHERE id = ?', copy.id)?.image).toBe(image);
+	});
+});
+
+describe('the trash', () => {
+	const hid = signedIn(owner).user!.householdId;
+
+	it('hides a trashed recipe everywhere and brings it back as it was', () => {
+		const { id, slug } = recipes.saveRecipe({ name: 'Trifle', ingredients: [{ originalText: '2 eggs', quantity: 2, food: 'eggs' }], steps: [] }, { userId: owner });
+		const image = storeImage(id, PNG)!;
+		recipes.setRecipeImage(id, image);
+		recipes.setUserRecipe(owner, id, { rating: 4, favorite: true });
+		recipes.setShared(id, true);
+		const token = recipes.shareToken(id)!;
+		run("INSERT INTO meal_plan (id, date, meal, recipe_id, household_id) VALUES ('m-trifle', '2031-01-01', 'dinner', ?, ?)", id, hid);
+		const list = shopping.ensureList(hid);
+		shopping.addRecipeToList(list, id, 1);
+
+		expect(recipes.trashRecipe(id, owner)).toBe(true);
+		expect(recipes.trashRecipe(id, owner)).toBe(false);
+		expect(recipes.getRecipe(id)).toBeNull();
+		expect(status(() => recipeFor(signedIn(owner), slug))).toBe(404);
+		expect(recipes.listRecipes(owner, { limit: 500 }).items.map((r) => r.id)).not.toContain(id);
+		expect(recipes.listRecipes(owner, { q: 'Trifle' }).total).toBe(0);
+		expect(recipes.recipeByShareToken(token)).toBeNull();
+		expect(recipes.isPublic(slug)).toBe(false);
+		expect(planEntries(hid, '2031-01-01', '2031-01-01')).toEqual([]);
+		expect(shopping.listRecipeRefs(list).map((r) => r.id)).not.toContain(id);
+		expect(existsSync(join(IMAGE_DIR, image))).toBe(true);
+
+		const trash = recipes.listTrash(hid);
+		expect(trash.map((r) => r.id)).toContain(id);
+		expect(trash.find((r) => r.id === id)).toMatchObject({ name: 'Trifle', deletedBy: 'Owner', daysLeft: recipes.TRASH_DAYS });
+		expect(recipes.trashCount(hid)).toBeGreaterThan(0);
+
+		expect(recipes.restoreRecipe(id)).toBe(true);
+		expect(recipes.restoreRecipe(id)).toBe(false);
+		const back = recipes.getRecipe(id, owner)!;
+		expect(back).toMatchObject({ slug, image, rating: 4, favorite: true });
+		expect(recipes.recipeByShareToken(token)?.id).toBe(id);
+		expect(planEntries(hid, '2031-01-01', '2031-01-01').map((m) => m.recipe_id)).toEqual([id]);
+		expect(shopping.listRecipeRefs(list).map((r) => r.id)).toContain(id);
+		expect(recipes.listTrash(hid).map((r) => r.id)).not.toContain(id);
+	});
+
+	it('keeps a trashed recipe’s slug, so restoring it never clashes', () => {
+		const first = recipes.saveRecipe({ name: 'Flan', ingredients: [], steps: [] }, { userId: owner });
+		recipes.trashRecipe(first.id, owner);
+		const second = recipes.saveRecipe({ name: 'Flan', ingredients: [], steps: [] }, { userId: owner });
+		expect(second.slug).not.toBe(first.slug);
+		recipes.restoreRecipe(first.id);
+		expect(recipes.getRecipe(first.slug)?.id).toBe(first.id);
+	});
+
+	it('purges what has been there longer than the trash keeps it', () => {
+		const old = recipes.saveRecipe({ name: 'Aspic', ingredients: [], steps: [] }, { userId: owner });
+		const recent = recipes.saveRecipe({ name: 'Jelly', ingredients: [], steps: [] }, { userId: owner });
+		const image = storeImage(old.id, PNG)!;
+		recipes.setRecipeImage(old.id, image);
+		recipes.trashRecipe(old.id, owner);
+		recipes.trashRecipe(recent.id, owner);
+		run("UPDATE recipes SET deleted_at = datetime('now', '-31 days') WHERE id = ?", old.id);
+		expect(recipes.listTrash(hid).find((r) => r.id === old.id)?.daysLeft).toBe(0);
+
+		expect(recipes.purgeExpiredTrash()).toBe(1);
+		expect(get('SELECT 1 FROM recipes WHERE id = ?', old.id)).toBeUndefined();
+		expect(existsSync(join(IMAGE_DIR, image))).toBe(false);
+		expect(recipes.getRecipe(recent.id, null, { trashed: true })?.id).toBe(recent.id);
 	});
 });
 

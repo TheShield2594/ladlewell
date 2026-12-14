@@ -1,10 +1,10 @@
 /** A plain reference page for the REST API. Public, like Mealie's /docs; it holds no data. */
 const ENDPOINTS: [string, string, string][] = [
-	['GET', '/api/recipes', 'Search and list. ?q= &favorites=1 (yours) or &favorites=<user name> (a household member’s, with their ratings) &tag= &category= &tool= (slugs) &food= (food names), each repeatable; a recipe matches any of a kind\'s values, or all of them with &tagMode=all, &categoryMode=all, &toolMode=all, &foodMode=all. &sort=recent|updated|made|name|rating|quick|random (&seed= keeps a random order across pages) &limit= &offset='],
+	['GET', '/api/recipes', 'Search and list. ?q= &favorites=1 (yours) or &favorites=<user name> (a household member’s, with their ratings) &tag= &category= &tool= (slugs) &food= (food names), each repeatable; a recipe matches any of a kind\'s values, or all of them with &tagMode=all, &categoryMode=all, &toolMode=all, &foodMode=all. &diet=vegan|vegetarian|pescatarian (vegetarian includes vegan) &without=<allergen> (repeatable: gluten, crustaceans, eggs, fish, peanuts, soy, milk, nuts, celery, mustard, sesame, sulphites, lupin, molluscs). Recipes carry allergens[] and diet, worked out from ingredient names and food records. &sort=recent|updated|made|name|rating|quick|random (&seed= keeps a random order across pages) &limit= &offset='],
 	['POST', '/api/recipes', 'Create. Send a recipe (name, ingredients[] as text lines or objects, steps[] …) or {"url": "https://…"} to import from a website'],
 	['GET', '/api/recipes/{slug}', 'One recipe with ingredients, steps, notes, nutrition, tags, extras ({"key": "value"}), your rating'],
 	['PUT', '/api/recipes/{slug}', 'Update. Fields you leave out keep their values'],
-	['DELETE', '/api/recipes/{slug}', 'Delete'],
+	['DELETE', '/api/recipes/{slug}', 'Move to the trash (restored from the Trash page, deleted for good after 30 days); ?permanent=true deletes it now'],
 	['GET', '/api/users/{user name}/favorites', 'A household member’s favorite recipes, showing their ratings (admins: anyone’s). &limit= &offset='],
 	['POST', '/api/users/{user name}/image', 'Upload a profile picture (yours; admins: anyone’s): multipart with an "image" field, or the image as the body. Up to 2 MB; crop it square first.'],
 	['DELETE', '/api/users/{user name}/image', 'Remove a profile picture.'],

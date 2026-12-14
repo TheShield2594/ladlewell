@@ -20,5 +20,8 @@ COPY --from=build /app/node_modules ./node_modules
 COPY package.json ./
 VOLUME /data
 EXPOSE 3000
+# /healthz answers once the server is up and its database reads; busybox wget is in the base image.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD wget -q -O /dev/null "http://127.0.0.1:${PORT}/healthz" || exit 1
 USER node
 CMD ["node", "build"]

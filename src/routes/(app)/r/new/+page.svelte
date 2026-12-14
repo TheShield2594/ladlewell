@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { onMount } from 'svelte';
 	import RecipeEditor from '$lib/components/RecipeEditor.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import type { RecipeDraft } from '$lib/types';
@@ -20,6 +21,9 @@
 		{ id: 'photo', label: t('From a photo'), icon: 'image' },
 		{ id: 'ask', label: t('Ask AI'), icon: 'sparkle' }
 	]);
+	let linkForm = $state<HTMLFormElement>();
+	// A link shared from another app (or the bookmarklet) is imported without another tap.
+	onMount(() => { if (data.go && !form) linkForm?.requestSubmit(); });
 	const busyEnhance = () => { busy = true; return async ({ update }: { update: () => Promise<void> }) => { await update(); busy = false; }; };
 </script>
 
@@ -37,9 +41,10 @@
 	</div>
 
 	{#if tab === 'link'}
-		<form method="POST" action="?/url" use:enhance={busyEnhance} class="card pane stack">
+		<form method="POST" action="?/url" use:enhance={busyEnhance} class="card pane stack" bind:this={linkForm}>
 			<h2>{t('Import from a website')}</h2>
 			<p class="muted">{t('Paste a recipe link. Ladlewell reads the recipe card, skips the life story, and keeps the photo.')}</p>
+			<p class="small muted">{data.ai ? t('Cooking videos work too (YouTube, TikTok, Instagram): the recipe comes from the description, the recipe page it links to, or AI reading the video’s words (on YouTube, its captions too).') : t('Cooking videos work too (YouTube, TikTok, Instagram) when the description lists the ingredients or links to the recipe.')}</p>
 			<div class="row" style="flex-wrap:nowrap">
 				<input class="input" name="url" type="url" required placeholder="https://example.com/best-ever-lasagne" value={form?.url ?? data.url} aria-label={t('Recipe URL')} />
 				<button class="btn solid" disabled={busy}>{busy ? t('Reading…') : t('Import')}</button>
@@ -53,7 +58,7 @@
 		<form method="POST" action="?/text" use:enhance={busyEnhance} class="card pane stack">
 			<h2>{t('Paste a recipe')}</h2>
 			<p class="muted">{t('From a note, an email or a PDF. A page’s HTML source or schema.org JSON works too. Ladlewell sorts it into ingredients and steps for you to check.')}</p>
-			<textarea class="textarea" name="text" rows="14" placeholder={t('Grandma’s scones\nServes 8\n\nIngredients\n350g self-raising flour\n85g butter, cubed\n...\n\nMethod\n1. Heat the oven to 220°C...')}></textarea>
+			<textarea class="textarea" name="text" rows="14" placeholder={t('Grandma’s scones\nServes 8\n\nIngredients\n350g self-raising flour\n85g butter, cubed\n...\n\nMethod\n1. Heat the oven to 220°C...')}>{data.text}</textarea>
 			{#if form?.error && form.tab === 'text'}<p class="err">{form.error}</p>{/if}
 			<div class="row">
 				<button class="btn solid" disabled={busy}>{t('Sort it out')}</button>

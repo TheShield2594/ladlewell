@@ -38,6 +38,8 @@ export const actions = {
 		};
 		setSetting('lockoutAttempts', n('lockoutAttempts', 0, 100, 5));
 		setSetting('lockoutMinutes', n('lockoutMinutes', 1, 10080, 30));
+		const cur = String(f.get('currency') ?? '').trim().toUpperCase();
+		if (/^[A-Z]{3}$/.test(cur)) setSetting('currency', cur);
 		return { saved: true };
 	},
 	brand: async ({ request, locals }) => {

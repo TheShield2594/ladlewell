@@ -10,6 +10,8 @@ import { all, get, run, tx } from './db';
 import { jsonList } from './json';
 import type { Ingredient, IngredientMeta } from '$lib/types';
 import { convertible, converterUnit } from '$lib/format';
+import { ALLERGENS, isAllergen, isDiet, type Allergen, type Diet } from '$lib/diet';
+import { NUTRIENTS, positive, type FoodFacts, type FoodPrice, type NutrientValues } from '$lib/costing';
 
 export interface FoodRecord {
 	name: string;
@@ -18,6 +20,15 @@ export interface FoodRecord {
 	label: string | null;
 	onHand: boolean;
 	substitutes: string[];
+	/** What it contains; null: worked out from its names (see $lib/diet) */
+	allergens: Allergen[] | null;
+	/** The most restrictive diet it fits; null: worked out from its names */
+	diet: Diet | null;
+	/** Cost and nutrition (see $lib/costing) */
+	price: FoodPrice | null;
+	per100g: NutrientValues | null;
+	gramsEach: number | null;
+	gramsPerMl: number | null;
 }
 
 export interface UnitRecord {
@@ -37,12 +48,54 @@ export interface LabelRecord {
 const clean = (s: unknown) => String(s ?? '').trim().replace(/\s+/g, ' ');
 const key = (s: string) => s.trim().toLowerCase();
 
-type FoodRow = { name: string; plural: string | null; aliases: string; label: string | null; on_hand: number; substitutes: string };
+type FoodRow = {
+	name: string; plural: string | null; aliases: string; label: string | null; on_hand: number; substitutes: string; allergens: string | null; diet: string | null;
+	price: string | null; nutrition: string | null; grams_each: number | null; grams_per_ml: number | null;
+};
 type UnitRow = { name: string; plural: string | null; abbreviation: string | null; use_abbreviation: number; fraction: number; aliases: string };
 
 const toFood = (r: FoodRow): FoodRecord => ({
-	name: r.name, plural: r.plural || null, aliases: jsonList(r.aliases, { trim: true }), label: r.label || null, onHand: !!r.on_hand, substitutes: jsonList(r.substitutes, { trim: true })
+	name: r.name, plural: r.plural || null, aliases: jsonList(r.aliases, { trim: true }), label: r.label || null, onHand: !!r.on_hand, substitutes: jsonList(r.substitutes, { trim: true }),
+	allergens: r.allergens == null ? null : jsonList(r.allergens).filter(isAllergen), diet: isDiet(r.diet) ? r.diet : null,
+	price: readPrice(r.price), per100g: readNutrients(r.nutrition), gramsEach: r.grams_each || null, gramsPerMl: r.grams_per_ml || null
 });
+
+function parse(s: string | null): unknown {
+	try {
+		return s ? JSON.parse(s) : null;
+	} catch {
+		return null;
+	}
+}
+
+/** A price from a stored value or a form: an amount for a quantity of a unit (no unit: per piece). */
+export function readPrice(v: unknown): FoodPrice | null {
+	const o = (typeof v === 'string' ? parse(v) : v) as Record<string, unknown> | null;
+	const amount = positive(o?.amount);
+	if (!o || amount == null) return null;
+	const unit = clean(o.unit) || null;
+	return { amount, quantity: positive(o.quantity) || 1, unit };
+}
+
+/** Nutrition per 100 g from a stored value or a form: only the known nutrients, as numbers. Nothing: null. */
+export function readNutrients(v: unknown): NutrientValues | null {
+	const o = (typeof v === 'string' ? parse(v) : v) as Record<string, unknown> | null;
+	if (!o || typeof o !== 'object') return null;
+	const out: NutrientValues = {};
+	for (const k of NUTRIENTS) {
+		const n = positive(o[k]);
+		if (n != null) out[k] = n;
+	}
+	return Object.keys(out).length ? out : null;
+}
+
+/** What costing needs to know about a food, from its record. */
+export function foodFacts(name: string | null | undefined): FoodFacts {
+	const r = foodRecord(name);
+	// The price's unit in a spelling the converter knows, like the ingredient's ("Gramm" → "g").
+	const price = r?.price ? { ...r.price, unit: physicalUnit(r.price.unit) } : null;
+	return { price, per100g: r?.per100g ?? null, gramsEach: r?.gramsEach ?? null, gramsPerMl: r?.gramsPerMl ?? null };
+}
 const toUnit = (r: UnitRow): UnitRecord => ({
 	name: r.name, plural: r.plural || null, abbreviation: r.abbreviation || null, useAbbreviation: !!r.use_abbreviation, fraction: !!r.fraction, aliases: jsonList(r.aliases, { trim: true })
 });
@@ -50,7 +103,12 @@ const toUnit = (r: UnitRow): UnitRecord => ({
 /* ---------- lookup cache: every name a record goes by → the record ---------- */
 
 let cache: { foods: Map<string, FoodRecord>; units: Map<string, UnitRecord>; unitsExact: Map<string, UnitRecord>; unitsPhysical: Map<string, UnitRecord>; physicalSpelling: Map<string, string>; abbrevKeys: Set<string> } | null = null;
-export const invalidate = () => (cache = null);
+/** Bumped whenever food or unit records change, so what's derived from them (recipes' allergens) knows to refresh. */
+export let foodsVersion = 0;
+export const invalidate = () => {
+	cache = null;
+	foodsVersion++;
+};
 
 function lookup() {
 	if (cache) return cache;
@@ -182,6 +240,11 @@ export const unitRecords = () => all<UnitRow>('SELECT * FROM units ORDER BY name
 export const labels = () => all<LabelRecord>('SELECT name, color FROM labels ORDER BY name COLLATE NOCASE');
 export const labelColors = () => Object.fromEntries(labels().filter((l) => l.color).map((l) => [l.name, l.color!])) as Record<string, string>;
 
+/** A food without a record: every detail unset. */
+export const EMPTY_FOOD: Omit<FoodRecord, 'name'> = {
+	plural: null, aliases: [], label: null, onHand: false, substitutes: [], allergens: null, diet: null, price: null, per100g: null, gramsEach: null, gramsPerMl: null
+};
+
 const splitList = (v: unknown) =>
 	[...new Set(String(v ?? '').split(/[;\n]/).map(clean).filter(Boolean))].slice(0, 50);
 
@@ -191,19 +254,30 @@ export function saveFood(name: string, patch: Partial<Omit<FoodRecord, 'name'>> 
 	const cur = get<FoodRow>('SELECT * FROM foods WHERE name = ?', n);
 	const p = patch as Record<string, unknown>;
 	const val = <T>(k: string, from: (v: unknown) => T, fallback: T): T => (k in p ? from(p[k]) : fallback);
-	const f = cur ? toFood(cur) : { name: n, plural: null, aliases: [], label: null, onHand: false, substitutes: [] };
+	const f: FoodRecord = cur ? toFood(cur) : { name: n, ...EMPTY_FOOD };
 	const arr = (v: unknown) => (Array.isArray(v) ? v.map(clean).filter(Boolean) : splitList(v));
 	const next = {
 		plural: val('plural', (v) => clean(v) || null, f.plural),
 		aliases: val('aliases', arr, f.aliases),
 		label: val('label', (v) => clean(v) || null, f.label),
 		onHand: val('onHand', (v) => v === true || v === 'on' || v === '1', f.onHand),
-		substitutes: val('substitutes', arr, f.substitutes)
+		substitutes: val('substitutes', arr, f.substitutes),
+		// null (or "auto") goes back to working it out from the name
+		allergens: val('allergens', (v) => (v == null || v === 'auto' ? null : (Array.isArray(v) ? v : String(v).split(',')).map((x) => String(x).trim()).filter(isAllergen)), f.allergens),
+		diet: val('diet', (v) => (isDiet(String(v ?? '')) ? (String(v) as Diet) : null), f.diet),
+		price: val('price', readPrice, f.price),
+		per100g: val('per100g', readNutrients, f.per100g),
+		gramsEach: val('gramsEach', (v) => positive(v) || null, f.gramsEach),
+		gramsPerMl: val('gramsPerMl', (v) => positive(v) || null, f.gramsPerMl)
 	};
 	tx(() => {
 		run(
-			'INSERT INTO foods (name, plural, aliases, label, on_hand, substitutes) VALUES (?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET plural = excluded.plural, aliases = excluded.aliases, label = excluded.label, on_hand = excluded.on_hand, substitutes = excluded.substitutes',
-			cur?.name ?? n, next.plural, JSON.stringify(next.aliases), next.label, next.onHand, JSON.stringify(next.substitutes)
+			`INSERT INTO foods (name, plural, aliases, label, on_hand, substitutes, allergens, diet, price, nutrition, grams_each, grams_per_ml) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+			 ON CONFLICT(name) DO UPDATE SET plural = excluded.plural, aliases = excluded.aliases, label = excluded.label, on_hand = excluded.on_hand, substitutes = excluded.substitutes,
+			 allergens = excluded.allergens, diet = excluded.diet, price = excluded.price, nutrition = excluded.nutrition, grams_each = excluded.grams_each, grams_per_ml = excluded.grams_per_ml`,
+			cur?.name ?? n, next.plural, JSON.stringify(next.aliases), next.label, next.onHand, JSON.stringify(next.substitutes),
+			next.allergens ? JSON.stringify(ALLERGENS.filter((a) => next.allergens!.includes(a))) : null, next.diet,
+			next.price ? JSON.stringify(next.price) : null, next.per100g ? JSON.stringify(next.per100g) : null, next.gramsEach, next.gramsPerMl
 		);
 		if (next.label) run('INSERT OR IGNORE INTO labels (name) VALUES (?)', next.label);
 	});

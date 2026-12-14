@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { getRecipe, removeRecipe, saveRecipe } from '$lib/server/recipes';
+import { getRecipe, purgeRecipe, saveRecipe, trashRecipe } from '$lib/server/recipes';
 import { recipeFor } from '$lib/server/recipe-access';
 import { emit } from '$lib/server/webhooks';
 
@@ -16,8 +16,10 @@ export const PUT = async ({ params, locals, request }) => {
 };
 export const PATCH = PUT;
 
-export const DELETE = ({ params, locals }) => {
+/** Move a recipe to the trash; with ?permanent=true, delete it for good. */
+export const DELETE = ({ params, locals, url }) => {
 	const r = recipeFor(locals, params.slug, { edit: true });
-	removeRecipe(r.id);
+	if (url.searchParams.get('permanent') === 'true') purgeRecipe(r.id);
+	else trashRecipe(r.id, locals.user!.id);
 	return new Response(null, { status: 204 });
 };

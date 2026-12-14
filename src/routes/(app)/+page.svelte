@@ -12,7 +12,7 @@
 
 	import { enhance } from '$app/forms';
 	let { data, form } = $props();
-	const bf = $derived(form as { bulkDone?: string; bulkError?: string } | null);
+	const bf = $derived(form as { bulkDone?: string; bulkError?: string; trashed?: string[] } | null);
 	let selecting = $state(false);
 	let selected = $state<string[]>([]);
 	let bulkOp = $state('tag');
@@ -42,7 +42,7 @@
 	type Kind = 'category' | 'tag' | 'tool' | 'food';
 	const KINDS: Kind[] = ['category', 'tag', 'tool', 'food'];
 
-	function setList(k: Kind, values: string[]) {
+	function setList(k: Kind | 'without', values: string[]) {
 		const u = new URL(location.href);
 		u.searchParams.delete(k);
 		for (const v of values) u.searchParams.append(k, v);
@@ -51,7 +51,7 @@
 	}
 	function clearFilters() {
 		const u = new URL(location.href);
-		for (const k of ['q', 'favorites', ...KINDS, ...KINDS.map((k) => `${k}Mode`)]) u.searchParams.delete(k);
+		for (const k of ['q', 'favorites', 'diet', 'without', ...KINDS, ...KINDS.map((k) => `${k}Mode`)]) u.searchParams.delete(k);
 		q = '';
 		goto(u.pathname + u.search, { keepFocus: true, noScroll: true });
 	}
@@ -73,6 +73,20 @@
 <svelte:head><title>{t('Recipes')} · Ladlewell</title></svelte:head>
 
 <div class="page stack" style="gap:34px">
+	{#if data.trashed || bf?.trashed?.length}
+		<form class="undo card row" method="POST" action="/trash?/restore" role="status">
+			<!-- A bulk delete on this page is newer than the one the address names. -->
+			{#if bf?.trashed?.length}
+				<span>{bf.bulkDone}</span>
+				{#each bf.trashed as id (id)}<input type="hidden" name="id" value={id} />{/each}<input type="hidden" name="next" value="/" />
+			{:else if data.trashed}
+				<span>{t('“{name}” is in the trash.', { name: data.trashed.name })}</span>
+				<input type="hidden" name="id" value={data.trashed.id} /><input type="hidden" name="next" value="/r/{data.trashed.slug}" />
+			{/if}
+			<button class="btn sm solid"><Icon name="reset" size={15} /> {t('Undo')}</button>
+			<a class="btn sm ghost" href="/trash">{t('Open the trash')}</a>
+		</form>
+	{/if}
 	{#if !data.filtered}
 		<section class="hello">
 			<div class="stack" style="gap:10px">
@@ -178,7 +192,6 @@
 
 {#if selecting}
 	<form class="bulkbar card" method="POST" action="?/bulk" use:enhance={({ formData, cancel }) => {
-		if (bulkOp === 'delete' && !confirm(tn('Delete {n} recipe? This can’t be undone.', 'Delete {n} recipes? This can’t be undone.', selected.length))) return cancel();
 		if (bulkOp === 'export') { cancel(); location.href = `/api/export?ids=${selected.join(',')}`; return; }
 		formData.set('ids', selected.join(','));
 		return async ({ update }) => { await update(); selected = []; };
@@ -203,6 +216,8 @@
 {/if}
 
 <style>
+	.undo { gap: 10px; flex-wrap: wrap; padding: 10px 14px; }
+	.undo span { flex: 1 1 200px; }
 	.selwrap { position: relative; }
 	.selhit { position: absolute; inset: 0; border: 2px solid transparent; border-radius: var(--r-lg); background: transparent; cursor: pointer; display: flex; align-items: flex-start; justify-content: flex-end; padding: 12px; }
 	.selwrap.on .selhit { border-color: var(--text); background: color-mix(in srgb, var(--ember) 8%, transparent); }

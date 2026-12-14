@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { extractFromHtml, findRecipeNodes, normalizeSchemaRecipe, scrapeUrl } from '$lib/server/importers/schemaorg';
+import { extractFromHtml, findRecipeNodes, normalizeSchemaRecipe } from '$lib/server/importers/schemaorg';
+import { importFromUrl } from '$lib/server/importers/video';
 import { aiEnabled, recipeFromImages, recipeFromPrompt, recipeFromText } from '$lib/server/ai';
 import { sniffImage, MIME } from '$lib/server/images';
 import { attachImage, saveRecipe, slugForSource } from '$lib/server/recipes';
@@ -9,6 +10,7 @@ import { startImport } from '$lib/server/importers';
 import { parseRecipeText } from '$lib/server/text-recipe';
 import { localT } from '$lib/i18n/core';
 import { form } from '$lib/server/form';
+import { sharedImport } from '$lib/share-target';
 
 const validUrl = (s: string) => {
 	try {
@@ -19,7 +21,26 @@ const validUrl = (s: string) => {
 	}
 };
 
-export const load = ({ url }) => ({ tab: url.searchParams.get('tab') ?? 'link', url: url.searchParams.get('url') ?? '', ai: aiEnabled() });
+/**
+ * `tab` and `url` pre-fill the page. The phone's Share menu (the manifest's share_target) and the bookmarklet
+ * land here too, with `title`/`text`/`url` or `go=1`: words are pasted, and a link is put in the box.
+ * The link is imported straight away only when the person opened this page themselves (the Share menu, the
+ * address bar or a link on this site); one followed from another site waits for them to press Import, so a
+ * page elsewhere can't add recipes to someone's library.
+ */
+export const load = ({ url, request }) => {
+	const p = url.searchParams;
+	const ai = aiEnabled();
+	const site = request.headers.get('sec-fetch-site');
+	const ownNavigation = site === 'none' || site === 'same-origin';
+	// The Share menu leaves out fields it has nothing for, so a launch may carry only `url`.
+	if (p.has('title') || p.has('text') || p.get('go') === '1' || (p.has('url') && ownNavigation)) {
+		const shared = sharedImport({ url: p.get('url'), text: p.get('text'), title: p.get('title') });
+		if (shared && 'url' in shared) return { tab: 'link', url: shared.url, text: '', go: ownNavigation, ai };
+		if (shared) return { tab: 'text', url: '', text: shared.text, go: false, ai };
+	}
+	return { tab: p.get('tab') ?? 'link', url: p.get('url') ?? '', text: '', go: false, ai };
+};
 
 /** Pasted JSON-LD or a page's HTML source goes through the same reader as links; anything else is plain text. */
 function fromPaste(text: string) {
@@ -54,7 +75,7 @@ export const actions = {
 		if (dupe && f.text('force') !== '1') return fail(409, { tab: 'link', url, dupe, error: t('You already have this one.') });
 		let scraped;
 		try {
-			scraped = await scrapeUrl(url);
+			scraped = await importFromUrl(url);
 		} catch (e) {
 			return fail(422, { tab: 'link', url, error: (e as Error).message });
 		}
@@ -76,7 +97,7 @@ export const actions = {
 				recipes: (async function* () {
 					for (const url of urls) {
 						try {
-							const s = await scrapeUrl(url);
+							const s = await importFromUrl(url);
 							yield { externalId: url, draft: s.draft, image: s.imageUrl ? () => fetchImage(s.imageUrl!) : null };
 						} catch (e) {
 							yield { failed: `${url}: ${(e as Error).message}` };

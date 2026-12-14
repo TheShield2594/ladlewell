@@ -9,6 +9,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Fork feature | Status | Notes |
 | --- | --- | --- |
 | Create from URL (schema.org / JSON-LD scraper) | ✅ | Handles `@graph`, HowToSection, microdata fallback, and duplicate-URL warnings |
+| Import from videos | ✅ | Not in the fork. YouTube (watch, youtu.be, Shorts), TikTok and Instagram links, in the link box, bulk import, the share menu and the API: the recipe comes from the description, a recipe page it links to, or (with AI) the title, description and captions. `YOUTUBE_API_KEY` is optional, for servers YouTube turns away |
 | Bulk URL import | ✅ | Runs in the background with a progress page |
 | Create manually | ✅ | Text-first editor: one ingredient per line, `## Section` headers, live parse preview |
 | Create from pasted text / HTML | ✅ | Plain text, a page's HTML source, or schema.org JSON. "Tidy with AI" when a provider is set |
@@ -18,13 +19,15 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Recipe zip import | ✅ | Mealie export zip |
 | Edit recipe | ✅ | |
 | Duplicate recipe | ✅ | Opens the copy in the editor |
-| Delete recipe | ✅ | |
+| Delete recipe | ✅ | Goes to a trash for 30 days (Undo right after, Restore or delete for good from **Trash**); the API's `DELETE` does the same, `?permanent=true` skips it |
 | Photo upload / replace | ✅ | Upload, or fetched from the source page |
 | Recipe assets (attachments) | ✅ | Up to 50 MB each; PDFs, images and video open in the browser, everything else downloads |
 | Ingredient sections | ✅ | |
 | Parsed ingredients (qty / unit / food / note) | ✅ | Rule-based parser. Mealie's parsed data is kept as-is |
 | Ingredient parser page (NLP / brute / AI) | ✅ | ⋯ → Parse & link ingredients: edit amount / unit / food / note per line, re-parse a line or all by rules, or parse with AI. Lines without a food are highlighted |
 | Foods / units / labels management | ✅ | Organize → Foods & aisles / Units / Aisles: rename or merge everywhere at once. Foods have a plural, other names, an aisle, “always on hand” and substitutes; units have a plural, an abbreviation (shown or not), other names and fraction or decimal display; aisles have colours. Plurals, other names and abbreviations are read as the record when parsing and when merging list items. **Add defaults** seeds common foods, units and aisles in each supported language |
+| Recipe cost and estimated nutrition | ✅ | Not in the fork. Food records hold a price (amount for a quantity and unit, in the currency set in Settings → Site), nutrition per 100 g (by hand or from USDA FoodData Central), the weight of one piece and of 1 ml; recipe pages show cost per serving and in all, and estimated nutrition when the recipe has none, with how many ingredients each covers |
+| Allergens and diets | ✅ | Not in the fork. Worked out from ingredient names (English) and food records (Organize → Foods: diet, allergens by hand); shown on each recipe and filterable in the library and API (`diet=`, `without=`). Labelled as a guide, not a label |
 | Unit conversion / standard units | ✅ | As written / Metric / US switch on every recipe, remembered per device |
 | Referenced sub-recipes | ✅ | Write `[[Recipe name]]` in an ingredient line. Mealie, Chowdown and Cook'n references link up on import; recipes show "Used in" |
 | Ingredient ↔ step linking | ✅ | Pick each step's ingredients on the parser page (or guess from the text). They show under the step and in cook mode, survive edits, and come over from Mealie's `ingredientReferences` |
@@ -132,7 +135,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | --- | --- | --- |
 | Light and dark themes | ✅ | Auto, light or dark, with no flash on load |
 | Sidebar on desktop, compact bar on phones | ✅ | Plus a bottom tab bar on phones |
-| Installable PWA | ✅ | Service worker: recipes you've opened work offline; cleared on sign-out. PNG home-screen icons and full-screen mode on iPhone (apple-touch-icon, web-app meta, safe areas) |
+| Installable PWA | ✅ | Share target: on Android, sharing a page or text to Ladlewell imports it (a bookmarklet in Settings does the same elsewhere). Service worker: recipes you've opened work offline; cleared on sign-out. PNG home-screen icons and full-screen mode on iPhone (apple-touch-icon, web-app meta, safe areas) |
 | Translations (35+ languages) | 🟡 | 16 languages: English, Deutsch, Español, Français, Italiano, Nederlands, Português, Polski, Čeština, Magyar, Svenska, Dansk, Norsk bokmål, Українська, 日本語, 简体中文; per-person choice or the browser's language. Fewer than Mealie's 35+; more can be added as one JSON file each (`node scripts/i18n.mjs --missing <code>` lists the keys) |
 | Full REST API | ✅ | Recipes, meal plans, lists, pantry, export, imports. Reference at `/api/docs`. Not every admin screen has an endpoint |
 
@@ -162,6 +165,7 @@ An audit of the fork's own pages and API routers (not this file) found these, ro
 | Recipe and cookbook PDF downloads | ✅ | `/r/{slug}/pdf` (⋯ → Download PDF) and `/cookbooks/{slug}/pdf` (**PDF** on a cookbook): title page, linked contents with page numbers and PDF bookmarks, one recipe per page. Photos are included when they're JPEG or PNG (WebP photos, as Mealie stores them, are left out); text outside Western European alphabets is left out |
 | Finer permissions (can invite / manage / organize) | ✅ | Per person (Settings → Household → **Permissions**): *invite people* (invite links to their own household), *manage household* (members' permissions, recipe defaults and invites in their household), *organize* (categories, tags, tools) and *manage data* (foods, units, aisles). Admins have them all and edit anyone's; household managers edit non-admins in their household. Members keep organizing and managing data as before; inviting and managing the household start off. Webhooks stay admin-only |
 | Profile pictures | ✅ | Settings → You: upload, crop to a square (drag, zoom, arrow keys) and remove. Shown in the sidebar, the members list, recipe journal comments and the timeline; initials otherwise. `POST`/`DELETE /api/users/{user name}/image` (yours; admins: anyone's) |
+| Two-step sign-in (authenticator app) | ✅ | Not in the fork. Settings → You: scan a QR code, confirm a code, get ten recovery codes. Password sign-in (local and LDAP) then asks for a code; each code works once, wrong ones count toward the lockout, and a password reset still asks for it. Admins can turn it off for someone who lost their phone (Household). OIDC and proxy sign-in are left to the provider |
 | Sign-in lockout after failed attempts, admin unlock | ✅ | After 5 wrong passwords in a row (Settings → Site; 0 turns it off) an account is locked for 30 minutes, and isn't even tried meanwhile. Admins (and household managers, for their household) **Unlock** it in Household; a good sign-in or a password reset clears the count. OIDC sign-in isn't affected |
 | Sign-in from a trusted reverse-proxy header | ✅ | `REVERSE_PROXY_TRUSTED_PROXIES` (addresses or CIDR ranges) turns it on; the user header (`Remote-User` by default; email, name and groups headers too) is only believed on connections straight from those addresses. Accounts are made or linked by email like OIDC, with optional user and admin groups. Any page signs in; `/auth/reverse-proxy` does it explicitly; sign-out can go to the proxy's logout page |
 | AI: several providers, custom headers, prompt overrides | ✅ | Settings → AI: any number of OpenAI-compatible providers, each with extra headers, extra request parameters and a timeout; a provider per task (ingredient parsing, text import and Create with AI, photos). Every prompt can be edited and reset. `/api/admin/ai-providers` and `/api/admin/prompts/{name}`; `AI_*` env vars add a read-only provider |

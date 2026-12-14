@@ -33,6 +33,6 @@ export function resolveFavorites<Q extends ListQuery & { favoritesOf?: string | 
 export const ratingsOf = (userId: string) =>
 	all<{ recipeId: string; slug: string; name: string; rating: number | null; favorite: number }>(
 		`SELECT r.id AS recipeId, r.slug, r.name, ur.rating, ur.favorite FROM user_recipes ur JOIN recipes r ON r.id = ur.recipe_id
-		 WHERE ur.user_id = ? AND (ur.favorite = 1 OR ur.rating > 0) ORDER BY r.name COLLATE NOCASE`,
+		 WHERE ur.user_id = ? AND (ur.favorite = 1 OR ur.rating > 0) AND r.deleted_at IS NULL ORDER BY r.name COLLATE NOCASE`,
 		userId
 	).map((x) => ({ ...x, favorite: !!x.favorite }));

@@ -10,7 +10,8 @@ import {
 import { emailTaken } from '$lib/server/accounts';
 import { findMember, memberList, moveMember, openInvites, removeMember, revokeInvite, setAdmin, temporaryPassword } from '$lib/server/members';
 import { RECIPE_SWITCHES } from '$lib/types';
-import { recipeIdsOf, removeRecipe } from '$lib/server/recipes';
+import { purgeRecipe, recipeIdsOf } from '$lib/server/recipes';
+import { disableTwoFactor } from '$lib/server/two-factor';
 import { canEditPermissions, createInvite, createReset, createUser, permissionsOf, PERMISSIONS, setPermissions, unlockUser, usernameProblem } from '$lib/server/auth';
 
 export const load = ({ locals }) => {
@@ -91,6 +92,15 @@ export const actions = {
 		unlockUser(id);
 		return { unlocked: id };
 	},
+	// For someone who lost both their phone and their recovery codes. Guarded like Unlock.
+	twoFactorOff: async ({ request, locals }) => {
+		const id = (await form(request)).text('id');
+		const target = findMember(id);
+		if (!target) return fail(404);
+		if (!canEditPermissions(locals.user!, target) || id === locals.user!.id) return refuse(locals);
+		disableTwoFactor(id);
+		return { twoFactorOff: id };
+	},
 	reset: async ({ request, url, locals }) => {
 		if (!locals.user!.isAdmin) return refuse(locals);
 		const f = await form(request);
@@ -151,7 +161,7 @@ export const actions = {
 		const ownRecipes = householdPreferences(id).separateLibrary ? recipeIdsOf(id) : [];
 		const result = deleteHousehold(id);
 		// A separate library goes with its household rather than spilling into everyone's.
-		if (result === 'deleted') for (const r of ownRecipes) removeRecipe(r);
+		if (result === 'deleted') for (const r of ownRecipes) purgeRecipe(r);
 		if (result === 'first') return fail(400, { householdError: t('The first household can’t be deleted.') });
 		if (result === 'occupied') return fail(400, { householdError: t('Move its members to another household first.') });
 	},

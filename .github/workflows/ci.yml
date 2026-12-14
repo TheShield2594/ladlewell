@@ -35,3 +35,35 @@ jobs:
         run: node scripts/i18n.mjs --check
       - name: Build
         run: npm run build
+
+  # Drives the built app in a real browser through the journeys in .cursor/skills/verify-ladlewell:
+  # each one launches a fresh instance, clicks through a feature and reads the result back over the API.
+  journeys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Playwright isn't a project dependency: the journeys load it like require() does, through NODE_PATH.
+      - name: Install Playwright and Chromium
+        run: |
+          npm install -g playwright@1.63.0
+          npx -y playwright@1.63.0 install --with-deps chromium
+          echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
+      - name: Run journeys
+        run: .cursor/skills/verify-ladlewell/scripts/run-journeys.sh
+      - name: Keep the evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: journey-evidence
+          path: .verify/*/evidence
+          # .verify is a hidden folder, which upload-artifact leaves out unless told otherwise.
+          include-hidden-files: true
+          retention-days: 7
