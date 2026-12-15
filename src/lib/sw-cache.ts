@@ -1,0 +1,38 @@
+/** Shared by the service worker and the pages that read its caches (the offline page, Settings). */
+
+export const CACHES = { pages: 'pages', images: 'images' } as const;
+
+/** Served when a page you haven't opened before is asked for with no connection. */
+export const OFFLINE_PAGE = '/offline';
+
+/** SvelteKit's query parameter naming which parts of a page's data the client wants fresh, as 0s and 1s. */
+export const INVALIDATED = 'x-sveltekit-invalidated';
+
+export const isDataPath = (pathname: string) => pathname.endsWith('/__data.json');
+
+/**
+ * Whether a saved data answer (`have`) can stand in for a request (`want`): the same page and query, and
+ * every part the request asks for is in the answer. Extra parts are fine; the client just uses them.
+ */
+export function coversRequest(have: URL, want: URL): boolean {
+	if (have.pathname !== want.pathname || !isDataPath(want.pathname)) return false;
+	const h = have.searchParams.get(INVALIDATED) ?? '';
+	const w = want.searchParams.get(INVALIDATED) ?? '';
+	if (h.length !== w.length || [...w].some((bit, i) => bit === '1' && h[i] !== '1')) return false;
+	const rest = (u: URL) => {
+		const q = new URLSearchParams(u.search);
+		q.delete(INVALIDATED);
+		q.sort();
+		return q.toString();
+	};
+	return rest(have) === rest(want);
+}
+
+/**
+ * The page a saved request is for: `/r/soup/__data.json?…` and `/r/soup` are both `/r/soup`.
+ * Used to tell which recipes can be opened offline.
+ */
+export function pagePath(url: URL): string {
+	const p = isDataPath(url.pathname) ? url.pathname.slice(0, -'/__data.json'.length) || '/' : url.pathname;
+	return p.length > 1 ? p.replace(/\/$/, '') : p;
+}

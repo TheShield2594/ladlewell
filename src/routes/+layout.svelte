@@ -1,6 +1,9 @@
 <script lang="ts">
 	import '../app.css';
+	import { onMount } from 'svelte';
+	import { startPwa } from '$lib/pwa.svelte';
 	let { children, data } = $props();
+	onMount(startPwa);
 </script>
 
 <svelte:head>

@@ -10,7 +10,7 @@
 		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
 		<meta name="format-detection" content="telephone=no" />
 		<link rel="manifest" href="/manifest.webmanifest" />
-		<script>(function(){var m=document.cookie.match(/(?:^|; )theme=(\w+)/);var t=m?m[1]:"auto";var d=t==="dark"||(t==="auto"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light"})()</script>
+		<script>(function(){var m=document.cookie.match(/(?:^|; )theme=(\w+)/);var t=m?m[1]:"auto";var d=t==="dark"||(t==="auto"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light";if(t!=="auto")document.querySelectorAll('meta[name="theme-color"]').forEach(function(e){e.content=d?"#171311":"#F5E2D4"});addEventListener("beforeinstallprompt",function(e){window.__installPrompt=e})})()</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

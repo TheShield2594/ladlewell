@@ -2,7 +2,11 @@
 	import { t } from '$lib/i18n';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
+	import { onMount } from 'svelte';
+	import { clearOffline } from '$lib/pwa.svelte';
 	let { data, form: rawForm } = $props();
+	// Whoever signs in next on this device starts without the last person's offline copies.
+	onMount(() => { if (navigator.onLine) clearOffline(); });
 	const form = $derived(rawForm as { email?: string; error?: string; codeStep?: boolean } | null);
 	const next = $derived(page.url.searchParams.get('next'));
 </script>

@@ -135,7 +135,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | --- | --- | --- |
 | Light and dark themes | ✅ | Auto, light or dark, with no flash on load |
 | Sidebar on desktop, compact bar on phones | ✅ | Plus a bottom tab bar on phones |
-| Installable PWA | ✅ | Share target: on Android, sharing a page or text to Ladlewell imports it (a bookmarklet in Settings does the same elsewhere). Service worker: recipes you've opened work offline; cleared on sign-out. PNG home-screen icons and full-screen mode on iPhone (apple-touch-icon, web-app meta, safe areas) |
+| Installable PWA | ✅ | Share target: on Android, sharing a page or text to Ladlewell imports it (a bookmarklet in Settings does the same elsewhere). Service worker: recipes you've opened work offline (the saved copy shows after 4 s on a weak signal), an offline page lists what this device can open, and everything is cleared on sign-out. Install button and storage in Settings → On this device; localized manifest with screenshots and shortcuts; new versions load on the next page change. PNG home-screen icons and full-screen mode on iPhone (apple-touch-icon, web-app meta, safe areas) |
 | Translations (35+ languages) | 🟡 | 16 languages: English, Deutsch, Español, Français, Italiano, Nederlands, Português, Polski, Čeština, Magyar, Svenska, Dansk, Norsk bokmål, Українська, 日本語, 简体中文; per-person choice or the browser's language. Fewer than Mealie's 35+; more can be added as one JSON file each (`node scripts/i18n.mjs --missing <code>` lists the keys) |
 | Full REST API | ✅ | Recipes, meal plans, lists, pantry, export, imports. Reference at `/api/docs`. Not every admin screen has an endpoint |
 

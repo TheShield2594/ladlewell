@@ -37,7 +37,9 @@
 		sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z',
 		filter: 'M4 5h16l-6 7v6l-4 2v-8L4 5z',
 		grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
-		journal: 'M6 3h11a2 2 0 0 1 2 2v16l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1zM9 8h6M9 12h6'
+		journal: 'M6 3h11a2 2 0 0 1 2 2v16l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1zM9 8h6M9 12h6',
+		'cloud-off': 'M3 3l18 18M8.5 6.6A6 6 0 0 1 17.6 10H18a4 4 0 0 1 2.8 6.8M17 19H7a5 5 0 0 1-1.6-9.7',
+		phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2'
 	};
 	let { name, size = 20, stroke = 1.6, fill = false, class: cls = '' }: { name: string; size?: number; stroke?: number; fill?: boolean; class?: string } = $props();
 </script>
