@@ -2,7 +2,7 @@
  * The installed-app side of Ladlewell in the browser: the install prompt, whether we're online, update
  * checks for the service worker, and which recipes this device can open offline.
  */
-import { CACHES, isWholeData, OFFLINE_PAGE, pagePath } from '$lib/sw-cache';
+import { CACHES, OFFLINE_PAGE, pagePath, servesPlainLink } from '$lib/sw-cache';
 
 interface InstallPrompt extends Event {
 	prompt(): Promise<void>;
@@ -95,7 +95,7 @@ export async function savedRecipes(): Promise<{ slug: string; name: string }[]> 
 		return [];
 	}
 	const keys = (await (await caches.open(CACHES.pages)).keys()).map((k) => new URL(k.url));
-	const saved = new Set(keys.filter(isWholeData).map(pagePath));
+	const saved = new Set(keys.filter(servesPlainLink).map(pagePath));
 	return list.filter((r) => saved.has(`/r/${r.slug}`));
 }
 

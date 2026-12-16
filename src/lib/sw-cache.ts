@@ -61,3 +61,24 @@ export function latestWins() {
 		}
 	};
 }
+
+/** Whole data for exactly this page with no other query, so it serves a plain link to it (`/r/soup`). */
+export function servesPlainLink(url: URL): boolean {
+	if (!isWholeData(url)) return false;
+	const q = new URLSearchParams(url.search);
+	q.delete(INVALIDATED);
+	return q.size === 0;
+}
+
+/**
+ * Writes `res` under `key` only if no clear happened since `gen` was read, and takes it back if a clear
+ * happened while the write was finishing (a cache write commits only once the whole body has arrived,
+ * which can be after the clear ran).
+ */
+export async function putIfCurrent(cache: Pick<Cache, 'put' | 'delete'>, key: RequestInfo, res: Response, gen: number, current: () => number): Promise<boolean> {
+	if (gen !== current()) return false;
+	await cache.put(key, res);
+	if (gen === current()) return true;
+	await cache.delete(key);
+	return false;
+}

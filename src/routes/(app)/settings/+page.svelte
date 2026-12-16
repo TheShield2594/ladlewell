@@ -112,9 +112,9 @@
 	{:else}
 		<p class="muted">{t('To install it as an app, choose Install or Add to Home screen in your browser’s menu.')}</p>
 	{/if}
-	{#if stored?.bytes}
+	{#if stored?.bytes || clearFailed}
 		<div class="row">
-			<span class="muted small grow" role="status">{cleared ? t('Offline copies cleared.') : clearFailed ? t('Couldn’t clear the offline copies. Try again.') : t('Saved for offline use: {size}.', { size: size(stored.bytes) })}</span>
+			<span class="muted small grow" role="status">{cleared ? t('Offline copies cleared.') : clearFailed ? t('Couldn’t clear the offline copies. Try again.') : t('Saved for offline use: {size}.', { size: size(stored?.bytes ?? 0) })}</span>
 			<button class="btn sm ghost" onclick={forget} disabled={cleared}>{t('Clear offline copies')}</button>
 		</div>
 	{/if}

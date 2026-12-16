@@ -3,7 +3,9 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 import { build, files, version } from '$service-worker';
-import { coversRequest, INVALIDATED, isDataPath, latestWins, OFFLINE_PAGE, CACHES } from '$lib/sw-cache';
+import { coversRequest, INVALIDATED, isDataPath, latestWins, OFFLINE_PAGE, CACHES, putIfCurrent } from '$lib/sw-cache';
+
+const currentGeneration = () => generation;
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 const SHELL = `shell-${version}`;
@@ -81,7 +83,7 @@ async function cacheFirst(e: FetchEvent, req: Request) {
 	const res = await fetch(req);
 	if (res.ok && res.type === 'basic') {
 		const copy = res.clone();
-		e.waitUntil((async () => { if (gen === generation) await c.put(req, copy); await trim(IMAGES); })());
+		e.waitUntil((async () => { await putIfCurrent(c, req, copy, gen, currentGeneration); await trim(IMAGES); })());
 	}
 	return res;
 }
@@ -137,10 +139,9 @@ async function save(cache: Cache, req: Request, url: URL, res: Response, data: b
 	if (data) {
 		// A signed-out data request answers 200 with a redirect inside; keep the good copy instead.
 		const body = await res.clone().text();
-		if (body.startsWith('{"type":"redirect"') || gen !== generation) return;
-		await cache.put(req, res);
-		await saveWholeData(cache, url, gen);
-	} else if (gen === generation) await cache.put(req, res);
+		if (body.startsWith('{"type":"redirect"')) return;
+		if (await putIfCurrent(cache, req, res, gen, currentGeneration)) await saveWholeData(cache, url, gen);
+	} else await putIfCurrent(cache, req, res, gen, currentGeneration);
 	await trim(PAGES);
 }
 
@@ -163,7 +164,7 @@ async function saveWholeData(cache: Cache, url: URL, gen: number): Promise<void>
 	try {
 		const res = await fetch(whole.href, { credentials: 'same-origin' });
 		if (!keepable(res, true) || (await res.clone().text()).startsWith('{"type":"redirect"')) return;
-		if (isLatest() && gen === generation) await cache.put(whole.href, res);
+		if (isLatest()) await putIfCurrent(cache, whole.href, res, gen, currentGeneration);
 	} catch {
 		/* offline again: the partial copy still serves this page */
 	}
@@ -192,7 +193,7 @@ async function saveOfflinePage(c: Cache) {
 	try {
 		// Same-origin credentials, so a sign-in proxy in front of the server lets it through.
 		const res = await fetch(OFFLINE_PAGE, { credentials: 'same-origin' });
-		if (res.ok && !res.redirected && gen === generation) await c.put(OFFLINE_PAGE, res);
+		if (res.ok && !res.redirected) await putIfCurrent(c, OFFLINE_PAGE, res, gen, currentGeneration);
 	} catch {
 		/* keep the old one, if any */
 	}

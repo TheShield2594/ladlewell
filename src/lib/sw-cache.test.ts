@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coversRequest, isWholeData, latestWins, pagePath } from './sw-cache';
+import { coversRequest, isWholeData, latestWins, pagePath, putIfCurrent, servesPlainLink } from './sw-cache';
 
 const u = (s: string) => new URL(s, 'https://cook.example');
 
@@ -59,5 +59,46 @@ describe('latestWins', () => {
 		const b = jobs.start('/r/b');
 		expect(a()).toBe(true);
 		expect(b()).toBe(true);
+	});
+});
+
+describe('servesPlainLink', () => {
+	it('only whole data with no other query serves a plain link', () => {
+		expect(servesPlainLink(u('/r/soup/__data.json?x-sveltekit-invalidated=111'))).toBe(true);
+		expect(servesPlainLink(u('/r/soup/__data.json?scale=2&x-sveltekit-invalidated=111'))).toBe(false);
+		expect(servesPlainLink(u('/r/soup/__data.json?x-sveltekit-invalidated=011'))).toBe(false);
+	});
+});
+
+describe('putIfCurrent', () => {
+	function fakeCache(putDelay: number) {
+		const store = new Map<string, Response>();
+		return {
+			store,
+			put: async (k: RequestInfo, r: Response) => { await new Promise((ok) => setTimeout(ok, putDelay)); store.set(String(k), r); },
+			delete: async (k: RequestInfo) => store.delete(String(k))
+		};
+	}
+	it('writes when nothing was cleared', async () => {
+		const c = fakeCache(1);
+		let gen = 0;
+		expect(await putIfCurrent(c, '/offline', new Response('a'), 0, () => gen)).toBe(true);
+		expect(c.store.has('/offline')).toBe(true);
+	});
+	it('does not write a response fetched before a clear', async () => {
+		const c = fakeCache(1);
+		let gen = 1;
+		expect(await putIfCurrent(c, '/offline', new Response('a'), 0, () => gen)).toBe(false);
+		expect(c.store.has('/offline')).toBe(false);
+	});
+	it('takes the write back when a clear runs while its body is still arriving', async () => {
+		const c = fakeCache(20);
+		let gen = 0;
+		const write = putIfCurrent(c, '/offline', new Response('previous person'), 0, () => gen);
+		await new Promise((ok) => setTimeout(ok, 5));
+		gen++; // sign-out clears while the write is in flight
+		await c.delete('/offline');
+		expect(await write).toBe(false);
+		expect(c.store.has('/offline')).toBe(false);
 	});
 });
