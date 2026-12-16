@@ -83,6 +83,30 @@ export async function putIfCurrent(cache: Pick<Cache, 'put' | 'delete'>, key: Re
 	return false;
 }
 
+/**
+ * Every cache write goes through here so reads can wait out the ones a clear made stale. A stale write
+ * takes itself back (see putIfCurrent), but between its write landing and its removal a read could see
+ * it, so a read first waits for every write started before the latest clear to finish.
+ */
+export function cacheWrites(current: () => number) {
+	const pending = new Set<{ gen: number; done: Promise<boolean> }>();
+	return {
+		put(cache: Pick<Cache, 'put' | 'delete'>, key: RequestInfo, res: Response, gen: number): Promise<boolean> {
+			const entry = { gen, done: putIfCurrent(cache, key, res, gen, current) };
+			pending.add(entry);
+			const forget = () => void pending.delete(entry);
+			entry.done.then(forget, forget);
+			return entry.done;
+		},
+		/** Resolves once no write from before the latest clear is still in flight. */
+		async settled(): Promise<void> {
+			const g = current();
+			const stale = [...pending].filter((w) => w.gen !== g).map((w) => w.done);
+			if (stale.length) await Promise.allSettled(stale);
+		}
+	};
+}
+
 /** The address of a data request's whole answer: the same page and query, every part asked for. */
 export function wholeDataUrl(url: URL): URL {
 	const whole = new URL(url);
@@ -101,8 +125,14 @@ const isRedirectData = async (res: Response) => (await res.clone().text()).start
  * a request that asked for the whole data itself or the refresh after a partial save, takes a turn when
  * it starts, and only the newest turn may write; the old whole copy goes as soon as a refresh starts.
  */
-export function dataSaver(deps: { fetch: (url: string) => Promise<Response>; keepable: (res: Response) => boolean; generation: () => number }) {
+export function dataSaver(deps: {
+	fetch: (url: string) => Promise<Response>;
+	keepable: (res: Response) => boolean;
+	generation: () => number;
+	put?: (cache: Pick<Cache, 'put' | 'delete'>, key: RequestInfo, res: Response, gen: number) => Promise<boolean>;
+}) {
 	const turns = latestWins();
+	const put = deps.put ?? ((cache, key, res, gen) => putIfCurrent(cache, key, res, gen, deps.generation));
 
 	async function refreshWhole(cache: Pick<Cache, 'put' | 'delete'>, url: URL, gen: number) {
 		const whole = wholeDataUrl(url).href;
@@ -111,7 +141,7 @@ export function dataSaver(deps: { fetch: (url: string) => Promise<Response>; kee
 		try {
 			const res = await deps.fetch(whole);
 			if (!deps.keepable(res) || (await isRedirectData(res)) || !isLatest()) return;
-			await putIfCurrent(cache, whole, res, gen, deps.generation);
+			await put(cache, whole, res, gen);
 		} catch {
 			/* offline again: the partial copy still serves this page */
 		}
@@ -129,7 +159,7 @@ export function dataSaver(deps: { fetch: (url: string) => Promise<Response>; kee
 				// A signed-out data request answers 200 with a redirect inside; keep the good copy instead.
 				if (await isRedirectData(res)) return;
 				if (isLatest && !isLatest()) return;
-				if (!(await putIfCurrent(cache, url.href, res, gen, deps.generation))) return;
+				if (!(await put(cache, url.href, res, gen))) return;
 				if (!isLatest) await refreshWhole(cache, url, gen);
 			};
 		}

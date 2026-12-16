@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coversRequest, dataSaver, isWholeData, latestWins, pagePath, putIfCurrent, servesPlainLink } from './sw-cache';
+import { cacheWrites, coversRequest, dataSaver, isWholeData, latestWins, pagePath, putIfCurrent, servesPlainLink } from './sw-cache';
 
 const u = (s: string) => new URL(s, 'https://cook.example');
 
@@ -100,6 +100,43 @@ describe('putIfCurrent', () => {
 		await c.delete('/offline');
 		expect(await write).toBe(false);
 		expect(c.store.has('/offline')).toBe(false);
+	});
+});
+
+describe('cacheWrites', () => {
+	const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+	// The write lands at 20ms; taking it back again takes until 40ms.
+	function slowCache() {
+		const store = new Map<string, string>();
+		return {
+			store,
+			put: async (k: RequestInfo, r: Response) => { await wait(20); store.set(String(k), await r.text()); },
+			delete: async (k: RequestInfo) => { await wait(20); return store.delete(String(k)); }
+		};
+	}
+	it('a read during cleanup never sees the previous person\'s page', async () => {
+		const c = slowCache();
+		let gen = 0;
+		const writes = cacheWrites(() => gen);
+		const write = writes.put(c, '/offline', new Response('previous person'), 0);
+		await wait(5);
+		gen++; // sign-out clears while the write is in flight
+		await wait(20); // the stale write has landed; its removal is still running
+		expect(c.store.get('/offline')).toBe('previous person');
+		await writes.settled(); // what every offline read does first
+		expect(c.store.has('/offline')).toBe(false);
+		expect(await write).toBe(false);
+	});
+	it('reads don\'t wait for writes made since the clear', async () => {
+		const c = slowCache();
+		let gen = 1;
+		const writes = cacheWrites(() => gen);
+		const write = writes.put(c, '/offline', new Response('current'), 1);
+		let settled = false;
+		await writes.settled().then(() => (settled = true));
+		expect(settled).toBe(true);
+		expect(c.store.has('/offline')).toBe(false);
+		expect(await write).toBe(true);
 	});
 });
 

@@ -3,9 +3,11 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 import { build, files, version } from '$service-worker';
-import { coversRequest, dataSaver, isDataPath, OFFLINE_PAGE, CACHES, putIfCurrent } from '$lib/sw-cache';
+import { cacheWrites, coversRequest, dataSaver, isDataPath, OFFLINE_PAGE, CACHES } from '$lib/sw-cache';
 
 const currentGeneration = () => generation;
+/** Writes that a sign-out made stale are waited out before any saved copy is read. */
+const writes = cacheWrites(currentGeneration);
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 const SHELL = `shell-${version}`;
@@ -77,13 +79,14 @@ sw.addEventListener('fetch', (e) => {
 
 async function cacheFirst(e: FetchEvent, req: Request) {
 	const c = await caches.open(IMAGES);
+	await writes.settled();
 	const hit = await c.match(req);
 	if (hit) return hit;
 	const gen = generation;
 	const res = await fetch(req);
 	if (res.ok && res.type === 'basic') {
 		const copy = res.clone();
-		e.waitUntil((async () => { await putIfCurrent(c, req, copy, gen, currentGeneration); await trim(IMAGES); })());
+		e.waitUntil((async () => { await writes.put(c, req, copy, gen); await trim(IMAGES); })());
 	}
 	return res;
 }
@@ -101,7 +104,10 @@ async function networkFirst(e: FetchEvent, req: Request, url: URL): Promise<Resp
 		if (req.mode === 'navigate' && res.ok) e.waitUntil(refreshOfflinePage());
 		return res;
 	})();
-	const saved = () => (data ? savedData(cache, url) : cache.match(req));
+	const saved = async () => {
+		await writes.settled();
+		return data ? savedData(cache, url) : cache.match(req);
+	};
 	// A slow answer with a saved copy at hand shows the copy; the answer still updates it for next time.
 	const slow = new Promise<Response | undefined>((ok) => setTimeout(async () => ok(await saved()), SLOW_MS));
 	e.waitUntil(network.then(() => {}, () => {}));
@@ -111,6 +117,7 @@ async function networkFirst(e: FetchEvent, req: Request, url: URL): Promise<Resp
 		const hit = await saved();
 		if (hit) return hit;
 		if (req.mode === 'navigate') {
+			await writes.settled();
 			const page = await caches.match(OFFLINE_PAGE, { cacheName: SHELL });
 			if (page) return page;
 			return new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Offline</title><p style="font:18px Georgia,serif;text-align:center;margin-top:30vh">You’re offline. <a href="/">Try again</a></p>', {
@@ -140,11 +147,12 @@ function keepable(res: Response, data: boolean) {
 const pagesData = dataSaver({
 	fetch: (url) => fetch(url, { credentials: 'same-origin' }),
 	keepable: (res) => keepable(res, true),
-	generation: currentGeneration
+	generation: currentGeneration,
+	put: writes.put
 });
 
 async function savePage(cache: Cache, req: Request, res: Response, gen: number) {
-	await putIfCurrent(cache, req, res, gen, currentGeneration);
+	await writes.put(cache, req, res, gen);
 	await trim(PAGES);
 }
 
@@ -171,7 +179,7 @@ async function saveOfflinePage(c: Cache) {
 	try {
 		// Same-origin credentials, so a sign-in proxy in front of the server lets it through.
 		const res = await fetch(OFFLINE_PAGE, { credentials: 'same-origin' });
-		if (res.ok && !res.redirected) await putIfCurrent(c, OFFLINE_PAGE, res, gen, currentGeneration);
+		if (res.ok && !res.redirected) await writes.put(c, OFFLINE_PAGE, res, gen);
 	} catch {
 		/* keep the old one, if any */
 	}
