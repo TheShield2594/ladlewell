@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cacheWrites, coversRequest, dataKey, dataSaver, isWholeData, latestWins, pagePath, putIfCurrent, servesPlainLink } from './sw-cache';
+import { cacheWrites, coversRequest, dataKey, dataSaver, isLegacyDataKey, isWholeData, latestWins, pagePath, putIfCurrent, servesPlainLink } from './sw-cache';
 
 const u = (s: string) => new URL(s, 'https://cook.example');
 
@@ -137,6 +137,19 @@ describe('cacheWrites', () => {
 		expect(settled).toBe(true);
 		expect(c.store.has('/offline')).toBe(false);
 		expect(await write).toBe(true);
+	});
+});
+
+describe('isLegacyDataKey', () => {
+	const base = 'https://cook.example/search/__data.json';
+	it('flags data an older worker saved under an unsorted address', () => {
+		expect(isLegacyDataKey(`${base}?x-sveltekit-invalidated=111&a=1`)).toBe(true);
+		expect(isLegacyDataKey(`${base}?b=2&a=1&x-sveltekit-invalidated=111`)).toBe(true);
+	});
+	it('keeps sorted data keys and pages that are not data', () => {
+		expect(isLegacyDataKey(`${base}?a=1&x-sveltekit-invalidated=111`)).toBe(false);
+		expect(isLegacyDataKey(dataKey(new URL(`${base}?x-sveltekit-invalidated=111&b=2&a=1`)))).toBe(false);
+		expect(isLegacyDataKey('https://cook.example/search?b=2&a=1')).toBe(false);
 	});
 });
 

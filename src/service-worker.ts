@@ -3,7 +3,7 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 import { build, files, version } from '$service-worker';
-import { cacheWrites, coversRequest, dataKey, dataSaver, isDataPath, OFFLINE_PAGE, CACHES } from '$lib/sw-cache';
+import { cacheWrites, coversRequest, dataKey, dataSaver, isLegacyDataKey, isDataPath, OFFLINE_PAGE, CACHES } from '$lib/sw-cache';
 
 const currentGeneration = () => generation;
 /** Writes that a sign-out made stale are waited out before any saved copy is read. */
@@ -46,6 +46,9 @@ sw.addEventListener('activate', (e) => {
 			await sw.registration.navigationPreload?.enable().catch(() => {});
 			const keep = new Set([SHELL, PAGES, IMAGES]);
 			await Promise.all((await caches.keys()).filter((k) => !keep.has(k)).map((k) => caches.delete(k)));
+			// Data saved by an older worker under an unsorted address would never be replaced by a newer save.
+			const pages = await caches.open(PAGES);
+			await Promise.all((await pages.keys()).filter((r) => isLegacyDataKey(r.url)).map((r) => pages.delete(r)));
 			await sw.clients.claim();
 		})()
 	);

@@ -117,6 +117,15 @@ export function dataKey(url: URL): string {
 	return key.href;
 }
 
+/**
+ * Saved data whose key isn't in `dataKey` form: written by an older worker, which kept the address as asked.
+ * Such an entry would never be replaced by a newer save, so it's removed when this worker takes over.
+ */
+export function isLegacyDataKey(key: string): boolean {
+	const url = new URL(key);
+	return isDataPath(url.pathname) && dataKey(url) !== key;
+}
+
 /** The key of a data request's whole answer: the same page and query, every part asked for. */
 export function wholeDataUrl(url: URL): URL {
 	const whole = new URL(url);
