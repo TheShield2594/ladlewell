@@ -5,10 +5,24 @@
 	import Logo from '$lib/components/Logo.svelte';
 	import AvatarEditor from '$lib/components/AvatarEditor.svelte';
 	import { LOCALES, t, locale } from '$lib/i18n';
+	import { onMount } from 'svelte';
+	import { pwa, offlineStorage, clearOffline } from '$lib/pwa.svelte';
 	let { data, form } = $props();
 	// Opens this server's import with the page you're on; /r/new imports it at once (go=1).
 	const bookmarklet = $derived(`javascript:location.href='${page.url.origin}/r/new?go=1&url='+encodeURIComponent(location.href)`);
 	const icalUrl = $derived(data.ical ? `${page.url.origin}/ical/${data.ical}.ics` : '');
+	// What this device keeps for offline use. Only known in the browser, so it's read after the page shows.
+	let stored = $state<{ bytes: number | null; persisted: boolean } | null>(null);
+	let cleared = $state(false);
+	let clearFailed = $state(false);
+	onMount(() => { offlineStorage().then((s) => (stored = s), () => {}); });
+	const size = (b: number) => new Intl.NumberFormat(locale(), { style: 'unit', unit: b < 1e6 ? 'kilobyte' : 'megabyte', maximumFractionDigits: 1 }).format(b < 1e6 ? b / 1e3 : b / 1e6);
+	async function forget() {
+		const ok = await clearOffline();
+		cleared = ok;
+		clearFailed = !ok;
+		offlineStorage().then((s) => (stored = s), () => {});
+	}
 	const when = (s: string) => new Date(s.replace(' ', 'T') + 'Z').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
 </script>
 
@@ -87,6 +101,26 @@
 {/if}
 
 <section class="card pane stack">
+	<h2>{t('On this device')}</h2>
+	{#if pwa.installed}
+		<p class="muted"><Icon name="check" size={16} /> {t('Installed as an app. It opens in its own window and keeps the recipes you’ve opened for when you’re offline.')}</p>
+	{:else if pwa.canInstall}
+		<p class="muted">{t('Install it as an app: it opens in its own window, starts from your home screen and keeps the recipes you’ve opened for when you’re offline.')}</p>
+		<div class="row"><button class="btn sm solid" onclick={() => pwa.install()}><Icon name="phone" size={16} /> {t('Install app')}</button></div>
+	{:else if pwa.ios}
+		<p class="muted">{t('To install it as an app, open this page in Safari, tap Share, then Add to Home Screen.')}</p>
+	{:else}
+		<p class="muted">{t('To install it as an app, choose Install or Add to Home screen in your browser’s menu.')}</p>
+	{/if}
+	{#if stored?.bytes || clearFailed}
+		<div class="row">
+			<span class="muted small grow" role="status">{cleared ? t('Offline copies cleared.') : clearFailed ? t('Couldn’t clear the offline copies. Try again.') : t('Saved for offline use: {size}.', { size: size(stored?.bytes ?? 0) })}</span>
+			<button class="btn sm ghost" onclick={forget} disabled={cleared}>{t('Clear offline copies')}</button>
+		</div>
+	{/if}
+</section>
+
+<section class="card pane stack">
 	<h2>{t('Save recipes from anywhere')}</h2>
 	<p class="muted">{t('On Android, add Ladlewell to your home screen and it appears in the Share menu: share a recipe page to it and it is imported.')}</p>
 	<p class="muted">{t('On an iPhone or a computer, use this bookmarklet: drag the button to your bookmarks bar, or copy it and paste it as a bookmark’s address. Tap it on any recipe page.')}</p>
@@ -149,7 +183,7 @@
 <section class="about">
 	<Logo size={26} />
 	<p class="small muted">{t('Self-hosted. Your recipes stay on your server.')}</p>
-	<form method="POST" action="/logout" onsubmit={() => navigator.serviceWorker?.controller?.postMessage('clear')}><button class="btn sm ghost"><Icon name="logout" size={16} /> {t('Sign out')}</button></form>
+	<form method="POST" action="/logout" onsubmit={clearOffline}><button class="btn sm ghost"><Icon name="logout" size={16} /> {t('Sign out')}</button></form>
 </section>
 
 <style>

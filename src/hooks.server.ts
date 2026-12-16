@@ -7,7 +7,7 @@ import { startScheduler } from '$lib/server/scheduler';
 import { fromAcceptLanguage, isLocale } from '$lib/i18n/core';
 import { ANONYMOUS_BODY_LIMIT, limitBody } from '$lib/server/body-limit';
 
-const PUBLIC = ['/welcome', '/login', '/setup', '/auth/', '/register', '/reset/', '/forgot', '/images/', '/share/', '/ical/', '/favicon', '/logo', '/brand/', '/icons/', '/manifest', '/service-worker', '/api/docs', '/explore', '/healthz'];
+const PUBLIC = ['/welcome', '/login', '/setup', '/auth/', '/register', '/reset/', '/forgot', '/images/', '/share/', '/ical/', '/favicon', '/logo', '/brand/', '/icons/', '/manifest', '/service-worker', '/api/docs', '/explore', '/healthz', '/offline'];
 
 startScheduler();
 

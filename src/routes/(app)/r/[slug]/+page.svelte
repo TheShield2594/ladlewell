@@ -8,6 +8,7 @@
 	import RecipeSwitches from '$lib/components/RecipeSwitches.svelte';
 	import { formatMinutes, ingredientColumns, formatQuantity, convertible, physicalOf, substitutesOf, type UnitSystem } from '$lib/format';
 	import { onMount } from 'svelte';
+	import { rememberRecipe } from '$lib/pwa.svelte';
 	import { MEALS } from '$lib/types';
 	import { page } from '$app/state';
 	import { t, tn, locale } from '$lib/i18n';
@@ -23,6 +24,8 @@
 	const scale = $derived(!r.settings.disableAmounts && r.servings && servings ? servings / r.servings : 1);
 	let units = $state<UnitSystem>('original');
 	onMount(() => { units = (localStorage.getItem('units') as UnitSystem) || 'original'; });
+	// Listed on the offline page while this recipe's copy is saved on the device.
+	$effect(() => rememberRecipe(r.slug, r.name));
 	function setUnits(u: UnitSystem) { units = u; localStorage.setItem('units', u); }
 	const hasConvertible = $derived(r.ingredients.some((i) => convertible(i.unit, physicalOf(i.meta))));
 	let madeOpen = $state(false);

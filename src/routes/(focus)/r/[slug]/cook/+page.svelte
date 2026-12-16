@@ -6,6 +6,7 @@
 	import TimerSheet from '$lib/components/TimerSheet.svelte';
 	import { formatClock, formatMinutes, ingredientColumns, substitutesOf } from '$lib/format';
 	import { t, locale } from '$lib/i18n';
+	import { page } from '$app/state';
 
 	let { data, form } = $props();
 	const r = data.recipe;
@@ -33,7 +34,7 @@
 			return;
 		}
 		timers.push({ key, label, total: seconds, endsAt: Date.now() + seconds * 1000, left: seconds, done: false });
-		Notification?.permission === 'default' && Notification.requestPermission?.();
+		if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission?.().catch(() => {});
 	}
 	function toggle() {
 		if (!current) {
@@ -52,6 +53,22 @@
 		t.total += s;
 		if (t.endsAt) t.endsAt += s * 1000; else t.left += s;
 		t.done = false;
+	}
+
+	/**
+	 * Phones only show notifications through the service worker (`new Notification` throws on Android), and
+	 * want a PNG icon; tapping it brings this page back.
+	 */
+	async function notify(body: string) {
+		if (!('Notification' in window) || Notification.permission !== 'granted') return;
+		const opts: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = { body, icon: page.data.icons?.i192 ?? '/icons/icon-192.png', tag: `${r.slug}:${body}`, renotify: true, data: { url: location.pathname + location.search }, vibrate: [200, 100, 200] };
+		try {
+			const reg = await navigator.serviceWorker?.getRegistration();
+			if (reg) return await reg.showNotification(r.name, opts);
+			new Notification(r.name, opts);
+		} catch {
+			/* the chime already played */
+		}
 	}
 
 	let ctx: AudioContext | null = null;
@@ -105,7 +122,7 @@
 					tm.left = 0;
 					tm.endsAt = null;
 					chime();
-					if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification(`${r.name}`, { body: t('{label} timer is done', { label: tm.label }), icon: '/favicon.svg' });
+					if (document.hidden) notify(t('{label} timer is done', { label: tm.label }));
 				}
 			}
 		}, 250);

@@ -1,6 +1,10 @@
 <script lang="ts">
 	import '../app.css';
+	import { onMount } from 'svelte';
+	import { forgetOtherAccount, startPwa } from '$lib/pwa.svelte';
 	let { children, data } = $props();
+	onMount(startPwa);
+	$effect(() => forgetOtherAccount(data.user?.id));
 </script>
 
 <svelte:head>

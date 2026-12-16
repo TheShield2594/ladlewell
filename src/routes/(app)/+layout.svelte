@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { t } from '$lib/i18n';
-	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
+	import { page, updated } from '$app/state';
+	import { beforeNavigate, goto } from '$app/navigation';
+	import { pwa } from '$lib/pwa.svelte';
 	import Logo from '$lib/components/Logo.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Search from '$lib/components/Search.svelte';
@@ -24,7 +25,16 @@
 	function applyTheme(mode: string) {
 		const dark = mode === 'dark' || (mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
 		document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+		// The phone's status bar and the app window's title bar follow the chosen theme, not only the system's.
+		for (const m of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+			const darkBar = mode === 'auto' ? m.media.includes('dark') : dark;
+			m.content = darkBar ? '#171311' : '#F5E2D4';
+		}
 	}
+	// After a new version is deployed, the next move between pages loads it whole, so old and new code never mix.
+	beforeNavigate(({ willUnload, to }) => {
+		if (updated.current && !willUnload && to?.url) location.href = to.url.href;
+	});
 	function cycleTheme() {
 		theme = theme === 'auto' ? 'dark' : theme === 'dark' ? 'light' : 'auto';
 		document.cookie = `theme=${theme}; path=/; max-age=31536000; samesite=lax`;
@@ -92,7 +102,12 @@
 		</div>
 	</header>
 
-	<main class="main">{@render children()}</main>
+	<main class="main">
+		{#if !pwa.online && !page.url.pathname.startsWith('/lists/')}
+			<p class="offline small" role="status"><Icon name="cloud-off" size={15} /> {t('You’re offline. Recipes you’ve opened on this device still work.')}</p>
+		{/if}
+		{@render children()}
+	</main>
 
 	<nav class="tabs" aria-label={t('Main')}>
 		{#each nav.slice(0, 2) as n}
@@ -141,11 +156,17 @@
 	.me { display: flex; align-items: center; gap: 10px; padding: 10px 6px 0; border-top: 1px solid var(--line); }
 	.who { flex: 1; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.main { margin-left: 248px; }
+	.offline {
+		position: sticky; top: 12px; z-index: 15; width: fit-content; max-width: calc(100% - 24px); margin: 12px auto 0;
+		display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px;
+		background: var(--text); color: var(--surface); box-shadow: var(--shadow);
+	}
 	.top, .tabs { display: none; }
 
 	@media (max-width: 900px) {
 		.side { display: none; }
 		.main { margin-left: 0; }
+		.offline { top: calc(env(safe-area-inset-top) + 58px); }
 		.top {
 			display: flex; position: sticky; top: 0; z-index: 20; align-items: center; justify-content: space-between;
 			padding: calc(env(safe-area-inset-top) + 8px) 12px 8px 16px;

@@ -6,6 +6,9 @@ export default {
 	preprocess: vitePreprocess(),
 	kit: {
 		adapter: adapter({ out: 'build' }),
-		csrf: { trustedOrigins: [] }
+		csrf: { trustedOrigins: [] },
+		// An installed app can stay open for days: look for a new deploy now and then, so the next
+		// page change loads it (see the (app) layout's beforeNavigate).
+		version: { pollInterval: 15 * 60_000 }
 	}
 };

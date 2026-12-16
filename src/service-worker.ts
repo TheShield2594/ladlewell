@@ -3,30 +3,62 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 import { build, files, version } from '$service-worker';
+import { cacheWrites, coversRequest, dataKey, dataSaver, isLegacyDataKey, isDataPath, OFFLINE_PAGE, CACHES } from '$lib/sw-cache';
+
+const currentGeneration = () => generation;
+/** Writes that a sign-out made stale are waited out before any saved copy is read. */
+const writes = cacheWrites(currentGeneration);
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 const SHELL = `shell-${version}`;
-const PAGES = 'pages';
-const IMAGES = 'images';
-// The front page's photos aren't part of the app, so the installed app doesn't download them.
-const ASSETS = [...build, ...files.filter((f) => !f.startsWith('/welcome/'))];
+const { pages: PAGES, images: IMAGES } = CACHES;
+/** Oldest entries go first once a cache holds more than this. */
+const LIMITS: Record<string, number> = { [PAGES]: 300, [IMAGES]: 500 };
+/**
+ * Bumped when the offline copies are cleared (sign-out, sign-in, Settings). A response fetched before the
+ * clear is never written after it, so an answer meant for the last person can't come back.
+ */
+let generation = 0;
+/** On a weak signal, how long a page waits for the server before the saved copy is shown instead. */
+const SLOW_MS = 4000;
+
+// The front page's photos aren't part of the app, and every browser that installs apps reads WOFF2, so
+// neither is downloaded on install. Fonts ship both WOFF and WOFF2; precaching both doubled the font bytes.
+const PRECACHE = [...build.filter((f) => !f.endsWith('.woff')), ...files.filter((f) => !f.startsWith('/welcome/'))];
+const PRECACHED = new Set(PRECACHE);
 
 sw.addEventListener('install', (e) => {
-	e.waitUntil(caches.open(SHELL).then((c) => c.addAll(ASSETS)).then(() => sw.skipWaiting()));
+	e.waitUntil(
+		(async () => {
+			const c = await caches.open(SHELL);
+			await c.addAll(PRECACHE);
+			// The offline page is rendered by the server, so it is in the reader's language and layout.
+			await saveOfflinePage(c);
+			await sw.skipWaiting();
+		})()
+	);
 });
 
 sw.addEventListener('activate', (e) => {
 	e.waitUntil(
-		caches.keys()
-			.then((keys) => Promise.all(keys.filter((k) => k.startsWith('shell-') && k !== SHELL).map((k) => caches.delete(k))))
-			.then(() => sw.clients.claim())
+		(async () => {
+			// Starts the page request while the worker boots, instead of after.
+			await sw.registration.navigationPreload?.enable().catch(() => {});
+			const keep = new Set([SHELL, PAGES, IMAGES]);
+			await Promise.all((await caches.keys()).filter((k) => !keep.has(k)).map((k) => caches.delete(k)));
+			// Data saved by an older worker under an unsorted address would never be replaced by a newer save.
+			const pages = await caches.open(PAGES);
+			await Promise.all((await pages.keys()).filter((r) => isLegacyDataKey(r.url)).map((r) => pages.delete(r)));
+			await sw.clients.claim();
+		})()
 	);
 });
 
 /**
  * Offline kitchen: the app shell is precached; pages and their data are network-first with the last copy as
- * a fallback, so a recipe you've opened before still opens with no signal; photos are cache-first.
- * The shopping list keeps its own offline queue (localStorage), so API calls are never cached here.
+ * a fallback (shown early when the signal is too weak to answer), so a recipe you've opened before still opens
+ * in the shop or with no signal; photos are cache-first. The shopping list keeps its own offline queue
+ * (localStorage), so API calls are never cached here.
  */
 sw.addEventListener('fetch', (e) => {
 	const req = e.request;
@@ -34,48 +66,155 @@ sw.addEventListener('fetch', (e) => {
 	const url = new URL(req.url);
 	if (url.origin !== sw.location.origin) return;
 	const p = url.pathname;
-	if (p.startsWith('/api/') || p.startsWith('/logout') || p.startsWith('/settings/backups/') || p.includes('/assets/') || p.startsWith('/ical/')) return;
-
-	if (ASSETS.includes(p)) {
-		e.respondWith(caches.match(req).then((hit) => hit ?? fetch(req)));
+	// The shell first: its CSS and fonts live under /_app/immutable/assets/, which the attachment rule below would skip.
+	if (PRECACHED.has(p)) {
+		e.respondWith(caches.match(req, { cacheName: SHELL }).then((hit) => hit ?? fetch(req)));
 		return;
 	}
+	// Recipe attachments (/r/…/assets/…), downloads and API calls always go to the server.
+	if (p.startsWith('/api/') || p.startsWith('/logout') || p.startsWith('/settings/backups/') || p.includes('/assets/') || p.startsWith('/ical/') || p.endsWith('/pdf')) return;
 	if (p.startsWith('/images/')) {
-		e.respondWith(
-			caches.open(IMAGES).then(async (c) => {
-				const hit = await c.match(req);
-				if (hit) return hit;
-				const res = await fetch(req);
-				if (res.ok) c.put(req, res.clone());
-				return res;
-			})
-		);
+		e.respondWith(cacheFirst(e, req));
 		return;
 	}
-	e.respondWith(
-		(async () => {
-			const cache = await caches.open(PAGES);
-			try {
-				const res = await fetch(req);
-				// Only keep real pages, never redirects to the sign-in page
-				if (res.ok && !res.redirected && res.type === 'basic') cache.put(req, res.clone());
-				return res;
-			} catch {
-				const hit = await cache.match(req);
-				if (hit) return hit;
-				if (req.mode === 'navigate') {
-					return new Response(
-						'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Offline</title><body style="font:18px Georgia,serif;display:grid;place-items:center;height:90vh;background:#fffaef;color:#000;text-align:center"><div><h1>You’re offline</h1><p>Recipes you’ve opened before still work. Shopping lists sync when you’re back.</p><p><a href="/">Back to recipes</a></p></div>',
-						{ headers: { 'content-type': 'text/html; charset=utf-8' } }
-					);
-				}
-				throw new Error('offline');
-			}
-		})()
-	);
+	e.respondWith(networkFirst(e, req, url));
 });
 
+async function cacheFirst(e: FetchEvent, req: Request) {
+	const c = await caches.open(IMAGES);
+	await writes.settled();
+	const hit = await c.match(req);
+	if (hit) return hit;
+	const gen = generation;
+	const res = await fetch(req);
+	if (res.ok && res.type === 'basic') {
+		const copy = res.clone();
+		e.waitUntil((async () => { await writes.put(c, req, copy, gen); await trim(IMAGES); })());
+	}
+	return res;
+}
+
+async function networkFirst(e: FetchEvent, req: Request, url: URL): Promise<Response> {
+	const cache = await caches.open(PAGES);
+	const data = isDataPath(url.pathname);
+	const gen = generation;
+	// Data saves take their turn as the request starts, so a slow answer can't overwrite a newer one.
+	const saveData = data ? pagesData.begin(url) : null;
+	const network = (async () => {
+		const preloaded = req.mode === 'navigate' ? ((await e.preloadResponse) as Response | undefined) : undefined;
+		const res = preloaded ?? (await fetch(req));
+		if (keepable(res, data)) e.waitUntil(saveData ? saveData(cache, res.clone()).then(() => trim(PAGES)) : savePage(cache, req, res.clone(), gen));
+		if (req.mode === 'navigate' && res.ok) e.waitUntil(refreshOfflinePage());
+		return res;
+	})();
+	const saved = async () => {
+		await writes.settled();
+		return data ? savedData(cache, url) : cache.match(req);
+	};
+	// A slow answer with a saved copy at hand shows the copy; the answer still updates it for next time.
+	const slow = new Promise<Response | undefined>((ok) => setTimeout(async () => ok(await saved()), SLOW_MS));
+	e.waitUntil(network.then(() => {}, () => {}));
+	try {
+		return (await Promise.race([network, slow.then((hit) => hit ?? network)])) as Response;
+	} catch {
+		const hit = await saved();
+		if (hit) return hit;
+		if (req.mode === 'navigate') {
+			await writes.settled();
+			const page = await caches.match(OFFLINE_PAGE, { cacheName: SHELL });
+			if (page) return page;
+			return new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Offline</title><p style="font:18px Georgia,serif;text-align:center;margin-top:30vh">You’re offline. <a href="/">Try again</a></p>', {
+				status: 503,
+				headers: { 'content-type': 'text/html; charset=utf-8' }
+			});
+		}
+		return Response.error();
+	}
+}
+
+/** Sign-in and account pages are never kept: an old copy of one is no use offline. */
+const UNSAVED = ['/login', '/logout', '/setup', '/register', '/reset/', '/forgot', '/auth/', '/welcome', OFFLINE_PAGE];
+
+/**
+ * Real pages only: never redirects to sign-in, errors, downloads, or a page the server marks no-store.
+ * SvelteKit marks every page's data no-store, for the browser's HTTP cache; keeping it here, for this
+ * device only and cleared on sign-out, is the point of the offline kitchen.
+ */
+function keepable(res: Response, data: boolean) {
+	const p = new URL(res.url).pathname;
+	if (UNSAVED.some((u) => p.startsWith(u))) return false;
+	if (!data && /no-store/i.test(res.headers.get('cache-control') ?? '')) return false;
+	return res.ok && !res.redirected && res.type === 'basic' && !/attachment/i.test(res.headers.get('content-disposition') ?? '');
+}
+
+const pagesData = dataSaver({
+	fetch: (url) => fetch(url, { credentials: 'same-origin' }),
+	keepable: (res) => keepable(res, true),
+	generation: currentGeneration,
+	put: writes.put
+});
+
+async function savePage(cache: Cache, req: Request, res: Response, gen: number) {
+	await writes.put(cache, req, res, gen);
+	await trim(PAGES);
+}
+
+/** The exact data asked for, or a saved answer that holds at least those parts. */
+async function savedData(cache: Cache, url: URL) {
+	const exact = await cache.match(dataKey(url));
+	if (exact) return exact;
+	for (const key of await cache.keys()) {
+		if (coversRequest(new URL(key.url), url)) return cache.match(key);
+	}
+	return undefined;
+}
+
+let offlineRefreshed = 0;
+/** Keeps the offline page in the reader's current language, at most once an hour. */
+async function refreshOfflinePage() {
+	if (Date.now() - offlineRefreshed < 3_600_000) return;
+	offlineRefreshed = Date.now();
+	await saveOfflinePage(await caches.open(SHELL));
+}
+
+async function saveOfflinePage(c: Cache) {
+	const gen = generation;
+	try {
+		// Same-origin credentials, so a sign-in proxy in front of the server lets it through.
+		const res = await fetch(OFFLINE_PAGE, { credentials: 'same-origin' });
+		if (res.ok && !res.redirected) await writes.put(c, OFFLINE_PAGE, res, gen);
+	} catch {
+		/* keep the old one, if any */
+	}
+}
+
+async function trim(name: string) {
+	const c = await caches.open(name);
+	const keys = await c.keys();
+	const over = keys.length - LIMITS[name];
+	if (over > 0) await Promise.all(keys.slice(0, over).map((k) => c.delete(k)));
+}
+
 sw.addEventListener('message', (e) => {
-	// Sent on sign-out so the next person on this device doesn't see cached pages
-	if (e.data === 'clear') e.waitUntil(Promise.all([caches.delete(PAGES), caches.delete(IMAGES)]));
+	// Sent on sign-out (and on the sign-in page) so the next person on this device doesn't see cached pages
+	// The offline page goes too: it was rendered for whoever was signed in. The next page visit fetches a new one.
+	if (e.data !== 'clear') return;
+	offlineRefreshed = 0;
+	generation++;
+	e.waitUntil(Promise.all([caches.delete(PAGES), caches.delete(IMAGES), caches.open(SHELL).then((c) => c.delete(OFFLINE_PAGE))]));
+});
+
+// A cook-mode timer notification brings the cooking tab back to the front.
+sw.addEventListener('notificationclick', (e) => {
+	e.notification.close();
+	const target = (e.notification.data as { url?: string } | null)?.url ?? '/';
+	e.waitUntil(
+		(async () => {
+			const open = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
+			// Only the recipe's own tab: focusing some other page wouldn't take you back to the timer.
+			const same = open.find((c) => new URL(c.url).pathname === new URL(target, sw.location.origin).pathname);
+			if (same) return same.focus();
+			return sw.clients.openWindow(target);
+		})()
+	);
 });

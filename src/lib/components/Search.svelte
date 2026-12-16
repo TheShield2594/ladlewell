@@ -57,7 +57,7 @@
 	.veil { position: fixed; inset: 0; background: rgba(30, 18, 10, 0.32); backdrop-filter: blur(3px); z-index: 50; }
 	.pal { position: fixed; z-index: 51; top: 12vh; left: 50%; transform: translateX(-50%); width: min(620px, 94vw); overflow: hidden; }
 	.bar { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
-	.bar input { flex: 1; border: 0; background: transparent; font-size: 18px; font-family: var(--serif); outline: none; }
+	.bar input { flex: 1; border: 0; background: transparent; font-size: 18px !important; font-family: var(--serif); outline: none; }
 	kbd { font: 11px var(--sans); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; color: var(--muted); }
 	ul { list-style: none; margin: 0; padding: 6px; max-height: 56vh; overflow: auto; }
 	button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 0; background: none; border-radius: 10px; cursor: pointer; text-align: left; }

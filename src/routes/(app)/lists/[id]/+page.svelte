@@ -242,7 +242,7 @@
 	.status { min-width: 40px; color: var(--muted); }
 	.status.off { color: var(--ember); }
 	.adder { display: flex; align-items: center; gap: 10px; padding: 0 8px 0 16px; height: 54px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
-	.adder input { flex: 1; border: 0; background: none; outline: none; font-size: 17px; font-family: var(--serif); }
+	.adder input { flex: 1; border: 0; background: none; outline: none; font-size: 17px !important; font-family: var(--serif); }
 	ul { list-style: none; padding: 0; margin: 0; }
 	li { display: flex; align-items: center; gap: 12px; padding: 10px 2px; border-bottom: 1px dotted var(--line-strong); }
 	.what { flex: 1; font-size: 17px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
