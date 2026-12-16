@@ -3,7 +3,7 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 import { build, files, version } from '$service-worker';
-import { coversRequest, INVALIDATED, isDataPath, latestWins, OFFLINE_PAGE, CACHES, putIfCurrent } from '$lib/sw-cache';
+import { coversRequest, dataSaver, isDataPath, OFFLINE_PAGE, CACHES, putIfCurrent } from '$lib/sw-cache';
 
 const currentGeneration = () => generation;
 
@@ -92,10 +92,12 @@ async function networkFirst(e: FetchEvent, req: Request, url: URL): Promise<Resp
 	const cache = await caches.open(PAGES);
 	const data = isDataPath(url.pathname);
 	const gen = generation;
+	// Data saves take their turn as the request starts, so a slow answer can't overwrite a newer one.
+	const saveData = data ? pagesData.begin(url) : null;
 	const network = (async () => {
 		const preloaded = req.mode === 'navigate' ? ((await e.preloadResponse) as Response | undefined) : undefined;
 		const res = preloaded ?? (await fetch(req));
-		if (keepable(res, data)) e.waitUntil(save(cache, req, url, res.clone(), data, gen));
+		if (keepable(res, data)) e.waitUntil(saveData ? saveData(cache, res.clone()).then(() => trim(PAGES)) : savePage(cache, req, res.clone(), gen));
 		if (req.mode === 'navigate' && res.ok) e.waitUntil(refreshOfflinePage());
 		return res;
 	})();
@@ -135,39 +137,15 @@ function keepable(res: Response, data: boolean) {
 	return res.ok && !res.redirected && res.type === 'basic' && !/attachment/i.test(res.headers.get('content-disposition') ?? '');
 }
 
-async function save(cache: Cache, req: Request, url: URL, res: Response, data: boolean, gen: number) {
-	if (data) {
-		// A signed-out data request answers 200 with a redirect inside; keep the good copy instead.
-		const body = await res.clone().text();
-		if (body.startsWith('{"type":"redirect"')) return;
-		if (await putIfCurrent(cache, req, res, gen, currentGeneration)) await saveWholeData(cache, url, gen);
-	} else await putIfCurrent(cache, req, res, gen, currentGeneration);
+const pagesData = dataSaver({
+	fetch: (url) => fetch(url, { credentials: 'same-origin' }),
+	keepable: (res) => keepable(res, true),
+	generation: currentGeneration
+});
+
+async function savePage(cache: Cache, req: Request, res: Response, gen: number) {
+	await putIfCurrent(cache, req, res, gen, currentGeneration);
 	await trim(PAGES);
-}
-
-const wholeJobs = latestWins();
-
-/**
- * Moving between pages inside the app asks only for the parts that changed (`x-sveltekit-invalidated=001`),
- * which can't be replayed from a different page later. So whenever a page's partial data is saved, its
- * whole data is saved again too, and any offline visit can use that. The old whole copy goes first, and
- * only the newest download is written (an older one finishing late is dropped), so an offline visit never
- * gets data older than the newest saved for that page.
- */
-async function saveWholeData(cache: Cache, url: URL, gen: number): Promise<void> {
-	const bits = url.searchParams.get(INVALIDATED);
-	if (!bits || !bits.includes('0')) return;
-	const whole = new URL(url);
-	whole.searchParams.set(INVALIDATED, '1'.repeat(bits.length));
-	const isLatest = wholeJobs.start(whole.href);
-	await cache.delete(whole.href);
-	try {
-		const res = await fetch(whole.href, { credentials: 'same-origin' });
-		if (!keepable(res, true) || (await res.clone().text()).startsWith('{"type":"redirect"')) return;
-		if (isLatest()) await putIfCurrent(cache, whole.href, res, gen, currentGeneration);
-	} catch {
-		/* offline again: the partial copy still serves this page */
-	}
 }
 
 /** The exact data asked for, or a saved answer that holds at least those parts. */

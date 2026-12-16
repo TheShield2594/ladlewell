@@ -82,3 +82,56 @@ export async function putIfCurrent(cache: Pick<Cache, 'put' | 'delete'>, key: Re
 	await cache.delete(key);
 	return false;
 }
+
+/** The address of a data request's whole answer: the same page and query, every part asked for. */
+export function wholeDataUrl(url: URL): URL {
+	const whole = new URL(url);
+	whole.searchParams.set(INVALIDATED, '1'.repeat((url.searchParams.get(INVALIDATED) ?? '').length));
+	return whole;
+}
+
+const isRedirectData = async (res: Response) => (await res.clone().text()).startsWith('{"type":"redirect"');
+
+/**
+ * Saves pages' data for offline use. Moving between pages inside the app asks only for the parts that
+ * changed (`x-sveltekit-invalidated=001`), which can't be replayed from a different page later, so each
+ * time partial data is saved the page's whole data is fetched and saved again too.
+ *
+ * The whole copy must never be older than the newest data saved for its page. So every way of writing it,
+ * a request that asked for the whole data itself or the refresh after a partial save, takes a turn when
+ * it starts, and only the newest turn may write; the old whole copy goes as soon as a refresh starts.
+ */
+export function dataSaver(deps: { fetch: (url: string) => Promise<Response>; keepable: (res: Response) => boolean; generation: () => number }) {
+	const turns = latestWins();
+
+	async function refreshWhole(cache: Pick<Cache, 'put' | 'delete'>, url: URL, gen: number) {
+		const whole = wholeDataUrl(url).href;
+		const isLatest = turns.start(whole);
+		await cache.delete(whole);
+		try {
+			const res = await deps.fetch(whole);
+			if (!deps.keepable(res) || (await isRedirectData(res)) || !isLatest()) return;
+			await putIfCurrent(cache, whole, res, gen, deps.generation);
+		} catch {
+			/* offline again: the partial copy still serves this page */
+		}
+	}
+
+	return {
+		/**
+		 * Call as a data request starts, before its answer arrives; the returned function saves the answer.
+		 * Starting is what orders the writes, so a slow answer can't overwrite one asked for after it.
+		 */
+		begin(url: URL) {
+			const gen = deps.generation();
+			const isLatest = isWholeData(url) ? turns.start(wholeDataUrl(url).href) : null;
+			return async (cache: Pick<Cache, 'put' | 'delete'>, res: Response) => {
+				// A signed-out data request answers 200 with a redirect inside; keep the good copy instead.
+				if (await isRedirectData(res)) return;
+				if (isLatest && !isLatest()) return;
+				if (!(await putIfCurrent(cache, url.href, res, gen, deps.generation))) return;
+				if (!isLatest) await refreshWhole(cache, url, gen);
+			};
+		}
+	};
+}

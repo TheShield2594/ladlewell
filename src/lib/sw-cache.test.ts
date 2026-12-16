@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coversRequest, isWholeData, latestWins, pagePath, putIfCurrent, servesPlainLink } from './sw-cache';
+import { coversRequest, dataSaver, isWholeData, latestWins, pagePath, putIfCurrent, servesPlainLink } from './sw-cache';
 
 const u = (s: string) => new URL(s, 'https://cook.example');
 
@@ -100,5 +100,67 @@ describe('putIfCurrent', () => {
 		await c.delete('/offline');
 		expect(await write).toBe(false);
 		expect(c.store.has('/offline')).toBe(false);
+	});
+});
+
+describe('dataSaver', () => {
+	const WHOLE = 'https://cook.example/r/soup/__data.json?x-sveltekit-invalidated=111';
+	const PART = 'https://cook.example/r/soup/__data.json?x-sveltekit-invalidated=001';
+	const later = <T>() => { let done!: (v: T) => void; const p = new Promise<T>((ok) => (done = ok)); return { p, done }; };
+	function setup() {
+		const store = new Map<string, string>();
+		const cache = {
+			put: async (k: RequestInfo, r: Response) => { store.set(String(k), await r.text()); },
+			delete: async (k: RequestInfo) => store.delete(String(k))
+		};
+		let version = 'A';
+		let gen = 0;
+		const saver = dataSaver({ fetch: async () => new Response(`whole ${version}`), keepable: (r) => r.ok, generation: () => gen });
+		return { store, cache, saver, setVersion: (v: string) => (version = v), clear: () => gen++ };
+	}
+
+	it('a partial save also saves the whole data', async () => {
+		const { store, cache, saver } = setup();
+		await saver.begin(new URL(PART))(cache, new Response('part A'));
+		expect(store.get(PART)).toBe('part A');
+		expect(store.get(WHOLE)).toBe('whole A');
+	});
+
+	it('a slow whole answer asked for before a newer partial save never overwrites it', async () => {
+		const { store, cache, saver, setVersion } = setup();
+		// 1. A request for the whole data starts and reads version A, but its answer is slow.
+		const saveSlowWhole = saver.begin(new URL(WHOLE));
+		const slow = later<Response>();
+		// 2. The recipe changes; a partial request saves version B and refreshes the whole copy to B.
+		setVersion('B');
+		await saver.begin(new URL(PART))(cache, new Response('part B'));
+		expect(store.get(WHOLE)).toBe('whole B');
+		// 3. The slow answer (version A) arrives last.
+		slow.done(new Response('whole A'));
+		await saveSlowWhole(cache, await slow.p);
+		expect(store.get(WHOLE)).toBe('whole B');
+	});
+
+	it('a whole answer asked for after the partial save is kept', async () => {
+		const { store, cache, saver, setVersion } = setup();
+		await saver.begin(new URL(PART))(cache, new Response('part A'));
+		setVersion('C');
+		await saver.begin(new URL(WHOLE))(cache, new Response('whole C'));
+		expect(store.get(WHOLE)).toBe('whole C');
+	});
+
+	it('nothing asked for before a clear is saved after it', async () => {
+		const { store, cache, saver, clear } = setup();
+		const save = saver.begin(new URL(PART));
+		clear();
+		await save(cache, new Response('part of the last person'));
+		expect(store.size).toBe(0);
+	});
+
+	it('a redirect answer (signed out) keeps the saved copy', async () => {
+		const { store, cache, saver } = setup();
+		await saver.begin(new URL(WHOLE))(cache, new Response('whole A'));
+		await saver.begin(new URL(WHOLE))(cache, new Response('{"type":"redirect","location":"/login"}'));
+		expect(store.get(WHOLE)).toBe('whole A');
 	});
 });
