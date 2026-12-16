@@ -61,7 +61,7 @@
 	 */
 	async function notify(body: string) {
 		if (!('Notification' in window) || Notification.permission !== 'granted') return;
-		const opts: NotificationOptions & { vibrate?: number[] } = { body, icon: page.data.icons?.i192 ?? '/icons/icon-192.png', tag: `${r.slug}:${body}`, data: { url: location.pathname + location.search }, vibrate: [200, 100, 200] };
+		const opts: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = { body, icon: page.data.icons?.i192 ?? '/icons/icon-192.png', tag: `${r.slug}:${body}`, renotify: true, data: { url: location.pathname + location.search }, vibrate: [200, 100, 200] };
 		try {
 			const reg = await navigator.serviceWorker?.getRegistration();
 			if (reg) return await reg.showNotification(r.name, opts);

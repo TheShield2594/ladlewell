@@ -1182,5 +1182,6 @@
 	"Saved on this device": "Uloženo na tomto zařízení",
 	"Try again": "Zkusit znovu",
 	"Recipes, meal plans and shopping lists.": "Recepty, jídelníčky a nákupní seznamy.",
-	"Add a recipe": "Přidat recept"
+	"Add a recipe": "Přidat recept",
+	"Couldn’t clear the offline copies. Try again.": "Offline kopie se nepodařilo smazat. Zkuste to znovu."
 }

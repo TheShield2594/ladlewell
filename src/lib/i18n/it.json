@@ -1182,5 +1182,6 @@
 	"Saved on this device": "Salvato su questo dispositivo",
 	"Try again": "Riprova",
 	"Recipes, meal plans and shopping lists.": "Ricette, menu e liste della spesa.",
-	"Add a recipe": "Aggiungi una ricetta"
+	"Add a recipe": "Aggiungi una ricetta",
+	"Couldn’t clear the offline copies. Try again.": "Impossibile cancellare le copie offline. Riprova."
 }

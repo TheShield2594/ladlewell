@@ -36,3 +36,12 @@ export function pagePath(url: URL): string {
 	const p = isDataPath(url.pathname) ? url.pathname.slice(0, -'/__data.json'.length) || '/' : url.pathname;
 	return p.length > 1 ? p.replace(/\/$/, '') : p;
 }
+
+/**
+ * A saved data answer that holds every part of its page, so it serves that page however it's reached
+ * (from the offline page, say, where the app's layout has to load too).
+ */
+export function isWholeData(url: URL): boolean {
+	const bits = url.searchParams.get(INVALIDATED);
+	return isDataPath(url.pathname) && !!bits && !bits.includes('0');
+}

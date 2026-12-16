@@ -1182,5 +1182,6 @@
 	"Saved on this device": "Sparat på den här enheten",
 	"Try again": "Försök igen",
 	"Recipes, meal plans and shopping lists.": "Recept, måltidsplaner och inköpslistor.",
-	"Add a recipe": "Lägg till ett recept"
+	"Add a recipe": "Lägg till ett recept",
+	"Couldn’t clear the offline copies. Try again.": "Det gick inte att rensa offlinekopiorna. Försök igen."
 }

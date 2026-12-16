@@ -10,6 +10,11 @@ const SHELL = `shell-${version}`;
 const { pages: PAGES, images: IMAGES } = CACHES;
 /** Oldest entries go first once a cache holds more than this. */
 const LIMITS: Record<string, number> = { [PAGES]: 300, [IMAGES]: 500 };
+/**
+ * Bumped when the offline copies are cleared (sign-out, sign-in, Settings). A response fetched before the
+ * clear is never written after it, so an answer meant for the last person can't come back.
+ */
+let generation = 0;
 /** On a weak signal, how long a page waits for the server before the saved copy is shown instead. */
 const SLOW_MS = 4000;
 
@@ -72,18 +77,23 @@ async function cacheFirst(e: FetchEvent, req: Request) {
 	const c = await caches.open(IMAGES);
 	const hit = await c.match(req);
 	if (hit) return hit;
+	const gen = generation;
 	const res = await fetch(req);
-	if (res.ok && res.type === 'basic') e.waitUntil(c.put(req, res.clone()).then(() => trim(IMAGES)));
+	if (res.ok && res.type === 'basic') {
+		const copy = res.clone();
+		e.waitUntil((async () => { if (gen === generation) await c.put(req, copy); await trim(IMAGES); })());
+	}
 	return res;
 }
 
 async function networkFirst(e: FetchEvent, req: Request, url: URL): Promise<Response> {
 	const cache = await caches.open(PAGES);
 	const data = isDataPath(url.pathname);
+	const gen = generation;
 	const network = (async () => {
 		const preloaded = req.mode === 'navigate' ? ((await e.preloadResponse) as Response | undefined) : undefined;
 		const res = preloaded ?? (await fetch(req));
-		if (keepable(res, data)) e.waitUntil(save(cache, req, url, res.clone(), data));
+		if (keepable(res, data)) e.waitUntil(save(cache, req, url, res.clone(), data, gen));
 		if (req.mode === 'navigate' && res.ok) e.waitUntil(refreshOfflinePage());
 		return res;
 	})();
@@ -123,34 +133,44 @@ function keepable(res: Response, data: boolean) {
 	return res.ok && !res.redirected && res.type === 'basic' && !/attachment/i.test(res.headers.get('content-disposition') ?? '');
 }
 
-async function save(cache: Cache, req: Request, url: URL, res: Response, data: boolean) {
+async function save(cache: Cache, req: Request, url: URL, res: Response, data: boolean, gen: number) {
 	if (data) {
 		// A signed-out data request answers 200 with a redirect inside; keep the good copy instead.
 		const body = await res.clone().text();
-		if (body.startsWith('{"type":"redirect"')) return;
+		if (body.startsWith('{"type":"redirect"') || gen !== generation) return;
 		await cache.put(req, res);
-		await saveWholeData(cache, url);
-	} else await cache.put(req, res);
+		await saveWholeData(cache, url, gen);
+	} else if (gen === generation) await cache.put(req, res);
 	await trim(PAGES);
 }
 
+const wholeInFlight = new Map<string, Promise<void>>();
+
 /**
  * Moving between pages inside the app asks only for the parts that changed (`x-sveltekit-invalidated=001`),
- * which can't be replayed from a different page later. So the first time a page's data is saved, the
- * whole of it is saved too, and any offline visit can use that.
+ * which can't be replayed from a different page later. So whenever a page's partial data is saved, its
+ * whole data is saved again too, and any offline visit can use that. The old whole copy goes first, so
+ * an offline visit never gets data older than the newest saved for that page.
  */
-async function saveWholeData(cache: Cache, url: URL) {
+function saveWholeData(cache: Cache, url: URL, gen: number): Promise<void> {
 	const bits = url.searchParams.get(INVALIDATED);
-	if (!bits || !bits.includes('0')) return;
+	if (!bits || !bits.includes('0')) return Promise.resolve();
 	const whole = new URL(url);
 	whole.searchParams.set(INVALIDATED, '1'.repeat(bits.length));
-	if (await cache.match(whole.href)) return;
-	try {
-		const res = await fetch(whole.href, { credentials: 'same-origin' });
-		if (keepable(res, true) && !(await res.clone().text()).startsWith('{"type":"redirect"')) await cache.put(whole.href, res);
-	} catch {
-		/* offline again: next time */
-	}
+	// Hovering a link and then clicking it saves the same partial data twice: fetch the whole once.
+	const pending = wholeInFlight.get(whole.href);
+	if (pending) return pending;
+	const job = (async () => {
+		await cache.delete(whole.href);
+		try {
+			const res = await fetch(whole.href, { credentials: 'same-origin' });
+			if (keepable(res, true) && !(await res.clone().text()).startsWith('{"type":"redirect"') && gen === generation) await cache.put(whole.href, res);
+		} catch {
+			/* offline again: the partial copy still serves this page */
+		}
+	})().finally(() => wholeInFlight.delete(whole.href));
+	wholeInFlight.set(whole.href, job);
+	return job;
 }
 
 /** The exact data asked for, or a saved answer that holds at least those parts. */
@@ -172,10 +192,11 @@ async function refreshOfflinePage() {
 }
 
 async function saveOfflinePage(c: Cache) {
+	const gen = generation;
 	try {
 		// Same-origin credentials, so a sign-in proxy in front of the server lets it through.
 		const res = await fetch(OFFLINE_PAGE, { credentials: 'same-origin' });
-		if (res.ok && !res.redirected) await c.put(OFFLINE_PAGE, res);
+		if (res.ok && !res.redirected && gen === generation) await c.put(OFFLINE_PAGE, res);
 	} catch {
 		/* keep the old one, if any */
 	}
@@ -193,6 +214,7 @@ sw.addEventListener('message', (e) => {
 	// The offline page goes too: it was rendered for whoever was signed in. The next page visit fetches a new one.
 	if (e.data !== 'clear') return;
 	offlineRefreshed = 0;
+	generation++;
 	e.waitUntil(Promise.all([caches.delete(PAGES), caches.delete(IMAGES), caches.open(SHELL).then((c) => c.delete(OFFLINE_PAGE))]));
 });
 
@@ -203,7 +225,8 @@ sw.addEventListener('notificationclick', (e) => {
 	e.waitUntil(
 		(async () => {
 			const open = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
-			const same = open.find((c) => new URL(c.url).pathname === new URL(target, sw.location.origin).pathname) ?? open[0];
+			// Only the recipe's own tab: focusing some other page wouldn't take you back to the timer.
+			const same = open.find((c) => new URL(c.url).pathname === new URL(target, sw.location.origin).pathname);
 			if (same) return same.focus();
 			return sw.clients.openWindow(target);
 		})()

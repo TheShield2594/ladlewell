@@ -1182,5 +1182,6 @@
 	"Saved on this device": "この端末に保存済み",
 	"Try again": "再試行",
 	"Recipes, meal plans and shopping lists.": "レシピ、献立、買い物リスト。",
-	"Add a recipe": "レシピを追加"
+	"Add a recipe": "レシピを追加",
+	"Couldn’t clear the offline copies. Try again.": "オフライン用のコピーを削除できませんでした。もう一度お試しください。"
 }

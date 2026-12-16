@@ -58,12 +58,22 @@ export default async ({ page, step, shot, save, expect }) => {
   await shot('offline-recipe');
   await ctx.setOffline(false);
 
+  step('Settings clears the offline copies and says so only once they are gone');
+  await page.goto('/settings');
+  await page.getByRole('heading', { name: 'On this device' }).waitFor();
+  await page.getByRole('button', { name: 'Clear offline copies' }).click();
+  await page.getByRole('status').filter({ hasText: 'Offline copies cleared.' }).waitFor();
+  const afterClear = await page.evaluate(async () => (await caches.keys()).filter((k) => k === 'pages' || k === 'images').length);
+  expect(afterClear === 0, 'no page or photo cache left after Clear');
+
   step('signing out clears the offline copies');
+  await page.goto('/r/verify-tomato-soup');
+  await page.waitForLoadState('networkidle');
   await page.goto('/settings');
   await page.getByRole('heading', { name: 'On this device' }).waitFor();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.waitForURL('**/login**');
-  const left = await page.evaluate(async () => ({ pages: (await (await caches.open('pages')).keys()).length, list: localStorage.getItem('ladlewell:offline-recipes') }));
+  const left = await page.evaluate(async () => ({ pages: (await caches.has('pages')) ? (await (await caches.open('pages')).keys()).length : 0, list: localStorage.getItem('ladlewell:offline-recipes') }));
   save('after-sign-out', left);
   expect(left.pages === 0 && left.list === null, 'no saved pages or recipe list after sign-out');
 };

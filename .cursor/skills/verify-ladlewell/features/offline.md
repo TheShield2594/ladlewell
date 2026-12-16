@@ -1,12 +1,12 @@
 # Offline
 
-Ladlewell is an installable web app. The service worker (`src/service-worker.ts`) precaches the app shell (WOFF2 fonts only) and a server-rendered `/offline` page; pages and their data are network-first, falling back to the saved copy when there's no answer within 4 seconds; photos are cache-first. The first time a page's data is saved, the whole of it is saved too, so a recipe opened by moving inside the app can be opened later from anywhere. Sign-out (and the sign-in page) clears every offline copy.
+Ladlewell is an installable web app. The service worker (`src/service-worker.ts`) precaches the app shell (WOFF2 fonts only) and a server-rendered `/offline` page; pages and their data are network-first, falling back to the saved copy when there's no answer within 4 seconds; photos are cache-first. Whenever a page's partial data is saved, its whole data is saved again too, so a recipe opened by moving inside the app opens later from the offline page. Sign-out, the sign-in page and a change of signed-in account clear every offline copy; nothing fetched before a clear is written after it.
 
 ## Sub-features
 
 - Manifest: name, localized description and shortcuts, maskable icon, screenshots, `launch_handler`, share target.
 - Offline banner across the app (not on a shopping list, which shows its own sync status).
-- `/offline`: shown for a page never opened; lists recipes opened on this device whose copy is saved; reloads when the connection returns.
+- `/offline`: shown for a page never opened; lists recipes opened on this device whose whole data is saved; reloads when the connection returns.
 - `+error.svelte`: an offline load failure reads "You're offline", a 404 "Page not found".
 - Settings → On this device: install button (Chrome/Edge), Safari steps on iPhone, storage used, Clear offline copies.
 - New deploys: polled every 15 minutes; the next move between pages loads the new version whole.
@@ -22,5 +22,5 @@ Open recipes as usual, then lose the connection. Settings → On this device to 
 
 ## Gotchas
 
-- Moving between pages inside the app only fetches `__data.json`, never the page itself; a full reload of such a page offline gets the offline page unless its whole data was saved.
+- Moving between pages inside the app only fetches `__data.json`, never the page itself; a full reload of such a page offline gets the offline page. Its whole data lets it open offline by moving inside the app (from the offline page's list, for one).
 - The install prompt (`beforeinstallprompt`) never fires headless, so the Install button can't be driven.

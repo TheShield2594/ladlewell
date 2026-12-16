@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coversRequest, pagePath } from './sw-cache';
+import { coversRequest, isWholeData, pagePath } from './sw-cache';
 
 const u = (s: string) => new URL(s, 'https://cook.example');
 
@@ -28,5 +28,14 @@ describe('pagePath', () => {
 		expect(pagePath(u('/r/soup'))).toBe('/r/soup');
 		expect(pagePath(u('/__data.json'))).toBe('/');
 		expect(pagePath(u('/'))).toBe('/');
+	});
+});
+
+describe('isWholeData', () => {
+	it('only a data answer with every part counts', () => {
+		expect(isWholeData(u('/r/soup/__data.json?x-sveltekit-invalidated=111'))).toBe(true);
+		expect(isWholeData(u('/r/soup/__data.json?x-sveltekit-invalidated=001'))).toBe(false);
+		expect(isWholeData(u('/r/soup/__data.json'))).toBe(false);
+		expect(isWholeData(u('/r/soup'))).toBe(false);
 	});
 });

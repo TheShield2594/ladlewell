@@ -1182,5 +1182,6 @@
 	"Saved on this device": "Lagret på denne enheten",
 	"Try again": "Prøv igjen",
 	"Recipes, meal plans and shopping lists.": "Oppskrifter, måltidsplaner og handlelister.",
-	"Add a recipe": "Legg til en oppskrift"
+	"Add a recipe": "Legg til en oppskrift",
+	"Couldn’t clear the offline copies. Try again.": "Kunne ikke slette de frakoblede kopiene. Prøv igjen."
 }

@@ -1182,5 +1182,6 @@
 	"Saved on this device": "Збережено на цьому пристрої",
 	"Try again": "Спробувати ще раз",
 	"Recipes, meal plans and shopping lists.": "Рецепти, плани харчування та списки покупок.",
-	"Add a recipe": "Додати рецепт"
+	"Add a recipe": "Додати рецепт",
+	"Couldn’t clear the offline copies. Try again.": "Не вдалося видалити офлайн-копії. Спробуйте ще раз."
 }

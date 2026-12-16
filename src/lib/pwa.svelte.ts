@@ -2,7 +2,7 @@
  * The installed-app side of Ladlewell in the browser: the install prompt, whether we're online, update
  * checks for the service worker, and which recipes this device can open offline.
  */
-import { CACHES, pagePath } from '$lib/sw-cache';
+import { CACHES, isWholeData, OFFLINE_PAGE, pagePath } from '$lib/sw-cache';
 
 interface InstallPrompt extends Event {
 	prompt(): Promise<void>;
@@ -82,7 +82,10 @@ export function rememberRecipe(slug: string, name: string) {
 	}
 }
 
-/** Recipes opened on this device whose page is still saved, newest first. */
+/**
+ * Recipes opened on this device that open offline from the offline page, newest first: only those whose
+ * whole data is saved, since a partial copy can't serve a visit that starts outside the recipe pages.
+ */
 export async function savedRecipes(): Promise<{ slug: string; name: string }[]> {
 	if (!('caches' in window)) return [];
 	let list: { slug: string; name: string }[] = [];
@@ -91,7 +94,8 @@ export async function savedRecipes(): Promise<{ slug: string; name: string }[]> 
 	} catch {
 		return [];
 	}
-	const saved = new Set((await (await caches.open(CACHES.pages)).keys()).map((k) => pagePath(new URL(k.url))));
+	const keys = (await (await caches.open(CACHES.pages)).keys()).map((k) => new URL(k.url));
+	const saved = new Set(keys.filter(isWholeData).map(pagePath));
 	return list.filter((r) => saved.has(`/r/${r.slug}`));
 }
 
@@ -102,8 +106,42 @@ export async function offlineStorage(): Promise<{ bytes: number | null; persiste
 	return { bytes: est?.usage ?? null, persisted };
 }
 
-/** Forget every offline copy: on sign-out, and from Settings. */
-export function clearOffline() {
+/**
+ * Forget every offline copy: on sign-out, on the sign-in page, when someone else is signed in, and from
+ * Settings. The page deletes the caches itself, so it works even when no service worker controls it (after
+ * a hard reload); the message also stops the worker writing back anything it fetched before. Resolves to
+ * whether every copy is gone.
+ */
+export async function clearOffline(): Promise<boolean> {
 	try { localStorage.removeItem(RECENT); } catch { /* nothing to clear */ }
 	navigator.serviceWorker?.controller?.postMessage('clear');
+	if (!('caches' in window)) return true;
+	try {
+		const shells = (await caches.keys()).filter((k) => k.startsWith('shell-'));
+		await Promise.all([
+			caches.delete(CACHES.pages),
+			caches.delete(CACHES.images),
+			...shells.map(async (k) => (await caches.open(k)).delete(OFFLINE_PAGE))
+		]);
+		const left = await caches.keys();
+		return !left.includes(CACHES.pages) && !left.includes(CACHES.images);
+	} catch {
+		return false;
+	}
+}
+
+const LAST_USER = 'ladlewell:offline-user';
+/**
+ * A sign-in proxy can switch who is signed in without the sign-in page ever showing, so the offline copies
+ * also go whenever the signed-in account differs from the one that saved them.
+ */
+export function forgetOtherAccount(userId: string | null | undefined) {
+	if (!userId) return;
+	try {
+		const last = localStorage.getItem(LAST_USER);
+		if (last && last !== userId) void clearOffline();
+		localStorage.setItem(LAST_USER, userId);
+	} catch {
+		/* no storage, so nothing was saved for anyone */
+	}
 }

@@ -1182,5 +1182,6 @@
 	"Saved on this device": "Mentve ezen az eszközön",
 	"Try again": "Újra",
 	"Recipes, meal plans and shopping lists.": "Receptek, étkezési tervek és bevásárlólisták.",
-	"Add a recipe": "Recept hozzáadása"
+	"Add a recipe": "Recept hozzáadása",
+	"Couldn’t clear the offline copies. Try again.": "Nem sikerült törölni az offline másolatokat. Próbáld újra."
 }

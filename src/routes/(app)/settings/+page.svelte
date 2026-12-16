@@ -14,12 +14,14 @@
 	// What this device keeps for offline use. Only known in the browser, so it's read after the page shows.
 	let stored = $state<{ bytes: number | null; persisted: boolean } | null>(null);
 	let cleared = $state(false);
+	let clearFailed = $state(false);
 	onMount(() => { offlineStorage().then((s) => (stored = s), () => {}); });
 	const size = (b: number) => new Intl.NumberFormat(locale(), { style: 'unit', unit: b < 1e6 ? 'kilobyte' : 'megabyte', maximumFractionDigits: 1 }).format(b < 1e6 ? b / 1e3 : b / 1e6);
 	async function forget() {
-		clearOffline();
-		cleared = true;
-		setTimeout(() => offlineStorage().then((s) => (stored = s), () => {}), 400);
+		const ok = await clearOffline();
+		cleared = ok;
+		clearFailed = !ok;
+		offlineStorage().then((s) => (stored = s), () => {});
 	}
 	const when = (s: string) => new Date(s.replace(' ', 'T') + 'Z').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
 </script>
@@ -112,7 +114,7 @@
 	{/if}
 	{#if stored?.bytes}
 		<div class="row">
-			<span class="muted small grow">{cleared ? t('Offline copies cleared.') : t('Saved for offline use: {size}.', { size: size(stored.bytes) })}</span>
+			<span class="muted small grow" role="status">{cleared ? t('Offline copies cleared.') : clearFailed ? t('Couldn’t clear the offline copies. Try again.') : t('Saved for offline use: {size}.', { size: size(stored.bytes) })}</span>
 			<button class="btn sm ghost" onclick={forget} disabled={cleared}>{t('Clear offline copies')}</button>
 		</div>
 	{/if}

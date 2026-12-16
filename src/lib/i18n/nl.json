@@ -1182,5 +1182,6 @@
 	"Saved on this device": "Bewaard op dit apparaat",
 	"Try again": "Opnieuw proberen",
 	"Recipes, meal plans and shopping lists.": "Recepten, maaltijdplanning en boodschappenlijsten.",
-	"Add a recipe": "Recept toevoegen"
+	"Add a recipe": "Recept toevoegen",
+	"Couldn’t clear the offline copies. Try again.": "De offline kopieën konden niet worden gewist. Probeer het opnieuw."
 }

@@ -1182,5 +1182,6 @@
 	"Saved on this device": "已保存在此设备",
 	"Try again": "重试",
 	"Recipes, meal plans and shopping lists.": "菜谱、膳食计划和购物清单。",
-	"Add a recipe": "添加菜谱"
+	"Add a recipe": "添加菜谱",
+	"Couldn’t clear the offline copies. Try again.": "无法清除离线副本。请重试。"
 }
