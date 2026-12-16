@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cacheWrites, coversRequest, dataSaver, isWholeData, latestWins, pagePath, putIfCurrent, servesPlainLink } from './sw-cache';
+import { cacheWrites, coversRequest, dataKey, dataSaver, isWholeData, latestWins, pagePath, putIfCurrent, servesPlainLink } from './sw-cache';
 
 const u = (s: string) => new URL(s, 'https://cook.example');
 
@@ -192,6 +192,18 @@ describe('dataSaver', () => {
 		clear();
 		await save(cache, new Response('part of the last person'));
 		expect(store.size).toBe(0);
+	});
+
+	it('the same page asked for with its query in another order shares one saved copy', async () => {
+		const { store, cache, saver, setVersion } = setup();
+		const base = 'https://cook.example/search/__data.json';
+		await saver.begin(new URL(`${base}?a=1&b=2&x-sveltekit-invalidated=111`))(cache, new Response('whole A'));
+		setVersion('B');
+		await saver.begin(new URL(`${base}?b=2&x-sveltekit-invalidated=001&a=1`))(cache, new Response('part B'));
+		const wholeKey = dataKey(new URL(`${base}?x-sveltekit-invalidated=111&b=2&a=1`));
+		expect(wholeKey).toBe(dataKey(new URL(`${base}?a=1&b=2&x-sveltekit-invalidated=111`)));
+		expect(store.get(wholeKey)).toBe('whole B');
+		expect([...store.keys()].filter((k) => k.endsWith('=111'))).toEqual([wholeKey]);
 	});
 
 	it('a redirect answer (signed out) keeps the saved copy', async () => {

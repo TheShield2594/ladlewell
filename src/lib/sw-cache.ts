@@ -107,11 +107,21 @@ export function cacheWrites(current: () => number) {
 	};
 }
 
-/** The address of a data request's whole answer: the same page and query, every part asked for. */
+/**
+ * The cache key for saved data: the address with its query sorted, so `?a=1&b=2` and `?b=2&a=1` (the same
+ * page and parts) share one entry and a newer answer always replaces the older one.
+ */
+export function dataKey(url: URL): string {
+	const key = new URL(url);
+	key.searchParams.sort();
+	return key.href;
+}
+
+/** The key of a data request's whole answer: the same page and query, every part asked for. */
 export function wholeDataUrl(url: URL): URL {
 	const whole = new URL(url);
 	whole.searchParams.set(INVALIDATED, '1'.repeat((url.searchParams.get(INVALIDATED) ?? '').length));
-	return whole;
+	return new URL(dataKey(whole));
 }
 
 const isRedirectData = async (res: Response) => (await res.clone().text()).startsWith('{"type":"redirect"');
@@ -159,7 +169,7 @@ export function dataSaver(deps: {
 				// A signed-out data request answers 200 with a redirect inside; keep the good copy instead.
 				if (await isRedirectData(res)) return;
 				if (isLatest && !isLatest()) return;
-				if (!(await put(cache, url.href, res, gen))) return;
+				if (!(await put(cache, dataKey(url), res, gen))) return;
 				if (!isLatest) await refreshWhole(cache, url, gen);
 			};
 		}

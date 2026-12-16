@@ -3,7 +3,7 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 import { build, files, version } from '$service-worker';
-import { cacheWrites, coversRequest, dataSaver, isDataPath, OFFLINE_PAGE, CACHES } from '$lib/sw-cache';
+import { cacheWrites, coversRequest, dataKey, dataSaver, isDataPath, OFFLINE_PAGE, CACHES } from '$lib/sw-cache';
 
 const currentGeneration = () => generation;
 /** Writes that a sign-out made stale are waited out before any saved copy is read. */
@@ -158,7 +158,7 @@ async function savePage(cache: Cache, req: Request, res: Response, gen: number) 
 
 /** The exact data asked for, or a saved answer that holds at least those parts. */
 async function savedData(cache: Cache, url: URL) {
-	const exact = await cache.match(url.href);
+	const exact = await cache.match(dataKey(url));
 	if (exact) return exact;
 	for (const key of await cache.keys()) {
 		if (coversRequest(new URL(key.url), url)) return cache.match(key);
