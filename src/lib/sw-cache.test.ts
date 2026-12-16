@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coversRequest, isWholeData, pagePath } from './sw-cache';
+import { coversRequest, isWholeData, latestWins, pagePath } from './sw-cache';
 
 const u = (s: string) => new URL(s, 'https://cook.example');
 
@@ -37,5 +37,27 @@ describe('isWholeData', () => {
 		expect(isWholeData(u('/r/soup/__data.json?x-sveltekit-invalidated=001'))).toBe(false);
 		expect(isWholeData(u('/r/soup/__data.json'))).toBe(false);
 		expect(isWholeData(u('/r/soup'))).toBe(false);
+	});
+});
+
+describe('latestWins', () => {
+	it('an older job loses once a newer one for the same key starts, even if it finishes last', async () => {
+		const jobs = latestWins();
+		const saved: string[] = [];
+		const run = async (version: string, delay: number) => {
+			const isLatest = jobs.start('/r/soup');
+			await new Promise((r) => setTimeout(r, delay));
+			if (isLatest()) saved.push(version);
+		};
+		// Version A's download is slow; a newer partial save starts B, which finishes first.
+		await Promise.all([run('A', 20), run('B', 5)]);
+		expect(saved).toEqual(['B']);
+	});
+	it('jobs for different keys do not affect each other', () => {
+		const jobs = latestWins();
+		const a = jobs.start('/r/a');
+		const b = jobs.start('/r/b');
+		expect(a()).toBe(true);
+		expect(b()).toBe(true);
 	});
 });

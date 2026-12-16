@@ -45,3 +45,19 @@ export function isWholeData(url: URL): boolean {
 	const bits = url.searchParams.get(INVALIDATED);
 	return isDataPath(url.pathname) && !!bits && !bits.includes('0');
 }
+
+/**
+ * Per key, only the most recently started job may finish its work: `start(key)` returns a check that
+ * stays true until another job for the same key starts. Used so an older whole-data download can never
+ * be written after a newer one was asked for.
+ */
+export function latestWins() {
+	const seq = new Map<string, number>();
+	return {
+		start(key: string): () => boolean {
+			const n = (seq.get(key) ?? 0) + 1;
+			seq.set(key, n);
+			return () => seq.get(key) === n;
+		}
+	};
+}

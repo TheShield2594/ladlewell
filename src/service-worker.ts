@@ -3,7 +3,7 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 import { build, files, version } from '$service-worker';
-import { coversRequest, INVALIDATED, isDataPath, OFFLINE_PAGE, CACHES } from '$lib/sw-cache';
+import { coversRequest, INVALIDATED, isDataPath, latestWins, OFFLINE_PAGE, CACHES } from '$lib/sw-cache';
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 const SHELL = `shell-${version}`;
@@ -144,33 +144,29 @@ async function save(cache: Cache, req: Request, url: URL, res: Response, data: b
 	await trim(PAGES);
 }
 
-const wholeInFlight = new Map<string, Promise<void>>();
+const wholeJobs = latestWins();
 
 /**
  * Moving between pages inside the app asks only for the parts that changed (`x-sveltekit-invalidated=001`),
  * which can't be replayed from a different page later. So whenever a page's partial data is saved, its
- * whole data is saved again too, and any offline visit can use that. The old whole copy goes first, so
- * an offline visit never gets data older than the newest saved for that page.
+ * whole data is saved again too, and any offline visit can use that. The old whole copy goes first, and
+ * only the newest download is written (an older one finishing late is dropped), so an offline visit never
+ * gets data older than the newest saved for that page.
  */
-function saveWholeData(cache: Cache, url: URL, gen: number): Promise<void> {
+async function saveWholeData(cache: Cache, url: URL, gen: number): Promise<void> {
 	const bits = url.searchParams.get(INVALIDATED);
-	if (!bits || !bits.includes('0')) return Promise.resolve();
+	if (!bits || !bits.includes('0')) return;
 	const whole = new URL(url);
 	whole.searchParams.set(INVALIDATED, '1'.repeat(bits.length));
-	// Hovering a link and then clicking it saves the same partial data twice: fetch the whole once.
-	const pending = wholeInFlight.get(whole.href);
-	if (pending) return pending;
-	const job = (async () => {
-		await cache.delete(whole.href);
-		try {
-			const res = await fetch(whole.href, { credentials: 'same-origin' });
-			if (keepable(res, true) && !(await res.clone().text()).startsWith('{"type":"redirect"') && gen === generation) await cache.put(whole.href, res);
-		} catch {
-			/* offline again: the partial copy still serves this page */
-		}
-	})().finally(() => wholeInFlight.delete(whole.href));
-	wholeInFlight.set(whole.href, job);
-	return job;
+	const isLatest = wholeJobs.start(whole.href);
+	await cache.delete(whole.href);
+	try {
+		const res = await fetch(whole.href, { credentials: 'same-origin' });
+		if (!keepable(res, true) || (await res.clone().text()).startsWith('{"type":"redirect"')) return;
+		if (isLatest() && gen === generation) await cache.put(whole.href, res);
+	} catch {
+		/* offline again: the partial copy still serves this page */
+	}
 }
 
 /** The exact data asked for, or a saved answer that holds at least those parts. */
