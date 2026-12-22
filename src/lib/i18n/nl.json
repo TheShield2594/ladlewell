@@ -1183,5 +1183,10 @@
 	"Try again": "Opnieuw proberen",
 	"Recipes, meal plans and shopping lists.": "Recepten, maaltijdplanning en boodschappenlijsten.",
 	"Add a recipe": "Recept toevoegen",
-	"Couldn’t clear the offline copies. Try again.": "De offline kopieën konden niet worden gewist. Probeer het opnieuw."
+	"Couldn’t clear the offline copies. Try again.": "De offline kopieën konden niet worden gewist. Probeer het opnieuw.",
+	"Back": "Terug",
+	"Skip to content": "Naar de inhoud",
+	"Move left": "Naar links verplaatsen",
+	"Move right": "Naar rechts verplaatsen",
+	"seconds": "seconden"
 }

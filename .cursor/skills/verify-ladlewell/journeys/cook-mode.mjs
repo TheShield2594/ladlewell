@@ -32,7 +32,7 @@ export default async ({ page, step, shot, aria, api, save, expect }) => {
 
   step('ingredients drawer');
   await page.getByRole('button', { name: 'Ingredients' }).click();
-  const drawer = page.getByRole('complementary', { name: 'Ingredients' });
+  const drawer = page.getByRole('dialog', { name: 'Ingredients' });
   await drawer.waitFor();
   for (const f of ['olive oil', 'onion', 'tomatoes', 'chicken stock', 'salt']) expect(await drawer.getByText(f).count() > 0, `drawer lists ${f}`);
   await shot('ingredients-drawer');

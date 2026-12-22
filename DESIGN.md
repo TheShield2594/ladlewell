@@ -4,7 +4,7 @@ description: A calm, self-hosted recipe keeper that looks like a well-kept cookb
 colors:
   ink: "#111010"
   ink-2: "#3a3532"
-  ink-3: "#6e645d"
+  ink-3: "#675d56"
   ink-4: "#a39589"
   cream: "#fffaef"
   paper: "#fbf1e6"
@@ -154,7 +154,7 @@ Dark mode swaps the same variables under `:root[data-theme='dark']`: page #17131
 Aisle swatches also include dairy yellow (#c9a227) and cupboard brown (#8a6a4f).
 
 ### Named rules
-**The Ember Means Heat Rule.** Ember marks time, progress and focus. It is not a decoration, a heading colour or a full stop. At 2.6:1 on blush it also can't carry body text.
+**The Ember Means Heat Rule.** Ember marks time, progress and focus. It is not a decoration, a heading colour or a full stop. At 2.6:1 on blush it also can't carry body text: use `--ember-text` for words and `--focus` for focus rings.
 
 **The Semantic Variable Rule.** Components use `--bg`, `--surface`, `--text`, `--muted` and `--line`, so both themes work without extra code. Fixed colours belong only to a band that is dark in both themes, which redefines those variables for itself.
 
@@ -215,7 +215,13 @@ Quiet, like something printed. Playfair at 16px, 44px high, 1px strong outline, 
 Cream, 26px corners, the sheet shadow. Never a card inside a card.
 
 ### Fields
-Cream, 1px line, 10px corners, 44px high. Focus gives an ink outline and a soft ember ring. Text is at least 16px on touch screens, so phones don't zoom in.
+Cream, 10px corners, 44px high, with a 1px `--field` edge that keeps 3:1 against the page. Focus gives an ink outline and an ember ring. Every field has a label or an `aria-label`; a placeholder is not one. Text is at least 16px on touch screens, so phones don't zoom in.
+
+### Phone navigation
+Up to 900px: a header bar (the logo on the four tabs, a back button everywhere below them), a floating tab bar with New recipe in the middle, and a More sheet for the rest. `goBack` returns to where you were with scroll and filters kept. A page with its own bottom bar hides the tabs.
+
+### Sheets
+`.phone-sheet` with `use:overlay`. Panels, menus and pickers rise from the bottom on phones and close by swipe, tapping outside, Escape or Android back. Focus moves in, stays in, and returns to the button that opened it; the overlay adds a Close button for keyboards and screen readers. On wide screens the same markup is a popover, or a centred dialog with `.dialog`.
 
 ### Leader rows (signature)
 `.leader`: the thing in Playfair, a dotted rule, then the amount with tabular figures. For any pair of thing and amount, or question and short answer.
@@ -236,6 +242,9 @@ Ease with `cubic-bezier(0.2, 0.7, 0.2, 1)`; 0.2s for controls, about 1.1s for a 
 - **Do** keep an example consistent: a dish's ingredients match its shopping list and what the pantry is missing.
 - **Do** say plainly what something does. "Shop for the week builds one list" beats a slogan.
 - **Do** keep touch targets at 44px where there is room, and never under 34px.
+- **Do** hold WCAG 2.2 AA in both themes: 4.5:1 for text, 3:1 for field edges and focus rings, a visible focus on every control, one `h1` a page with headings in order, `role="alert"` on errors and `role="status"` on saved messages.
+- **Do** give every drag or swipe a button that does the same.
+- **Do** let people zoom. Never set `maximum-scale` or `user-scalable=no`.
 - **Do** check both themes, and 390px as well as 1440px.
 
 ### Don't:

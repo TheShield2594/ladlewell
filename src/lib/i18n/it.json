@@ -1183,5 +1183,10 @@
 	"Try again": "Riprova",
 	"Recipes, meal plans and shopping lists.": "Ricette, menu e liste della spesa.",
 	"Add a recipe": "Aggiungi una ricetta",
-	"Couldn’t clear the offline copies. Try again.": "Impossibile cancellare le copie offline. Riprova."
+	"Couldn’t clear the offline copies. Try again.": "Impossibile cancellare le copie offline. Riprova.",
+	"Back": "Indietro",
+	"Skip to content": "Vai al contenuto",
+	"Move left": "Sposta a sinistra",
+	"Move right": "Sposta a destra",
+	"seconds": "secondi"
 }

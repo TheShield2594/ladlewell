@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { t } from '$lib/i18n';
+	import Icon from './Icon.svelte';
 	import Avatar from './Avatar.svelte';
 
 	/** Upload, crop and remove a profile picture. `username` says whose: your own, or (for admins) someone else's. */
@@ -65,6 +66,8 @@
 		x = clamp(drag.x + e.clientX - drag.px, w);
 		y = clamp(drag.y + e.clientY - drag.py, h);
 	}
+	/** The same nudge as the arrow keys, for anyone who can't drag. */
+	const nudge = (dx: number, dy: number) => { x = clamp(x + dx * 16, w); y = clamp(y + dy * 16, h); };
 	function key(e: KeyboardEvent) {
 		const step = e.shiftKey ? 20 : 5;
 		const d: Record<string, [number, number]> = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
@@ -136,6 +139,12 @@
 				<img {src} alt="" draggable="false" style:width="{w}px" style:height="{h}px" style:transform="translate({x}px, {y}px)" />
 				<span class="ring" aria-hidden="true"></span>
 			</div>
+			<div class="nudge">
+				<button type="button" class="icon-btn" onclick={() => nudge(1, 0)} aria-label={t('Move left')}><Icon name="back" size={18} /></button>
+				<button type="button" class="icon-btn turn" onclick={() => nudge(0, 1)} aria-label={t('Move up')}><Icon name="back" size={18} /></button>
+				<button type="button" class="icon-btn turn" onclick={() => nudge(0, -1)} aria-label={t('Move down')}><Icon name="next" size={18} /></button>
+				<button type="button" class="icon-btn" onclick={() => nudge(-1, 0)} aria-label={t('Move right')}><Icon name="next" size={18} /></button>
+			</div>
 			<label class="row small">{t('Zoom')} <input type="range" min="1" max="4" step="0.01" value={zoom} oninput={(e) => setZoom(+e.currentTarget.value)} style="flex:1" /></label>
 			<div class="row">
 				<button type="button" class="btn sm solid" onclick={save} disabled={busy}>{t('Save picture')}</button>
@@ -149,12 +158,14 @@
 			{#if image}<button type="button" class="btn sm ghost danger" onclick={remove} disabled={busy}>{t('Remove')}</button>{/if}
 		</div>
 	{/if}
-	{#if error}<span class="err small">{error}</span>{/if}
+	{#if error}<span class="err small" role="alert">{error}</span>{/if}
 </div>
 
 <style>
 	.avatar-editor { gap: 14px; align-items: center; }
 	.crop { position: relative; overflow: hidden; border-radius: 12px; background: var(--line); cursor: grab; touch-action: none; user-select: none; }
+	.nudge { display: flex; justify-content: center; gap: 4px; }
+	.turn { transform: rotate(90deg); }
 	.crop:active { cursor: grabbing; }
 	.crop img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; }
 	.ring { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.45); pointer-events: none; }

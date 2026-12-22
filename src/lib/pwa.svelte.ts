@@ -71,6 +71,20 @@ export function startPwa() {
 	});
 }
 
+/**
+ * Coming back to the app after a while: what's on screen may have changed on someone else's phone, and an
+ * installed app has no reload button. Returns the function that stops watching, for onMount.
+ */
+export function onReturn(refresh: () => void) {
+	let left = Date.now();
+	const seen = () => {
+		if (document.visibilityState === 'hidden') left = Date.now();
+		else if (navigator.onLine && Date.now() - left > 20_000) refresh();
+	};
+	document.addEventListener('visibilitychange', seen);
+	return () => document.removeEventListener('visibilitychange', seen);
+}
+
 /** Remember a recipe that was opened here, for the offline page's list. */
 export function rememberRecipe(slug: string, name: string) {
 	try {

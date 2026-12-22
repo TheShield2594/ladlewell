@@ -1183,5 +1183,10 @@
 	"Try again": "重试",
 	"Recipes, meal plans and shopping lists.": "菜谱、膳食计划和购物清单。",
 	"Add a recipe": "添加菜谱",
-	"Couldn’t clear the offline copies. Try again.": "无法清除离线副本。请重试。"
+	"Couldn’t clear the offline copies. Try again.": "无法清除离线副本。请重试。",
+	"Back": "返回",
+	"Skip to content": "跳到内容",
+	"Move left": "左移",
+	"Move right": "右移",
+	"seconds": "秒"
 }

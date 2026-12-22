@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import type { Snapshot } from './$types';
 	import { t, tn, locale } from '$lib/i18n';
 	import { goto } from '$app/navigation';
 	import RecipeCard from '$lib/components/RecipeCard.svelte';
@@ -24,6 +25,17 @@
 	let more = $state<RecipeSummary[]>([]);
 	let loadingMore = $state(false);
 	$effect(() => { void data.results; more = []; });
+	// Back from a recipe further down the list: the extra pages come back too, and the place you were at.
+	export const snapshot: Snapshot<{ more: RecipeSummary[]; y: number }> = {
+		capture: () => ({ more: $state.snapshot(more), y: scrollY }),
+		restore: async (s) => {
+			if (!s.more.length) return;
+			await tick();
+			more = s.more;
+			await tick();
+			scrollTo({ top: s.y, behavior: 'instant' });
+		}
+	};
 
 	const tonight = $derived(data.plan.filter((p) => p.date === data.today));
 	const hero = $derived(tonight.find((p) => p.meal === 'dinner') ?? tonight[0]);
@@ -89,11 +101,11 @@
 	{/if}
 	{#if !data.filtered}
 		<section class="hello">
-			<div class="stack" style="gap:10px">
-				<p class="eyebrow">{greeting}</p>
+			<div class="stack hello-text">
+				<p class="eyebrow greeting">{greeting}</p>
 				{#if hero}
 					<h1>{t('Tonight:')} <em>{hero.name ?? hero.title}</em></h1>
-					<div class="row">
+					<div class="row hello-do">
 						{#if hero.minutes}<span class="chip"><Icon name="clock" size={16} />{formatMinutes(hero.minutes, locale())}</span>{/if}
 						{#if hero.slug}
 							<a class="btn solid sm" href="/r/{hero.slug}/cook"><Icon name="play" size={14} /> {t('Start cooking')}</a>
@@ -102,13 +114,13 @@
 					</div>
 				{:else}
 					<h1>{t('What’s cooking tonight?')}</h1>
-					<div class="row">
+					<div class="row hello-do">
 						<a class="btn sm" href="/plan"><Icon name="calendar" size={16} /> {t('Plan the week')}</a>
 						<a class="btn sm ghost" href="/?sort=random"><Icon name="shuffle" size={16} /> {t('Surprise me')}</a>
 					</div>
 				{/if}
 			</div>
-			{#if hero?.slug}<a class="hero-plate" href="/r/{hero.slug}" aria-label={hero.name}><Plate src={hero.image} /></a>{/if}
+			{#if hero?.slug}<a class="hero-plate" href="/r/{hero.slug}" tabindex="-1" aria-hidden="true"><Plate src={hero.image} /></a>{/if}
 		</section>
 
 		<WeekStrip plan={data.plan} today={data.today} />
@@ -116,7 +128,7 @@
 
 	<section class="stack" style="gap:16px">
 		<div class="spread wrap">
-			<h2>{data.filtered ? t('Results') : t('Your recipes')} <span class="muted small sans">{data.results.total}</span></h2>
+			<h2 aria-live="polite" aria-atomic="true">{data.filtered ? t('Results') : t('Your recipes')} <span class="muted small sans">{data.results.total}</span></h2>
 			<div class="row" style="gap:8px">
 			<button class="btn sm ghost" onclick={() => { selecting = !selecting; selected = []; }} aria-pressed={selecting}>{selecting ? t('Done') : t('Select')}</button>
 			<select class="select sort" value={data.filters.sort} onchange={(e) => setParam('sort', e.currentTarget.value)} aria-label={t('Sort')}>
@@ -130,9 +142,9 @@
 			</select>
 			</div>
 		</div>
-		<div class="searchbar">
+		<div class="searchbar boxed">
 			<Icon name="search" />
-			<input bind:value={q} oninput={onSearch} placeholder={t('Search by name, ingredient or tag')} aria-label={t('Search recipes')} />
+			<input type="search" enterkeyhint="search" autocapitalize="none" bind:value={q} oninput={onSearch} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} placeholder={t('Search by name, ingredient or tag')} aria-label={t('Search recipes')} />
 		</div>
 		<FilterBar
 			filtered={data.filtered}
@@ -151,8 +163,8 @@
 
 	{#if data.recent.length && data.results.total > 8}
 		<section class="stack">
-			<h3 class="eyebrow">{t('Recently added')}</h3>
-			<div class="strip">
+			<h2 class="eyebrow">{t('Recently added')}</h2>
+			<div class="strip bleed">
 				{#each data.recent as r (r.id)}<RecipeCard {r} />{/each}
 			</div>
 		</section>
@@ -178,7 +190,7 @@
 			{#each [...data.results.items, ...more] as r (r.id)}
 				{#if selecting}
 					<div class="selwrap" class:on={selected.includes(r.id)}>
-						<RecipeCard {r} />
+						<div inert><RecipeCard {r} /></div>
 						<button class="selhit" onclick={() => toggleSel(r.id)} aria-pressed={selected.includes(r.id)} aria-label={t('Select {name}', { name: r.name })}><span class="box"><Icon name="check" size={14} /></span></button>
 					</div>
 				{:else}<RecipeCard {r} />{/if}
@@ -210,8 +222,8 @@
 			<select class="select" name="value" aria-label={t('Turn on or off')}><option value="on">{t('On')}</option><option value="off">{t('Off')}</option></select>
 		{/if}
 		<button class="btn sm solid" class:danger={bulkOp === 'delete'} disabled={!selected.length}>{t('Apply')}</button>
-		{#if bf?.bulkDone}<span class="small muted">{bf.bulkDone}</span>{/if}
-		{#if bf?.bulkError}<span class="small" style="color:var(--danger)">{bf.bulkError}</span>{/if}
+		{#if bf?.bulkDone}<span class="small muted" role="status">{bf.bulkDone}</span>{/if}
+		{#if bf?.bulkError}<span class="small" style="color:var(--danger)" role="alert">{bf.bulkError}</span>{/if}
 	</form>
 {/if}
 
@@ -226,21 +238,38 @@
 	.bulkbar { position: fixed; z-index: 30; left: calc(50% + 124px); transform: translateX(-50%); bottom: 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; max-width: calc(100vw - 32px); }
 	.bulkbar .select, .bulkbar .input { width: auto; min-height: 36px; padding: 4px 10px; }
 	.bulkbar .input { width: 160px; }
-	@media (max-width: 900px) { .bulkbar { left: 50%; bottom: calc(env(safe-area-inset-bottom) + 86px); } }
+	/* It takes the tab bar's place while recipes are being picked (see the app layout). */
+	@media (max-width: 900px) {
+		.bulkbar { left: 12px; right: 12px; transform: none; max-width: 560px; margin-inline: auto; bottom: var(--tabs-gap); display: grid; grid-template-columns: 1fr 1fr; padding: 12px; }
+		.bulkbar .select, .bulkbar .input { width: 100%; min-height: 44px; }
+		.bulkbar .btn { min-height: 44px; }
+		.bulkbar > button.solid { grid-column: 1 / -1; }
+		.bulkbar > button.ghost { justify-self: end; }
+	}
+	.hello-text { gap: 10px; }
 	.hello { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 24px; padding-top: 12px; }
 	.hello h1 em { font-style: italic; }
 	.hero-plate { width: clamp(120px, 20vw, 210px); display: block; animation: spin-in 1.2s var(--ease); }
 	@keyframes spin-in { from { transform: rotate(-40deg) scale(0.9); opacity: 0; } }
 	.sans { font-family: var(--sans); }
 	.sort { width: auto; min-height: 38px; padding: 6px 12px; }
-	.searchbar { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 50px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); }
-	.searchbar input { flex: 1; border: 0; background: transparent; outline: none; font-size: 16px; }
+	.searchbar { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 50px; border-radius: 14px; border: 1px solid var(--field); background: var(--surface); }
+	.searchbar input::-webkit-search-cancel-button { appearance: none; }
+	.searchbar input { flex: 1; min-width: 0; align-self: stretch; border: 0; background: transparent; font-size: 16px; }
 	.strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 230px); gap: 16px; overflow-x: auto; padding: 4px 2px 12px; scrollbar-width: thin; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; }
 	.empty { padding: 48px 24px; display: grid; gap: 14px; justify-items: center; text-align: center; }
 	@media (max-width: 600px) {
-		.hello { grid-template-columns: 1fr; }
-		.hero-plate { display: none; }
+		/* Tonight's plate stays beside its name; what you can do about it runs underneath. */
+		.hello { grid-template-columns: minmax(0, 1fr) auto; gap: 14px 16px; padding-top: 0; }
+		.hello-text { display: contents; }
+		.greeting { display: none; }
+		.hello h1 { font-size: 28px; }
+		.hello-do { grid-column: 1 / -1; grid-row: 2; gap: 8px; }
+		.hello-do .btn { flex: 1 0 auto; min-height: 44px; padding: 0 12px; white-space: nowrap; }
+		.hello-do .chip { height: 44px; border: 0; padding: 0 6px 0 0; }
+		.hero-plate { width: 104px; grid-row: 1; grid-column: 2; }
+		.sort { field-sizing: content; max-width: 46vw; }
 		.grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
 	}
 </style>

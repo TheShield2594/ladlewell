@@ -2,7 +2,11 @@
 	import { t } from '$lib/i18n';
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
+	import { onMount } from 'svelte';
+	import { invalidateAll } from '$app/navigation';
+	import { onReturn } from '$lib/pwa.svelte';
 	let { data } = $props();
+	onMount(() => onReturn(() => void invalidateAll()));
 </script>
 
 <svelte:head><title>{t('Shopping')} · Ladlewell</title></svelte:head>

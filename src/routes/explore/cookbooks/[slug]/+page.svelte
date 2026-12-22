@@ -12,7 +12,7 @@
 </script>
 
 <svelte:head><title>{data.book.name} · {data.siteName}</title></svelte:head>
-<main class="page stack" style="gap:24px">
+<main id="main" class="page stack" style="gap:24px">
 	<a class="small muted" href="/explore/cookbooks">← {t('Cookbooks')}</a>
 	<div class="stack" style="gap:8px">
 		<p class="eyebrow">{t('Cookbook')}</p>

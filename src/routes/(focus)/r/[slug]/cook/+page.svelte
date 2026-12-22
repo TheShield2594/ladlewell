@@ -7,6 +7,8 @@
 	import { formatClock, formatMinutes, ingredientColumns, substitutesOf } from '$lib/format';
 	import { t, locale } from '$lib/i18n';
 	import { page } from '$app/state';
+	import { overlay } from '$lib/overlay';
+	import { goBack } from '$lib/back';
 
 	let { data, form } = $props();
 	const r = data.recipe;
@@ -20,6 +22,26 @@
 	/** Timers keep running while you move between steps. key = step index, or -1 for a custom timer. */
 	type Timer = { key: number; label: string; total: number; endsAt: number | null; left: number; done: boolean };
 	let timers = $state<Timer[]>([]);
+	/**
+	 * Timers outlive this page: a phone may drop an app in the background, and it's easy to step out to look
+	 * at the recipe. They're kept on the device until they've been done for an hour.
+	 */
+	const SAVED = `ladlewell:timers:${r.slug}`;
+	let restored = $state(false);
+	$effect(() => {
+		if (!restored) return;
+		const json = JSON.stringify(timers);
+		try {
+			if (timers.length) localStorage.setItem(SAVED, json); else localStorage.removeItem(SAVED);
+		} catch { /* private mode: the timers still run on this page */ }
+	});
+	function restoreTimers() {
+		try {
+			const saved: Timer[] = JSON.parse(localStorage.getItem(SAVED) ?? '[]');
+			timers = saved.filter((tm) => !tm.done && tm.key < steps.length && (!tm.endsAt || tm.endsAt > Date.now() - 3_600_000));
+		} catch { /* nothing usable was saved */ }
+		restored = true;
+	}
 	const current = $derived(timers.find((t) => t.key === step) ?? (steps[step].timerSeconds ? null : timers.find((t) => t.key === -1)) ?? null);
 	const remaining = (t: Timer) => (t.endsAt ? Math.max(0, (t.endsAt - now) / 1000) : t.left);
 	const shown = $derived(current ? remaining(current) : steps[step].timerSeconds ?? 0);
@@ -27,7 +49,16 @@
 	const progress = $derived(total ? 1 - shown / total : (step + 1) / steps.length);
 	const running = $derived(!!current?.endsAt);
 
+	let ctx: AudioContext | null = null;
+	/** Phones only let sound start from a tap, so it's made ready when a timer starts, not when it ends. */
+	function readySound() {
+		try {
+			ctx ??= new AudioContext();
+			if (ctx.state !== 'running') void ctx.resume();
+		} catch { /* no sound here: it still vibrates and shows */ }
+	}
 	function start(seconds: number, key = step, label = t('Step {n}', { n: step + 1 })) {
+		readySound();
 		const existing = timers.find((t) => t.key === key);
 		if (existing) {
 			existing.endsAt = Date.now() + existing.left * 1000;
@@ -37,6 +68,7 @@
 		if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission?.().catch(() => {});
 	}
 	function toggle() {
+		readySound();
 		if (!current) {
 			if (steps[step].timerSeconds) start(steps[step].timerSeconds!);
 			else sheet = true;
@@ -71,10 +103,9 @@
 		}
 	}
 
-	let ctx: AudioContext | null = null;
 	function chime() {
 		try {
-			ctx ??= new AudioContext();
+			readySound();
 			[0, 0.35, 0.7].forEach((d, i) => {
 				const o = ctx!.createOscillator();
 				const g = ctx!.createGain();
@@ -111,9 +142,24 @@
 		});
 	});
 
-	let touchX = 0;
+	/** A sideways swipe turns the page; not a scroll that drifts, the phone's own edge swipe, or anything inside a sheet. */
+	let touch: { x: number; y: number } | null = null;
+	function touchStart(e: TouchEvent) {
+		const p = e.touches[0];
+		touch = panel || sheet || e.touches.length > 1 || p.clientX < 24 || p.clientX > innerWidth - 24 ? null : { x: p.clientX, y: p.clientY };
+	}
+	function touchEnd(e: TouchEvent) {
+		if (!touch) return;
+		const dx = e.changedTouches[0].clientX - touch.x;
+		const dy = e.changedTouches[0].clientY - touch.y;
+		touch = null;
+		if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) go(step + (dx < 0 ? 1 : -1));
+	}
 	let wake: any = null;
+	/** Read out by a screen reader when a timer ends, alongside the chime. */
+	let announce = $state('');
 	onMount(() => {
+		restoreTimers();
 		const tick = setInterval(() => {
 			now = Date.now();
 			for (const tm of timers) {
@@ -122,6 +168,7 @@
 					tm.left = 0;
 					tm.endsAt = null;
 					chime();
+					announce = t('{label} timer is done', { label: tm.label });
 					if (document.hidden) notify(t('{label} timer is done', { label: tm.label }));
 				}
 			}
@@ -131,11 +178,11 @@
 		const vis = () => document.visibilityState === 'visible' && lock();
 		document.addEventListener('visibilitychange', vis);
 		const key = (e: KeyboardEvent) => {
-			if ((e.target as HTMLElement).closest('input, textarea')) return;
+			if (panel || sheet || (e.target as HTMLElement).closest('input, textarea, select')) return;
 			if (e.key === 'ArrowRight' || e.key === 'ArrowDown') go(step + 1);
 			else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') go(step - 1);
-			else if (e.key === ' ') { e.preventDefault(); toggle(); }
-			else if (e.key === 'Escape') panel = '';
+			// Space presses whatever button has focus; anywhere else it starts and pauses the timer.
+			else if (e.key === ' ' && !(e.target as HTMLElement).closest('button, a, summary')) { e.preventDefault(); toggle(); }
 		};
 		addEventListener('keydown', key);
 		return () => { clearInterval(tick); wake?.release?.(); document.removeEventListener('visibilitychange', vis); removeEventListener('keydown', key); };
@@ -153,9 +200,9 @@
 
 <svelte:head><title>{t('Cooking')} · {r.name}</title></svelte:head>
 
-<main class="cook" ontouchstart={(e) => (touchX = e.touches[0].clientX)} ontouchend={(e) => { const dx = e.changedTouches[0].clientX - touchX; if (Math.abs(dx) > 70) go(step + (dx < 0 ? 1 : -1)); }}>
+<main id="main" class="cook" ontouchstart={touchStart} ontouchend={touchEnd}>
 	<header class="bar">
-		<a class="icon-btn" href="/r/{r.slug}" aria-label={t('Leave cook mode')}><Icon name="back" size={22} /></a>
+		<a class="icon-btn" href="/r/{r.slug}" onclick={goBack} aria-label={t('Leave cook mode')}><Icon name="back" size={22} /></a>
 		<h1 class="serif">{r.name}</h1>
 		<button class="icon-btn" onclick={() => (panel = panel === 'ingredients' ? '' : 'ingredients')} aria-label={t('Ingredients')}><Icon name="list" size={22} /></button>
 	</header>
@@ -173,7 +220,7 @@
 			<circle cx="50" cy="50" r={R} class="fill" stroke="url(#heat)" stroke-dasharray="{C * arc * Math.max(0.001, progress)} {C}" transform="rotate(-65 50 50)" />
 			<circle cx={knob.x} cy={knob.y} r="2.3" class="knob" />
 		</svg>
-		<div class="plate-in"><Plate src={r.image} alt={r.name} /></div>
+		<div class="plate-in" class:turning={running}><Plate src={r.image} alt={r.name} /></div>
 	</section>
 
 	<div class="chips">
@@ -182,6 +229,7 @@
 		{#if !steps[step].timerSeconds}<button class="chip" onclick={() => (sheet = true)}><Icon name="plus" size={16} /> {t('Timer')}</button>{/if}
 	</div>
 
+	<p class="visually-hidden" role="status">{announce}</p>
 	<div class="clock display" class:done={current?.done} aria-live="off">{formatClock(shown)}</div>
 
 	<section class="step" aria-live="polite">
@@ -217,12 +265,12 @@
 	</footer>
 
 	<nav class="dots" aria-label={t('Steps')}>
-		{#each steps as _, n}<button class:on={n === step} class:timer={timers.some((tm) => tm.key === n)} onclick={() => go(n)} aria-label={t('Step {n}', { n: n + 1 })}></button>{/each}
+		{#each steps as _, n}<button class:on={n === step} class:timer={timers.some((tm) => tm.key === n)} onclick={() => go(n)} aria-current={n === step ? 'step' : undefined} aria-label={t('Step {n}', { n: n + 1 })}></button>{/each}
 	</nav>
 
 	{#if panel === 'ingredients'}
 		<div class="veil" onclick={() => (panel = '')} role="presentation"></div>
-		<aside class="drawer" aria-label={t('Ingredients')}>
+		<div class="drawer" role="dialog" aria-modal="true" aria-label={t('Ingredients')} use:overlay={{ onclose: () => (panel = '') }}>
 			<div class="spread"><h2>{t('Ingredients')}</h2><button class="icon-btn" onclick={() => (panel = '')} aria-label={t('Close')}><Icon name="x" /></button></div>
 			<ul>
 				{#each r.ingredients as i, n}
@@ -234,7 +282,7 @@
 			</ul>
 			<h2 style="margin-top:22px">{t('Steps')}</h2>
 			<ol class="steplist">{#each steps as s, n}<li><button class:on={n === step} onclick={() => { go(n); panel = ''; }}>{s.text}</button></li>{/each}</ol>
-		</aside>
+		</div>
 	{/if}
 
 	{#if sheet}
@@ -257,34 +305,51 @@
 	.fill { fill: none; stroke-width: 1.3; stroke-linecap: round; transition: stroke-dasharray 0.3s linear; }
 	.knob { fill: #fff; stroke: #d4502a; stroke-width: 0.9; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.25)); transition: cx 0.3s linear, cy 0.3s linear; }
 	.plate-in { position: absolute; inset: 0; border-radius: 50%; padding: 4%; background: color-mix(in srgb, var(--cream) 70%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
-	.plate-in :global(.plate) { width: 100%; height: 100%; animation: turn 120s linear infinite; }
+	.plate-in :global(.plate) { width: 100%; height: 100%; animation: turn 120s linear infinite paused; }
+	/* It turns only while a timer runs, so Pause stops everything that moves. */
+	.plate-in.turning :global(.plate) { animation-play-state: running; }
 	@keyframes turn { to { transform: rotate(360deg); } }
 	.chips { display: flex; gap: 10px; margin-top: 10px; }
 	.clock { font-size: clamp(54px, 13vw, 96px); line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
-	.clock.done { color: var(--ember); animation: pulse 1s ease-in-out infinite; }
+	.clock.done { color: var(--ember-text); animation: pulse 1s ease-in-out 4; }
 	@keyframes pulse { 50% { opacity: 0.45; } }
 	.step { width: min(640px, 100%); text-align: center; display: grid; gap: 10px; align-content: start; }
-	.text { font-family: var(--serif); font-size: clamp(19px, 2.6vw, 24px); line-height: 1.5; }
+	.text { font-family: var(--serif); font-size: clamp(21px, 2.6vw, 24px); line-height: 1.5; }
 	.uses { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 	.uses li { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 80%, transparent); border: 1px solid var(--line); display: flex; gap: 6px; }
 	.others { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-	.ring-done { border-color: var(--ember); color: var(--ember); }
-	.controls { width: min(640px, 100%); display: grid; grid-template-columns: 52px 1fr 52px; gap: 10px; align-items: center; }
+	.ring-done { border-color: var(--ember-text); color: var(--ember-text); font-weight: 600; }
+	.controls { width: min(640px, 100%); display: grid; grid-template-columns: 52px 1fr 52px; gap: 10px; align-items: start; }
 	.main-btns { display: grid; gap: 4px; justify-items: stretch; text-align: center; }
 	.big { min-height: 56px; font-size: 19px; letter-spacing: 0.08em; }
-	.nav { width: 52px; height: 52px; border: 1px solid var(--line); }
+	.nav { width: 52px; height: 52px; margin-top: 2px; border: 1px solid var(--line-strong); }
 	.nav:disabled { opacity: 0.3; }
 	.dots { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: 90vw; }
-	.dots button { width: 8px; height: 8px; border-radius: 50%; border: 0; padding: 0; background: var(--ink-4); opacity: 0.5; cursor: pointer; }
-	.dots button.on { opacity: 1; background: var(--text); transform: scale(1.3); }
-	.dots button.timer { background: var(--ember); opacity: 1; }
+	nav.dots { gap: 0; }
+	/* The dot is small; what you tap isn't. */
+	.dots button { width: 26px; height: 28px; border: 0; padding: 0; background: none; display: grid; place-items: center; cursor: pointer; }
+	.dots button::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); transition: transform 0.2s var(--ease); }
+	.dots button.on::before { background: var(--text); transform: scale(1.35); }
+	.dots button.timer::before { background: var(--ember-text); }
+	/* Held sideways on a stand: the plate and clock on one side, the step and controls on the other. */
+	@media (max-height: 480px) and (orientation: landscape) {
+		.cook { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto minmax(0, 1fr) auto auto auto; gap: 6px 28px; padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right)); padding-block: 4px calc(var(--safe-b) + 4px); }
+		.bar { grid-column: 1 / -1; width: 100%; }
+		.dial { grid-column: 1; grid-row: 2 / 4; width: min(30vw, 48vh); align-self: center; margin: 0; }
+		.clock { grid-column: 1; grid-row: 4; font-size: 44px; }
+		.chips { display: none; }
+		.step { grid-column: 2; grid-row: 2; align-self: center; }
+		.others { grid-column: 2; grid-row: 3; }
+		.controls { grid-column: 2; grid-row: 4; }
+		nav.dots { grid-column: 2; grid-row: 5; }
+	}
 	.veil { position: fixed; inset: 0; background: rgba(30, 18, 10, 0.3); z-index: 30; }
-	.drawer { position: fixed; z-index: 31; right: 0; top: 0; bottom: 0; width: min(420px, 92vw); background: var(--cream); padding: 22px; overflow: auto; box-shadow: var(--shadow); animation: slide 0.3s var(--ease); }
+	.drawer { position: fixed; z-index: 31; right: 0; top: 0; bottom: 0; width: min(420px, 92vw); background: var(--cream); padding: calc(var(--safe-t) + 16px) 20px calc(var(--safe-b) + 24px); overflow: auto; overscroll-behavior: contain; outline: none; box-shadow: var(--shadow); animation: slide 0.3s var(--ease); }
 	@keyframes slide { from { transform: translateX(30px); opacity: 0; } }
 	.drawer ul { list-style: none; padding: 0; margin: 10px 0 0; font-family: var(--serif); }
 	.drawer .hl { background: color-mix(in srgb, var(--ember) 14%, transparent); border-radius: 6px; padding-inline: 6px; }
 	.sec { margin-top: 12px; }
 	.steplist { padding-left: 22px; display: grid; gap: 6px; }
-	.steplist button { border: 0; background: none; text-align: left; cursor: pointer; font-family: var(--serif); font-size: 15px; padding: 4px 6px; border-radius: 6px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	.steplist button { width: 100%; border: 0; background: none; text-align: left; cursor: pointer; font-family: var(--serif); font-size: 15px; padding: 8px; border-radius: 8px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 	.steplist button.on { background: var(--blush); }
 </style>

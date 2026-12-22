@@ -69,21 +69,21 @@
 						{#each PERMS as p (p.key)}
 							<label class="row small perm"><input type="checkbox" name={p.key} checked={m.can[p.key]} /> <span><b>{p.label}</b> <span class="muted">{p.hint}</span></span></label>
 						{/each}
-						<div class="row"><button class="btn sm">{t('Save')}</button>{#if form?.permissionsSaved === m.id}<span class="muted small">{t('Saved.')}</span>{/if}</div>
+						<div class="row"><button class="btn sm">{t('Save')}</button>{#if form?.permissionsSaved === m.id}<span class="muted small" role="status">{t('Saved.')}</span>{/if}</div>
 					</form>
 				</li>
 			{/if}
 		{/each}
 	</ul>
 	{#if form?.resetToken}
-		<div class="ok stack" style="gap:6px">
+		<div class="ok stack" role="status" style="gap:6px">
 			<span>{form.resetMailed ? t('Emailed to {email}. You can also send this link yourself; it works once, for 48 hours.', { email: form.resetMailed }) : t('Send this to {name}. It works once, for 48 hours.', { name: form.resetFor })}</span>
 			<code class="mono">{link(`/reset/${form.resetToken}`)}</code>
-			<button class="btn sm" style="justify-self:start" onclick={() => copy(link(`/reset/${form.resetToken}`))}><Icon name="link" size={16} /> Copy</button>
+			<button class="btn sm" style="justify-self:start" onclick={() => copy(link(`/reset/${form.resetToken}`))}><Icon name="link" size={16} /> {t('Copy link')}</button>
 		</div>
 	{/if}
-	{#if form?.mailError}<p class="err small">{t('Couldn’t send the email: {error}', { error: form.mailError })}</p>{/if}
-	{#if form?.memberError}<p class="err small">{form.memberError}</p>{/if}
+	{#if form?.mailError}<p class="err small" role="alert">{t('Couldn’t send the email: {error}', { error: form.mailError })}</p>{/if}
+	{#if form?.memberError}<p class="err small" role="alert">{form.memberError}</p>{/if}
 </section>
 
 {#if data.user?.can.invite || data.user?.can.manageHousehold}
@@ -94,14 +94,14 @@
 		<label class="row small">{t('Can be used')} <input class="input" style="width:72px" type="number" name="uses" min="1" max="50" value="1" /> {t('time(s)')}</label>
 		{#if data.admin}<label class="row small"><input type="checkbox" name="admin" /> {t('Join as admin')}</label>{/if}
 		{@render pick()}
-		{#if data.mail}<input class="input" style="flex:1;min-width:200px" name="to" type="email" placeholder={t('Email it to… (optional)')} />{/if}
+		{#if data.mail}<input class="input" style="flex:1;min-width:200px" name="to" type="email" aria-label={t('Email it to… (optional)')} placeholder={t('Email it to… (optional)')} />{/if}
 		<button class="btn sm solid"><Icon name="link" size={16} /> {t('Make invite link')}</button>
 	</form>
 	{#if form?.inviteToken}
-		<div class="ok stack" style="gap:6px">
+		<div class="ok stack" role="status" style="gap:6px">
 			{#if form.invitedTo}<span>{t('Emailed to {email}.', { email: form.invitedTo })}</span>{/if}
 			<code class="mono">{link(`/register/${form.inviteToken}`)}</code>
-			<button class="btn sm" style="justify-self:start" onclick={() => copy(link(`/register/${form.inviteToken}`))}><Icon name="link" size={16} /> Copy</button>
+			<button class="btn sm" style="justify-self:start" onclick={() => copy(link(`/register/${form.inviteToken}`))}><Icon name="link" size={16} /> {t('Copy link')}</button>
 		</div>
 	{/if}
 	{#if data.invites.length}
@@ -122,14 +122,14 @@
 <section class="card pane stack">
 	<h2>{t('Add someone directly')}</h2>
 	<form method="POST" action="?/add" use:enhance class="row">
-		<input class="input" style="flex:1;min-width:150px" name="name" placeholder={t('Name')} />
-		<input class="input" style="flex:2;min-width:200px" name="email" type="email" placeholder={t('Email')} required />
-		<input class="input" style="flex:1;min-width:140px" name="username" autocapitalize="none" spellcheck="false" maxlength="40" placeholder={t('User name')} title={t('User name (optional)')} />
+		<label class="field" style="flex:1;min-width:150px"><span>{t('Name')}</span><input class="input" name="name" /></label>
+		<label class="field" style="flex:2;min-width:200px"><span>{t('Email')}</span><input class="input" name="email" type="email" required /></label>
+		<label class="field" style="flex:1;min-width:160px"><span>{t('User name (optional)')}</span><input class="input" name="username" autocapitalize="none" spellcheck="false" maxlength="40" /></label>
 		<label class="row small"><input type="checkbox" name="admin" /> {t('Admin')}</label>
 		{@render pick()}
 		<button class="btn sm">{t('Add')}</button>
 	</form>
-	{#if form?.added}<p class="ok">{t('Account made for')} <b>{form.added.email}</b>. {t('Temporary password:')} <code class="mono">{form.added.temp}</code>. {t('Ask them to change it in Settings.')}</p>{/if}
+	{#if form?.added}<p class="ok" role="status">{t('Account made for')} <b>{form.added.email}</b>. {t('Temporary password:')} <code class="mono">{form.added.temp}</code>. {t('Ask them to change it in Settings.')}</p>{/if}
 </section>
 
 <section class="card pane stack">
@@ -153,10 +153,10 @@
 		{/each}
 	</ul>
 	<form method="POST" action="?/addHousehold" use:enhance class="row">
-		<input class="input" style="flex:1;min-width:180px" name="name" placeholder={t('New household name')} />
+		<input class="input" style="flex:1;min-width:180px" name="name" aria-label={t('New household name')} placeholder={t('New household name')} />
 		<button class="btn sm"><Icon name="plus" size={16} /> {t('Add household')}</button>
 	</form>
-	{#if form?.householdError}<p class="err small">{form.householdError}</p>{/if}
+	{#if form?.householdError}<p class="err small" role="alert">{form.householdError}</p>{/if}
 </section>
 {/if}
 
@@ -175,7 +175,7 @@
 				<input type="checkbox" name="separateLibrary" checked={prefs.separateLibrary} disabled={!data.admin} />
 				<span>{t('Separate recipe library: this household sees only its own recipes and cookbooks, and other households don’t see them')}{#if !data.admin}<span class="muted"> · {t('Only an admin can change this.')}</span>{/if}</span>
 			</label>
-			<div class="row"><button class="btn sm">{t('Save')}</button>{#if form?.preferencesSaved === h.id}<span class="muted small">{t('Saved.')}</span>{/if}</div>
+			<div class="row"><button class="btn sm">{t('Save')}</button>{#if form?.preferencesSaved === h.id}<span class="muted small" role="status">{t('Saved.')}</span>{/if}</div>
 		</form>
 	{/each}
 </section>
@@ -191,5 +191,11 @@
 	.lockx { flex-wrap: nowrap; align-items: flex-start; border-top: 1px dotted var(--line-strong); padding-top: 8px; }
 	.lockx input { margin-top: 3px; flex: none; }
 	.tiny { height: 22px; font-size: 12px; padding: 0 8px; margin-left: 8px; }
-	@media (max-width: 640px) { .rows li { flex-wrap: wrap; } }
+	/* Who it is on the first line, what you can do about them underneath. */
+	@media (max-width: 640px) {
+		.rows li { flex-wrap: wrap; gap: 4px 12px; padding-block: 14px; }
+		.rows li > .grow { flex-basis: calc(100% - 60px); overflow-wrap: anywhere; }
+		.rows li > .btn.ghost, .rows li > form > .btn.ghost { padding-inline: 10px; }
+		.perms { padding-left: 0; }
+	}
 </style>

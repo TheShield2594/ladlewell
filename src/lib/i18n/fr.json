@@ -1183,5 +1183,10 @@
 	"Try again": "Réessayer",
 	"Recipes, meal plans and shopping lists.": "Recettes, menus et listes de courses.",
 	"Add a recipe": "Ajouter une recette",
-	"Couldn’t clear the offline copies. Try again.": "Impossible d’effacer les copies hors ligne. Réessayez."
+	"Couldn’t clear the offline copies. Try again.": "Impossible d’effacer les copies hors ligne. Réessayez.",
+	"Back": "Retour",
+	"Skip to content": "Aller au contenu",
+	"Move left": "Déplacer vers la gauche",
+	"Move right": "Déplacer vers la droite",
+	"seconds": "secondes"
 }

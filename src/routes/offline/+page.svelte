@@ -20,7 +20,7 @@
 
 <svelte:head><title>{t('You’re offline')} · {page.data.siteName}</title></svelte:head>
 
-<main class="offline">
+<main id="main" class="offline">
 	<div class="panel card stack">
 		<div class="brand"><Logo size={40} /></div>
 		<div class="center stack">

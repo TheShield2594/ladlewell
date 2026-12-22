@@ -10,7 +10,7 @@
 <svelte:head><title>{t('Backups')} · {t('Settings')} · Ladlewell</title></svelte:head>
 
 {#if data.pending || form?.staged}
-	<div class="ok stack" style="gap:10px">
+	<div class="ok stack" role="status" style="gap:10px">
 		<b>{t('A restore is ready.')}</b>
 		<span>{t('It replaces everything (recipes, people, plans, photos) the next time Ladlewell starts. A backup of the current state was made first.')}</span>
 		<form method="POST" action="?/restart" use:enhance><button class="btn sm solid">{t('Restart now')}</button></form>
@@ -47,7 +47,7 @@
 		<label class="row">{t('Every')} <input class="input" style="width:80px" type="number" name="every" min="0" value={data.site.backupEveryHours} /> {t('hours')}</label>
 		<label class="row">{t('keep the last')} <input class="input" style="width:80px" type="number" name="keep" min="1" value={data.site.backupKeep} /></label>
 		<button class="btn sm">{t('Save')}</button>
-		{#if form?.scheduled}<span class="small muted">{t('Saved.')}</span>{/if}
+		{#if form?.scheduled}<span class="small muted" role="status">{t('Saved.')}</span>{/if}
 	</form>
 	<p class="small muted">{t('0 hours turns scheduled backups off.')}</p>
 </section>
@@ -56,8 +56,8 @@
 	<h2>{t('Restore')}</h2>
 	<p class="muted">{t('Upload a Ladlewell backup zip to replace everything on this server with it. To bring recipes in without replacing anything, use')} <a href="/import">{t('Import')}</a>.</p>
 	<form method="POST" action="?/restore" enctype="multipart/form-data" use:enhance={({ cancel }) => { if (!confirm(t('Replace everything on this server with this backup?'))) cancel(); }} class="row">
-		<input class="input" style="flex:1" type="file" name="file" accept=".zip" required />
+		<input class="input" style="flex:1" type="file" name="file" aria-label={t('Restore')} accept=".zip" required />
 		<button class="btn sm danger">{t('Restore')}</button>
 	</form>
-	{#if form?.restoreError}<p class="err small">{form.restoreError}</p>{/if}
+	{#if form?.restoreError}<p class="err small" role="alert">{form.restoreError}</p>{/if}
 </section>

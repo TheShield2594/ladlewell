@@ -1183,5 +1183,10 @@
 	"Try again": "Prøv igjen",
 	"Recipes, meal plans and shopping lists.": "Oppskrifter, måltidsplaner og handlelister.",
 	"Add a recipe": "Legg til en oppskrift",
-	"Couldn’t clear the offline copies. Try again.": "Kunne ikke slette de frakoblede kopiene. Prøv igjen."
+	"Couldn’t clear the offline copies. Try again.": "Kunne ikke slette de frakoblede kopiene. Prøv igjen.",
+	"Back": "Tilbake",
+	"Skip to content": "Hopp til innholdet",
+	"Move left": "Flytt til venstre",
+	"Move right": "Flytt til høyre",
+	"seconds": "sekunder"
 }

@@ -9,7 +9,7 @@
 
 <svelte:head><title>{t('Maintenance')} · {t('Settings')} · Ladlewell</title></svelte:head>
 
-{#if form?.done}<p class="ok">{form.done}</p>{/if}
+{#if form?.done}<p class="ok" role="status">{form.done}</p>{/if}
 
 <section class="card pane stack">
 	<h2>{t('Storage')}</h2>
@@ -25,7 +25,7 @@
 
 <section class="card pane stack">
 	<h2>{t('Server')}</h2>
-	<ul class="rows">
+	<ul class="rows facts">
 		<li><span class="grow">{t('Data folder')}</span><span class="mono">{r.dataDir}</span></li>
 		<li><span class="grow">Node.js</span><span class="mono">{r.node}</span></li>
 		<li><span class="grow">{t('Running for')}</span><span>{up}</span></li>
@@ -43,3 +43,10 @@
 		{/each}
 	</ul>
 </section>
+
+<style>
+	/* Long values (a path, the counts) go under their label instead of over it. */
+	.facts li { flex-wrap: wrap; gap: 2px 12px; }
+	.facts li > .grow { flex: 1 0 auto; }
+	.facts li > :last-child { min-width: 0; overflow-wrap: anywhere; }
+</style>

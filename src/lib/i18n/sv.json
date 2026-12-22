@@ -1183,5 +1183,10 @@
 	"Try again": "Försök igen",
 	"Recipes, meal plans and shopping lists.": "Recept, måltidsplaner och inköpslistor.",
 	"Add a recipe": "Lägg till ett recept",
-	"Couldn’t clear the offline copies. Try again.": "Det gick inte att rensa offlinekopiorna. Försök igen."
+	"Couldn’t clear the offline copies. Try again.": "Det gick inte att rensa offlinekopiorna. Försök igen.",
+	"Back": "Tillbaka",
+	"Skip to content": "Hoppa till innehållet",
+	"Move left": "Flytta åt vänster",
+	"Move right": "Flytta åt höger",
+	"seconds": "sekunder"
 }

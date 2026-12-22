@@ -78,10 +78,10 @@
 	</div>
 
 	<div class="grid4">
-		<label class="field"><span>{t('Prep (min)')}</span><input class="input" type="number" min="0" bind:value={d.prepMinutes} /></label>
-		<label class="field"><span>{t('Cook (min)')}</span><input class="input" type="number" min="0" bind:value={d.cookMinutes} /></label>
-		<label class="field"><span>{t('Total (min)')}</span><input class="input" type="number" min="0" bind:value={d.totalMinutes} placeholder={String((d.prepMinutes ?? 0) + (d.cookMinutes ?? 0) || '')} /></label>
-		<label class="field"><span>{t('Servings')}</span><input class="input" type="number" min="0" step="0.5" bind:value={d.servings} /></label>
+		<label class="field"><span>{t('Prep (min)')}</span><input class="input" type="number" inputmode="numeric" min="0" bind:value={d.prepMinutes} /></label>
+		<label class="field"><span>{t('Cook (min)')}</span><input class="input" type="number" inputmode="numeric" min="0" bind:value={d.cookMinutes} /></label>
+		<label class="field"><span>{t('Total (min)')}</span><input class="input" type="number" inputmode="numeric" min="0" bind:value={d.totalMinutes} placeholder={String((d.prepMinutes ?? 0) + (d.cookMinutes ?? 0) || '')} /></label>
+		<label class="field"><span>{t('Servings')}</span><input class="input" type="number" inputmode="decimal" min="0" step="0.5" bind:value={d.servings} /></label>
 		<label class="field"><span>{t('Yield (optional)')}</span><input class="input" bind:value={d.yieldText} placeholder={t('12 cookies')} /></label>
 		<label class="field"><span>{t('Temperature')}</span><input class="input" bind:value={d.cookTemp} placeholder="54°C" /></label>
 	</div>
@@ -89,7 +89,7 @@
 	<div class="cols">
 		<section class="col">
 			<div class="head"><h2>{t('Ingredients')}</h2><span class="muted small">{t('One per line · “## Sauce” starts a section · [[Recipe]] links one')}</span></div>
-			<textarea class="textarea mono" bind:value={ingText} rows="14" placeholder={t('1 beef filet mignon\nsalt, to taste\n2 cloves garlic, crushed\n\n## For the sauce\n200 ml cream')}></textarea>
+			<textarea class="textarea mono" aria-label={t('Ingredients')} bind:value={ingText} rows="14" placeholder={t('1 beef filet mignon\nsalt, to taste\n2 cloves garlic, crushed\n\n## For the sauce\n200 ml cream')}></textarea>
 			{#if parsed.length}
 				<details class="check">
 					<summary class="small muted">{t('How Ladlewell reads these ({n}/{total} with amounts)', { n: parsed.filter((p) => p.food && p.quantity).length, total: parsed.length })}</summary>
@@ -99,7 +99,7 @@
 		</section>
 		<section class="col">
 			<div class="head"><h2>{t('Method')}</h2><span class="muted small">{t('Blank line between steps')}</span></div>
-			<textarea class="textarea" bind:value={stepText} rows="14" placeholder={t('Season the steak and seal it in a bag.\n\nCook in the water bath at 54°C for 1 hour 30 minutes.\n\nSear in a smoking-hot pan, 45 seconds a side.')}></textarea>
+			<textarea class="textarea" aria-label={t('Method')} bind:value={stepText} rows="14" placeholder={t('Season the steak and seal it in a bag.\n\nCook in the water bath at 54°C for 1 hour 30 minutes.\n\nSear in a smoking-hot pan, 45 seconds a side.')}></textarea>
 			<span class="muted small">{t('Times like “simmer for 20 minutes” become timers in cook mode.')}</span>
 		</section>
 	</div>
@@ -146,6 +146,7 @@
 	.photo { width: 170px; flex: none; position: relative; cursor: pointer; border-radius: 50%; }
 	.overlay { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px; border-radius: 50%; color: #fff; background: rgba(20, 12, 8, 0.45); opacity: 0; transition: opacity 0.2s; font-size: 13px; }
 	.photo:hover .overlay, .photo:focus-within .overlay { opacity: 1; }
+	.photo:focus-within { outline: 2px solid var(--focus); outline-offset: 3px; }
 	.title { font-family: var(--serif); font-size: 22px; }
 	.grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
 	.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
@@ -166,6 +167,14 @@
 		.photo { width: 150px; align-self: center; }
 		.cols { grid-template-columns: 1fr; row-gap: 24px; }
 		.col { grid-row: auto; grid-template-rows: none; }
-		.savebar { bottom: 90px; }
+		/* No hover to reveal it on a phone, so what the plate does is always readable. */
+		.overlay { inset: auto auto 0 50%; transform: translateX(-50%); display: flex; align-items: center; padding: 6px 12px; border-radius: 999px; opacity: 1; background: rgba(20, 12, 8, 0.72); }
+		.title { font-size: 20px !important; }
+		.check ul { columns: 1; }
+	}
+	/* The tab bar steps aside for this (see the app layout), and Save stays under the thumb. */
+	@media (max-width: 900px) {
+		.savebar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 10px var(--gutter) calc(var(--safe-b) + 10px); border-radius: 20px 20px 0 0; }
+		.savebar .btn.solid { flex: 1; }
 	}
 </style>

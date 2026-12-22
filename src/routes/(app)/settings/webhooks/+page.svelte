@@ -35,7 +35,7 @@
 	<h2>{t('Webhooks')}</h2>
 	<p class="muted">{t('Ladlewell posts JSON to these addresses: today’s meal plan once a day, and events as they happen. Works with Home Assistant, ntfy, n8n, Discord bridges and the like.')}</p>
 	{#if form?.tested}<p class={form.tested === 'ok' ? 'ok' : 'err'}>{form.tested === 'ok' ? t('Test sent.') : t('The test didn’t go through. See the status below.')}</p>{/if}
-	{#if form?.error}<p class="err small">{form.error}</p>{/if}
+	{#if form?.error}<p class="err small" role="alert">{form.error}</p>{/if}
 	<ul class="rows">
 		{#each data.hooks as h (h.id)}
 			<li style="display:block">

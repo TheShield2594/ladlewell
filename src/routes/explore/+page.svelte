@@ -22,7 +22,7 @@
 
 <svelte:head><title>{t('Explore')} · {data.siteName}</title></svelte:head>
 
-<main class="page stack" style="gap:24px">
+<main id="main" class="page stack" style="gap:24px">
 	<div class="stack" style="gap:6px">
 		<h1>{t('Explore recipes')}</h1>
 		<p class="muted">{t('Recipes the cooks here have shared. No account needed.')}</p>
@@ -30,7 +30,7 @@
 	<form method="GET" class="search" role="search">
 		{#if data.category}<input type="hidden" name="category" value={data.category} />{/if}
 		{#if data.tag}<input type="hidden" name="tag" value={data.tag} />{/if}
-		<div class="searchbar"><Icon name="search" /><input name="q" value={data.q} placeholder={t('Search by name, ingredient or tag')} aria-label={t('Search recipes')} /></div>
+		<div class="searchbar boxed"><Icon name="search" /><input name="q" value={data.q} placeholder={t('Search by name, ingredient or tag')} aria-label={t('Search recipes')} /></div>
 		<select class="select sm" name="sort" aria-label={t('Sort')} onchange={(e) => e.currentTarget.form?.requestSubmit()}>
 			<option value="recent" selected={data.sort === 'recent'}>{t('Newest')}</option>
 			<option value="name" selected={data.sort === 'name'}>{t('A–Z')}</option>
@@ -46,6 +46,7 @@
 		</div>
 	{/if}
 	{#if data.results.total}
+		<h2 class="visually-hidden">{t('Recipes')}</h2>
 		<div class="grid">{#each data.results.items as r (r.id)}<RecipeCard {r} href="/explore/r/{r.slug}" />{/each}</div>
 		{#if pages > 1}
 			<nav class="row pager" aria-label={t('Pages')}>
@@ -63,7 +64,7 @@
 	.search { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; }
 	.search .select { width: auto; }
 	.searchbar { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 44px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); }
-	.searchbar input { flex: 1; border: 0; background: none; outline: none; font: inherit; color: inherit; }
+	.searchbar input { flex: 1; border: 0; background: none; font: inherit; color: inherit; }
 	.chips { display: flex; flex-wrap: wrap; gap: 6px; }
 	.chips a { text-decoration: none; }
 	.chips a.on { background: var(--text); color: var(--surface); border-color: var(--text); }

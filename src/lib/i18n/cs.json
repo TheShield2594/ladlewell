@@ -1183,5 +1183,10 @@
 	"Try again": "Zkusit znovu",
 	"Recipes, meal plans and shopping lists.": "Recepty, jídelníčky a nákupní seznamy.",
 	"Add a recipe": "Přidat recept",
-	"Couldn’t clear the offline copies. Try again.": "Offline kopie se nepodařilo smazat. Zkuste to znovu."
+	"Couldn’t clear the offline copies. Try again.": "Offline kopie se nepodařilo smazat. Zkuste to znovu.",
+	"Back": "Zpět",
+	"Skip to content": "Přejít na obsah",
+	"Move left": "Posunout doleva",
+	"Move right": "Posunout doprava",
+	"seconds": "sekundy"
 }

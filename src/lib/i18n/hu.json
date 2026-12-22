@@ -1183,5 +1183,10 @@
 	"Try again": "Újra",
 	"Recipes, meal plans and shopping lists.": "Receptek, étkezési tervek és bevásárlólisták.",
 	"Add a recipe": "Recept hozzáadása",
-	"Couldn’t clear the offline copies. Try again.": "Nem sikerült törölni az offline másolatokat. Próbáld újra."
+	"Couldn’t clear the offline copies. Try again.": "Nem sikerült törölni az offline másolatokat. Próbáld újra.",
+	"Back": "Vissza",
+	"Skip to content": "Ugrás a tartalomhoz",
+	"Move left": "Mozgatás balra",
+	"Move right": "Mozgatás jobbra",
+	"seconds": "másodperc"
 }
