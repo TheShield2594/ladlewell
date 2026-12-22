@@ -70,7 +70,8 @@
 		{ name: 'Dairy', color: '#c9a227', items: [{ food: 'Burrata', quantity: 2 }] },
 		{ name: 'Cupboard', color: '#8a6a4f', items: [{ food: 'Pappardelle', ragu: 400, unit: 'g' }, { food: 'Plum tomatoes', ragu: 800, unit: 'g' }, { food: 'Red wine', ragu: 250, unit: 'ml' }] }
 	];
-	const listed = (i: Item) => ingredientColumns({ ...i, quantity: (i.quantity ?? 0) + (i.ragu ?? 0) * scale }, 1, units);
+	const needed = (i: Item) => (i.quantity ?? 0) + (i.ragu ?? 0) * scale;
+	const listed = (i: Item) => ingredientColumns({ ...i, quantity: needed(i) }, 1, units);
 
 	const canMake = [
 		{ dish: 'Lemon olive oil cake', plate: 'cake', missing: '' },
@@ -94,7 +95,7 @@
 
 	// Cook mode, working: every step keeps its own timer, as in the app. The ragù is already simmering.
 	let step = $state(2);
-	let timers = $state(steps.map((s, i) => ({ left: i === 2 ? 72 * 60 + 36 : (s.minutes ?? 0) * 60, running: i === 2 })));
+	let timers = $state(steps.map((s, i) => ({ left: i === 2 ? 72 * 60 + 36 : (s.minutes ?? 0) * 60, running: i === 2, endsAt: 0 })));
 	const total = $derived((steps[step].minutes ?? 0) * 60);
 	const timer = $derived(timers[step]);
 	const others = $derived(timers.map((t, i) => ({ ...t, i })).filter((t) => t.i !== step && t.running));
@@ -102,12 +103,20 @@
 	const progress = $derived(total ? Math.max(0.001, Math.min(1, 1 - timer.left / total)) : 0.001);
 
 	function toggle() {
-		if (timer.left <= 0) timers[step] = { left: total, running: false };
-		else timers[step].running = !timer.running;
+		if (timer.left <= 0) timers[step].left = total;
+		else if (timer.running) timers[step].running = false;
+		else run(step);
+	}
+	// Counted from an end time, as in the app: browsers slow the ticks of a tab in the background.
+	function run(i: number) {
+		timers[i].endsAt = Date.now() + timers[i].left * 1000;
+		timers[i].running = true;
 	}
 	function cookFrom(i: number) {
 		step = i;
-		if (timers[i].left > 0) timers[i].running = true;
+		if (timers[i].running) return;
+		if (timers[i].left <= 0) timers[i].left = (steps[i].minutes ?? 0) * 60;
+		run(i);
 	}
 
 	let canCopy = $state(false);
@@ -123,8 +132,13 @@
 	onMount(() => {
 		// Browsers only offer the clipboard on https and localhost.
 		canCopy = !!navigator.clipboard;
+		timers.forEach((t, i) => t.running && run(i));
 		const tick = setInterval(() => {
-			for (const t of timers) if (t.running && --t.left <= 0) { t.left = 0; t.running = false; }
+			for (const t of timers) {
+				if (!t.running) continue;
+				t.left = Math.max(0, Math.round((t.endsAt - Date.now()) / 1000));
+				t.running = t.left > 0;
+			}
 		}, 1000);
 		return () => clearInterval(tick);
 	});
@@ -303,7 +317,8 @@
 						<div>
 							<h4><span class="swatch" style="background:{a.color}"></span>{a.name}</h4>
 							<ul class="plain">
-								{#each a.items as i}
+								<!-- Needing a different amount makes it a new line, so it isn't still ticked off. -->
+								{#each a.items as i (`${i.food} ${needed(i)}`)}
 									{@const c = listed(i)}
 									<li><label class="leader"><input type="checkbox" /><span class="what">{c.what}</span><span class="dots"></span><span class="amt">{c.amount}</span></label></li>
 								{/each}
