@@ -104,13 +104,19 @@
 
 	function toggle() {
 		if (timer.left <= 0) timers[step].left = total;
-		else if (timer.running) timers[step].running = false;
-		else run(step);
+		else if (timer.running) {
+			catchUp(step);
+			timers[step].running = false;
+		} else run(step);
 	}
 	// Counted from an end time, as in the app: browsers slow the ticks of a tab in the background.
 	function run(i: number) {
 		timers[i].endsAt = Date.now() + timers[i].left * 1000;
 		timers[i].running = true;
+	}
+	function catchUp(i: number) {
+		timers[i].left = Math.max(0, Math.round((timers[i].endsAt - Date.now()) / 1000));
+		timers[i].running = timers[i].left > 0;
 	}
 	function cookFrom(i: number) {
 		step = i;
@@ -134,11 +140,7 @@
 		canCopy = !!navigator.clipboard;
 		timers.forEach((t, i) => t.running && run(i));
 		const tick = setInterval(() => {
-			for (const t of timers) {
-				if (!t.running) continue;
-				t.left = Math.max(0, Math.round((t.endsAt - Date.now()) / 1000));
-				t.running = t.left > 0;
-			}
+			timers.forEach((t, i) => t.running && catchUp(i));
 		}, 1000);
 		return () => clearInterval(tick);
 	});
