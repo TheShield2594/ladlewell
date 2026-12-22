@@ -77,15 +77,23 @@ export function startPwa() {
  *
  * It asks the server for something small first: a phone says it's online before it is, and a refresh that
  * can't reach the server would swap a working page for an error. HEAD, because the service worker answers GETs from its saved copies.
+ * Until the server answers it keeps trying, for as long as the page is on screen.
  */
 export function onReturn(refresh: () => void) {
 	let left = Date.now();
 	let stopped = false;
+	/** Counts the returns, so an earlier one that is still trying gives way to the latest. */
+	let turn = 0;
 	const seen = async () => {
+		const mine = ++turn;
 		if (document.visibilityState === 'hidden') return void (left = Date.now());
-		if (!navigator.onLine || Date.now() - left <= 20_000) return;
-		const ok = await fetch('/healthz', { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => false);
-		if (ok && !stopped && document.visibilityState === 'visible') refresh();
+		if (Date.now() - left <= 20_000) return;
+		const current = () => !stopped && mine === turn;
+		for (let wait = 2000; current(); wait = Math.min(wait * 2, 30_000)) {
+			const ok = await fetch('/healthz', { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => false);
+			if (ok) return void (current() && refresh());
+			await new Promise((next) => setTimeout(next, wait));
+		}
 	};
 	document.addEventListener('visibilitychange', seen);
 	return () => { stopped = true; document.removeEventListener('visibilitychange', seen); };

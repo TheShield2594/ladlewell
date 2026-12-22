@@ -20,7 +20,7 @@
 	let now = $state(Date.now());
 
 	/** Timers keep running while you move between steps. key = step index, or -1 for a custom timer. */
-	type Timer = { key: number; label: string; total: number; endsAt: number | null; left: number; done: boolean };
+	type Timer = { key: number; label: string; total: number; endsAt: number | null; left: number; done: boolean; pausedAt?: number };
 	let timers = $state<Timer[]>([]);
 	/**
 	 * Timers outlive this page: a phone may drop an app in the background, and it's easy to step out to look
@@ -32,15 +32,22 @@
 	let restored = $state(false);
 	$effect(() => {
 		if (!restored) return;
-		const json = JSON.stringify({ at: Date.now(), timers });
+		const json = JSON.stringify({ timers });
 		try {
 			if (timers.length) localStorage.setItem(SAVED, json); else localStorage.removeItem(SAVED);
 		} catch { /* private mode: the timers still run on this page */ }
 	});
+	const savedTimers = (): Timer[] => JSON.parse(localStorage.getItem(SAVED) ?? 'null')?.timers ?? [];
+	/** The same recipe open in another tab: what was last done there holds here too, instead of being written over. */
+	function syncTimers() {
+		try {
+			const saved = savedTimers();
+			if (JSON.stringify(saved) !== JSON.stringify(timers)) timers = saved;
+		} catch { /* private mode: nothing is shared */ }
+	}
 	function restoreTimers() {
 		try {
-			const saved: { at: number; timers: Timer[] } | null = JSON.parse(localStorage.getItem(SAVED) ?? 'null');
-			timers = (saved?.timers ?? []).filter((tm) => !tm.done && tm.key < steps.length && (tm.endsAt ? tm.endsAt > Date.now() - HOUR : saved!.at > Date.now() - 12 * HOUR));
+			timers = savedTimers().filter((tm) => !tm.done && tm.key < steps.length && (tm.endsAt ? tm.endsAt > Date.now() - HOUR : (tm.pausedAt ?? 0) > Date.now() - 12 * HOUR));
 		} catch { /* nothing usable was saved */ }
 		restored = true;
 	}
@@ -77,6 +84,7 @@
 		if (current.endsAt) {
 			current.left = remaining(current);
 			current.endsAt = null;
+			current.pausedAt = Date.now();
 		} else current.endsAt = Date.now() + current.left * 1000;
 	}
 	function reset(t: Timer) { timers = timers.filter((x) => x !== t); }
@@ -178,7 +186,9 @@
 		}, 250);
 		const lock = async () => { try { wake = await (navigator as any).wakeLock?.request('screen'); } catch {} };
 		lock();
-		const vis = () => document.visibilityState === 'visible' && lock();
+		const vis = () => { if (document.visibilityState === 'visible') { syncTimers(); lock(); } };
+		const stored = (e: StorageEvent) => { if (e.key === SAVED || e.key === null) syncTimers(); };
+		addEventListener('storage', stored);
 		document.addEventListener('visibilitychange', vis);
 		const key = (e: KeyboardEvent) => {
 			if (panel || sheet || (e.target as HTMLElement).closest('input, textarea, select')) return;
@@ -188,7 +198,7 @@
 			else if (e.key === ' ' && !(e.target as HTMLElement).closest('button, a, summary')) { e.preventDefault(); toggle(); }
 		};
 		addEventListener('keydown', key);
-		return () => { clearInterval(tick); wake?.release?.(); document.removeEventListener('visibilitychange', vis); removeEventListener('keydown', key); removeEventListener('pointerup', wakeSound); removeEventListener('keydown', wakeSound); };
+		return () => { clearInterval(tick); wake?.release?.(); document.removeEventListener('visibilitychange', vis); removeEventListener('keydown', key); removeEventListener('storage', stored); removeEventListener('pointerup', wakeSound); removeEventListener('keydown', wakeSound); };
 	});
 
 	// ring geometry
