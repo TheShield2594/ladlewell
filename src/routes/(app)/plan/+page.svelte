@@ -2,7 +2,7 @@
 	import { t, tn, locale } from '$lib/i18n';
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import { onReturn } from '$lib/pwa.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Plate from '$lib/components/Plate.svelte';
@@ -16,6 +16,7 @@
 	/** A planned meal's actions, moving it to another day among them: dragging is a shortcut, never the only way. */
 	let acting = $state<string | null>(null);
 	const actingOn = $derived(data.entries.find((e) => e.id === acting));
+	afterNavigate(() => { adding = null; acting = null; });
 	function moveEntry(id: string, date: string) {
 		moveId = id;
 		moveDate = date;

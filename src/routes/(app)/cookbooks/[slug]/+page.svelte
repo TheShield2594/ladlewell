@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { applyAction, enhance } from '$app/forms';
+	import { goto } from '$app/navigation';
 	import CookbookForm from '$lib/components/CookbookForm.svelte';
 	import RecipeCard from '$lib/components/RecipeCard.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -36,7 +37,7 @@
 		<div class="row">
 			{#if data.results.total}<a class="btn sm" href="/cookbooks/{b.slug}/pdf" download data-sveltekit-reload><Icon name="download" size={16} /> {t('PDF')}</a>{/if}
 			<a class="btn sm" href="?edit"><Icon name="edit" size={16} /> {t('Edit')}</a>
-			<form method="POST" action="?/delete" use:enhance={({ cancel }) => { if (!confirm(t('Delete the “{name}” cookbook? The recipes stay.', { name: b.name }))) cancel(); }}>
+			<form method="POST" action="?/delete" use:enhance={({ cancel }) => { if (!confirm(t('Delete the “{name}” cookbook? The recipes stay.', { name: b.name }))) return cancel(); return async ({ result }) => (result.type === 'redirect' ? goto(result.location, { replaceState: true, invalidateAll: true }) : applyAction(result)); }}>
 				<button class="btn sm ghost danger" aria-label={t('Delete cookbook')}><Icon name="trash" size={16} /></button>
 			</form>
 		</div>

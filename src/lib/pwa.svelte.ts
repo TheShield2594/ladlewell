@@ -74,15 +74,21 @@ export function startPwa() {
 /**
  * Coming back to the app after a while: what's on screen may have changed on someone else's phone, and an
  * installed app has no reload button. Returns the function that stops watching, for onMount.
+ *
+ * It asks the server for something small first: a phone says it's online before it is, and a refresh that
+ * can't reach the server would swap a working page for an error. HEAD, because the service worker answers GETs from its saved copies.
  */
 export function onReturn(refresh: () => void) {
 	let left = Date.now();
-	const seen = () => {
-		if (document.visibilityState === 'hidden') left = Date.now();
-		else if (navigator.onLine && Date.now() - left > 20_000) refresh();
+	let stopped = false;
+	const seen = async () => {
+		if (document.visibilityState === 'hidden') return void (left = Date.now());
+		if (!navigator.onLine || Date.now() - left <= 20_000) return;
+		const ok = await fetch('/healthz', { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => false);
+		if (ok && !stopped && document.visibilityState === 'visible') refresh();
 	};
 	document.addEventListener('visibilitychange', seen);
-	return () => document.removeEventListener('visibilitychange', seen);
+	return () => { stopped = true; document.removeEventListener('visibilitychange', seen); };
 }
 
 /** Remember a recipe that was opened here, for the offline page's list. */

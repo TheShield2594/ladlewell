@@ -73,6 +73,8 @@ export const overlay: Action<HTMLElement, Options> = (node, options) => {
 	let startX = 0, startY = 0, startAt = 0, dy = 0;
 	let drag: 'no' | 'maybe' | 'yes' = 'no';
 	const down = (e: TouchEvent) => {
+		// A second finger mid-swipe drops the sheet back into place.
+		if (drag === 'yes') node.style.transform = '';
 		drag = 'no';
 		const target = e.target as HTMLElement;
 		if (!opts.swipe || !phone || e.touches.length > 1 || target.closest('input, textarea, select, [data-noswipe]')) return;

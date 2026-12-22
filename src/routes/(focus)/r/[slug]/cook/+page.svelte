@@ -24,21 +24,23 @@
 	let timers = $state<Timer[]>([]);
 	/**
 	 * Timers outlive this page: a phone may drop an app in the background, and it's easy to step out to look
-	 * at the recipe. They're kept on the device until they've been done for an hour.
+	 * at the recipe. They're kept on the device, per person, until they've been done for an hour, or paused
+	 * and forgotten for half a day.
 	 */
-	const SAVED = `ladlewell:timers:${r.slug}`;
+	const SAVED = `ladlewell:timers:${page.data.user?.id ?? ''}:${r.slug}`;
+	const HOUR = 3_600_000;
 	let restored = $state(false);
 	$effect(() => {
 		if (!restored) return;
-		const json = JSON.stringify(timers);
+		const json = JSON.stringify({ at: Date.now(), timers });
 		try {
 			if (timers.length) localStorage.setItem(SAVED, json); else localStorage.removeItem(SAVED);
 		} catch { /* private mode: the timers still run on this page */ }
 	});
 	function restoreTimers() {
 		try {
-			const saved: Timer[] = JSON.parse(localStorage.getItem(SAVED) ?? '[]');
-			timers = saved.filter((tm) => !tm.done && tm.key < steps.length && (!tm.endsAt || tm.endsAt > Date.now() - 3_600_000));
+			const saved: { at: number; timers: Timer[] } | null = JSON.parse(localStorage.getItem(SAVED) ?? 'null');
+			timers = (saved?.timers ?? []).filter((tm) => !tm.done && tm.key < steps.length && (tm.endsAt ? tm.endsAt > Date.now() - HOUR : saved!.at > Date.now() - 12 * HOUR));
 		} catch { /* nothing usable was saved */ }
 		restored = true;
 	}
@@ -59,11 +61,8 @@
 	}
 	function start(seconds: number, key = step, label = t('Step {n}', { n: step + 1 })) {
 		readySound();
-		const existing = timers.find((t) => t.key === key);
-		if (existing) {
-			existing.endsAt = Date.now() + existing.left * 1000;
-			return;
-		}
+		// Setting a timer where there is one already replaces it.
+		timers = timers.filter((t) => t.key !== key);
 		timers.push({ key, label, total: seconds, endsAt: Date.now() + seconds * 1000, left: seconds, done: false });
 		if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission?.().catch(() => {});
 	}
@@ -142,11 +141,11 @@
 		});
 	});
 
-	/** A sideways swipe turns the page; not a scroll that drifts, the phone's own edge swipe, or anything inside a sheet. */
+	/** A sideways swipe turns the page; not a scroll that drifts, panning a zoomed page, the phone's own edge swipe, or anything inside a sheet. */
 	let touch: { x: number; y: number } | null = null;
 	function touchStart(e: TouchEvent) {
 		const p = e.touches[0];
-		touch = panel || sheet || e.touches.length > 1 || p.clientX < 24 || p.clientX > innerWidth - 24 ? null : { x: p.clientX, y: p.clientY };
+		touch = panel || sheet || e.touches.length > 1 || (visualViewport?.scale ?? 1) > 1.01 || p.clientX < 24 || p.clientX > innerWidth - 24 ? null : { x: p.clientX, y: p.clientY };
 	}
 	function touchEnd(e: TouchEvent) {
 		if (!touch) return;
@@ -160,6 +159,10 @@
 	let announce = $state('');
 	onMount(() => {
 		restoreTimers();
+		// A timer that was already running needs a tap before its chime can sound; the first one anywhere will do.
+		const wakeSound = () => { if (timers.length) readySound(); };
+		addEventListener('pointerup', wakeSound, { once: true });
+		addEventListener('keydown', wakeSound, { once: true });
 		const tick = setInterval(() => {
 			now = Date.now();
 			for (const tm of timers) {
@@ -185,7 +188,7 @@
 			else if (e.key === ' ' && !(e.target as HTMLElement).closest('button, a, summary')) { e.preventDefault(); toggle(); }
 		};
 		addEventListener('keydown', key);
-		return () => { clearInterval(tick); wake?.release?.(); document.removeEventListener('visibilitychange', vis); removeEventListener('keydown', key); };
+		return () => { clearInterval(tick); wake?.release?.(); document.removeEventListener('visibilitychange', vis); removeEventListener('keydown', key); removeEventListener('pointerup', wakeSound); removeEventListener('keydown', wakeSound); };
 	});
 
 	// ring geometry
@@ -253,7 +256,12 @@
 		<div class="main-btns">
 			{#if current || steps[step].timerSeconds}
 				<button class="btn caps big" onclick={toggle}>{current?.done ? t('Reset') : running ? t('Pause') : current ? t('Resume') : t('Start')}</button>
-				{#if current}<button class="btn sm ghost" onclick={() => addTime(current!, 60)}>{t('+1 min')}</button>{/if}
+				{#if current}
+					<div class="tweak">
+						<button class="btn sm ghost" onclick={() => addTime(current!, 60)}>{t('+1 min')}</button>
+						{#if !current.done}<button class="btn sm ghost" onclick={() => reset(current!)}>{t('Reset')}</button>{/if}
+					</div>
+				{/if}
 			{:else if step === steps.length - 1}
 				{#if form?.made}<p class="serif">{t('Enjoy it. Logged in your journal.')}</p>
 				{:else}<form method="POST" action="?/made" use:enhance style="display:contents"><button class="btn solid caps big">{t('Done · I made this')}</button></form>{/if}
@@ -320,6 +328,7 @@
 	.others { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 	.ring-done { border-color: var(--ember-text); color: var(--ember-text); font-weight: 600; }
 	.controls { width: min(640px, 100%); display: grid; grid-template-columns: 52px 1fr 52px; gap: 10px; align-items: start; }
+	.tweak { display: flex; justify-content: center; gap: 4px; }
 	.main-btns { display: grid; gap: 4px; justify-items: stretch; text-align: center; }
 	.big { min-height: 56px; font-size: 19px; letter-spacing: 0.08em; }
 	.nav { width: 52px; height: 52px; margin-top: 2px; border: 1px solid var(--line-strong); }
@@ -337,7 +346,7 @@
 		.bar { grid-column: 1 / -1; width: 100%; }
 		.dial { grid-column: 1; grid-row: 2 / 4; width: min(30vw, 48vh); align-self: center; margin: 0; }
 		.clock { grid-column: 1; grid-row: 4; font-size: 44px; }
-		.chips { display: none; }
+		.chips { grid-column: 1; grid-row: 5; }
 		.step { grid-column: 2; grid-row: 2; align-self: center; }
 		.others { grid-column: 2; grid-row: 3; }
 		.controls { grid-column: 2; grid-row: 4; }

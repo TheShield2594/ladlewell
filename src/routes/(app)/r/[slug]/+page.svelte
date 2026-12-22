@@ -8,6 +8,7 @@
 	import RecipeSwitches from '$lib/components/RecipeSwitches.svelte';
 	import { formatMinutes, ingredientColumns, formatQuantity, convertible, physicalOf, substitutesOf, type UnitSystem } from '$lib/format';
 	import { onMount } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
 	import { rememberRecipe } from '$lib/pwa.svelte';
 	import { overlay } from '$lib/overlay';
 	import { goBack } from '$lib/back';
@@ -37,6 +38,7 @@
 	let checked = $state<Record<number, boolean>>({});
 	let panel = $state<'' | 'plan' | 'list' | 'more' | 'settings'>('');
 	const closePanel = () => (panel = '');
+	afterNavigate(closePanel);
 	let toast = $state('');
 	$effect(() => {
 		if (form?.listed != null) flash(tn('Added {n} item to your list', 'Added {n} items to your list', form.listed));

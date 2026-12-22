@@ -66,7 +66,7 @@
 		x = clamp(drag.x + e.clientX - drag.px, w);
 		y = clamp(drag.y + e.clientY - drag.py, h);
 	}
-	/** The same nudge as the arrow keys, for anyone who can't drag. */
+	/** Moves the picture the way the button says, like dragging it, for anyone who can't. */
 	const nudge = (dx: number, dy: number) => { x = clamp(x + dx * 16, w); y = clamp(y + dy * 16, h); };
 	function key(e: KeyboardEvent) {
 		const step = e.shiftKey ? 20 : 5;
@@ -140,10 +140,10 @@
 				<span class="ring" aria-hidden="true"></span>
 			</div>
 			<div class="nudge">
-				<button type="button" class="icon-btn" onclick={() => nudge(1, 0)} aria-label={t('Move left')}><Icon name="back" size={18} /></button>
-				<button type="button" class="icon-btn turn" onclick={() => nudge(0, 1)} aria-label={t('Move up')}><Icon name="back" size={18} /></button>
-				<button type="button" class="icon-btn turn" onclick={() => nudge(0, -1)} aria-label={t('Move down')}><Icon name="next" size={18} /></button>
-				<button type="button" class="icon-btn" onclick={() => nudge(-1, 0)} aria-label={t('Move right')}><Icon name="next" size={18} /></button>
+				<button type="button" class="icon-btn" onclick={() => nudge(-1, 0)} aria-label={t('Move left')}><Icon name="back" size={18} /></button>
+				<button type="button" class="icon-btn turn" onclick={() => nudge(0, -1)} aria-label={t('Move up')}><Icon name="back" size={18} /></button>
+				<button type="button" class="icon-btn turn" onclick={() => nudge(0, 1)} aria-label={t('Move down')}><Icon name="next" size={18} /></button>
+				<button type="button" class="icon-btn" onclick={() => nudge(1, 0)} aria-label={t('Move right')}><Icon name="next" size={18} /></button>
 			</div>
 			<label class="row small">{t('Zoom')} <input type="range" min="1" max="4" step="0.01" value={zoom} oninput={(e) => setZoom(+e.currentTarget.value)} style="flex:1" /></label>
 			<div class="row">
