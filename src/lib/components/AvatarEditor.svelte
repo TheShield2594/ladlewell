@@ -70,7 +70,7 @@
 	const nudge = (dx: number, dy: number) => { x = clamp(x + dx * 16, w); y = clamp(y + dy * 16, h); };
 	function key(e: KeyboardEvent) {
 		const step = e.shiftKey ? 20 : 5;
-		const d: Record<string, [number, number]> = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+		const d: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
 		if (e.key in d) {
 			e.preventDefault();
 			x = clamp(x + d[e.key][0], w);

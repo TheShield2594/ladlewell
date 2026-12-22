@@ -48,8 +48,12 @@
 		const timer = setTimeout(() => (slow = true), 180);
 		return () => clearTimeout(timer);
 	});
-	// Swiping back on an iPhone changes the page under whatever is open over it.
-	afterNavigate(() => { menuOpen = false; searchOpen = false; });
+	// Swiping back on an iPhone changes the page under whatever is open over it. A filter settling into the
+	// address of the same page is no reason to close a search someone has started typing in.
+	afterNavigate(({ from, to, type }) => {
+		menuOpen = false;
+		if (type === 'popstate' || from?.url.pathname !== to?.url.pathname) searchOpen = false;
+	});
 	const themeLabel = (k: string) => ({ auto: t('auto'), dark: t('dark'), light: t('light') })[k] ?? k;
 	const active = (href: string) => (href === '/' ? page.url.pathname === '/' || page.url.pathname.startsWith('/r/') : page.url.pathname.startsWith(href));
 	/** Cookbooks are recipes too; writing a new one belongs to the plus button. */
