@@ -18,8 +18,8 @@
 <svelte:head><title>{b.name} · Ladlewell</title></svelte:head>
 
 <div class="page stack" style="gap:24px">
-	<a class="small muted" href="/cookbooks">← {t('Cookbooks')}</a>
-	<div class="spread">
+	<a class="small muted back-link" href="/cookbooks">← {t('Cookbooks')}</a>
+	<div class="spread wrap">
 		<div class="stack" style="gap:8px">
 			<p class="eyebrow">{t('Cookbook')}</p>
 			<h1>{b.name}</h1>

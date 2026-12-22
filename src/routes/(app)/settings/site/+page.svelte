@@ -109,7 +109,7 @@
 		</fieldset>
 		<label class="field currency"><span>{t('Currency for food prices')}</span><input class="input" name="currency" value={data.site.currency} maxlength="3" pattern={'[A-Za-z]{3}'} placeholder="USD" /></label>
 		<p class="small muted">{t('A three-letter code like USD, EUR or GBP. Recipes show an estimated cost once foods have prices (Organize → Foods).')}</p>
-		<div class="row"><button class="btn sm solid">{t('Save')}</button>{#if form?.saved}<span class="small muted">{t('Saved.')}</span>{/if}</div>
+		<div class="row"><button class="btn sm solid">{t('Save')}</button>{#if form?.saved}<span class="small muted" role="status">{t('Saved.')}</span>{/if}</div>
 	</form>
 </section>
 
@@ -128,7 +128,7 @@
 			</div>
 		{/if}
 		<form bind:this={brandForm} class="stack grow" onsubmit={uploadBrand}>
-			<input class="input" type="file" name="logo" accept="image/svg+xml,image/png,image/jpeg,image/webp" onchange={pickLogo} />
+			<input class="input" type="file" name="logo" aria-label={t('Logo')} accept="image/svg+xml,image/png,image/jpeg,image/webp" onchange={pickLogo} />
 			<div class="row">
 				<label class="row small">{t('Icon background')} <input type="color" bind:value={background} oninput={refreshPreview} /></label>
 				<label class="row small">{t('Padding')} <input type="range" min="0" max="30" bind:value={padding} oninput={refreshPreview} /></label>
@@ -136,7 +136,7 @@
 			<div class="row">
 				<button class="btn sm solid" disabled={!logoFile || busy}>{busy ? t('Saving…') : t('Use this logo')}</button>
 			</div>
-			{#if brandMessage}<p class="small muted">{brandMessage}</p>{/if}
+			{#if brandMessage}<p class="small muted" role="status">{brandMessage}</p>{/if}
 		</form>
 		{#if data.brand.logo}
 			<form method="POST" action="?/clearBrand" use:enhance={() => async ({ update }) => { brandMessage = t('Back to the ladle.'); iconPreview = null; await update(); }}>
@@ -194,14 +194,14 @@
 		</div>
 		{#if data.smtp.hasPassword}<label class="row small"><input type="checkbox" name="clearPassword" /> {t('Forget the saved password')}</label>{/if}
 		<label class="field"><span>{t('Sender')}</span><input class="input" name="from" value={data.smtp.from} placeholder="Ladlewell <recipes@example.com>" /></label>
-		<div class="row"><button class="btn sm solid">{t('Save email settings')}</button>{#if form?.smtpSaved}<span class="small muted">{t('Saved.')}</span>{/if}</div>
+		<div class="row"><button class="btn sm solid">{t('Save email settings')}</button>{#if form?.smtpSaved}<span class="small muted" role="status">{t('Saved.')}</span>{/if}</div>
 	</form>
 	<form method="POST" action="?/testMail" use:enhance class="row">
-		<input class="input" style="flex:1;min-width:200px" name="to" type="email" placeholder={t('Send a test to {email}', { email: data.user?.email })} />
+		<input class="input" style="flex:1;min-width:200px" name="to" type="email" aria-label={t('Send test email')} placeholder={t('Send a test to {email}', { email: data.user?.email })} />
 		<button class="btn sm">{t('Send test email')}</button>
 	</form>
-	{#if form?.smtpTest}<p class="ok small">{form.smtpTest}</p>{/if}
-	{#if form?.smtpError}<p class="err small">{form.smtpError}</p>{/if}
+	{#if form?.smtpTest}<p class="ok small" role="status">{form.smtpTest}</p>{/if}
+	{#if form?.smtpError}<p class="err small" role="alert">{form.smtpError}</p>{/if}
 </section>
 
 <section class="card pane stack">
@@ -209,21 +209,21 @@
 	<p class="muted">{t('Custom links in every recipe’s ⋯ menu, like Mealie’s recipe actions. Use')} <code class="mono">{'{name}'}</code>, <code class="mono">{'{slug}'}</code>, <code class="mono">{'{id}'}</code> {t('or')} <code class="mono">{'{url}'}</code> {t('(the source page).')} {t('A “Send the recipe” action POSTs the whole recipe as JSON to the address instead of opening it.')}</p>
 	<form method="POST" action="?/recipeActions" use:enhance={() => ({ update }) => update({ reset: false })} class="stack">
 		{#each rows as row, i}
-			<div class="row" style="flex-wrap:nowrap">
-				<input class="input" style="flex:1" name="label" placeholder={t('Label, e.g. Find on YouTube')} bind:value={row.label} />
-				<select class="select" style="flex:0 0 auto;width:auto" name="type" bind:value={row.type} aria-label={t('What it does')}>
+			<div class="row action">
+				<input class="input" name="label" aria-label={t('Label, e.g. Find on YouTube')} placeholder={t('Label, e.g. Find on YouTube')} bind:value={row.label} />
+				<select class="select" name="type" bind:value={row.type} aria-label={t('What it does')}>
 					<option value="link">{t('Open the link')}</option>
 					<option value="post">{t('Send the recipe')}</option>
 				</select>
-				<input class="input" style="flex:2" name="url" placeholder={'https://www.youtube.com/results?search_query={name}'} bind:value={row.url} />
+				<input class="input" name="url" aria-label="URL" placeholder={'https://www.youtube.com/results?search_query={name}'} bind:value={row.url} />
 				<button type="button" class="icon-btn" aria-label={t('Remove')} onclick={() => (rows = rows.filter((_, j) => j !== i))}><Icon name="x" size={16} /></button>
 			</div>
 		{/each}
 		<div class="row">
 			<button type="button" class="btn sm ghost" onclick={() => (rows = [...rows, { label: '', url: '', type: 'link' }])}><Icon name="plus" size={16} /> {t('Add a link')}</button>
 			<button class="btn sm solid">{t('Save actions')}</button>
-			{#if form?.actionsSaved}<span class="small muted">{t('Saved.')}</span>{/if}
-			{#if form?.actionsError}<span class="small err">{form.actionsError}</span>{/if}
+			{#if form?.actionsSaved}<span class="small muted" role="status">{t('Saved.')}</span>{/if}
+			{#if form?.actionsError}<span class="small err" role="alert">{form.actionsError}</span>{/if}
 		</div>
 	</form>
 </section>
@@ -231,7 +231,13 @@
 <style>
 	.brand-row { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
 	.appicon { border-radius: 22%; box-shadow: var(--shadow); background: var(--blush); }
+	.lockout .row { gap: 8px; }
 	.lockout { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; gap: 8px; }
 	.num { width: 80px; }
+	.action { display: grid; grid-template-columns: 1fr auto 2fr auto; }
+	@media (max-width: 640px) {
+		.action { grid-template-columns: minmax(0, 1fr) auto; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+		.action > :nth-child(-n + 2) { grid-column: 1 / -1; }
+	}
 	.currency .input { max-width: 120px; text-transform: uppercase; }
 </style>

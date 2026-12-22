@@ -25,10 +25,19 @@
 		background: color-mix(in srgb, var(--surface) 70%, transparent); border: 1px solid var(--line);
 		transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease), background 0.2s;
 	}
-	.rc:hover { transform: translateY(-3px); box-shadow: var(--shadow); background: var(--surface); }
-	.rc:hover :global(.plate) { transform: rotate(-8deg) scale(1.02); }
+	/* Only where there's a pointer: on a touch screen hover sticks after a tap. */
+	@media (hover: hover) {
+		.rc:hover { transform: translateY(-3px); box-shadow: var(--shadow); background: var(--surface); }
+		.rc:hover :global(.plate) { transform: rotate(-8deg) scale(1.02); }
+	}
+	.rc:active { background: var(--surface); transform: scale(0.98); }
 	.plate-wrap { width: 72%; margin: 0 auto; }
 	.plate-wrap :global(.plate) { transition: transform 0.6s var(--ease); }
 	.meta { display: grid; gap: 6px; text-align: center; justify-items: center; }
 	h3 { font-size: 18px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	@media (max-width: 600px) {
+		.rc { gap: 12px; padding: 16px 12px 14px; }
+		.plate-wrap { width: 82%; }
+		h3 { font-size: 17px; }
+	}
 </style>

@@ -1,13 +1,16 @@
 <script lang="ts">
 	import { t, locale } from '$lib/i18n';
 	import { enhance } from '$app/forms';
-	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { goto, invalidateAll } from '$app/navigation';
+	import { onReturn } from '$lib/pwa.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Plate from '$lib/components/Plate.svelte';
 	import { formatQuantity } from '$lib/format';
 
 	let { data, form } = $props();
 	let editing = $state<string | null>(null);
+	onMount(() => onReturn(() => { if (!editing) void invalidateAll(); }));
 	let tab = $state<'stock' | 'ideas'>('stock');
 	let withText = $state(data.extra.join(', '));
 	const today = new Date().toISOString().slice(0, 10);
@@ -25,33 +28,33 @@
 <div class="page stack" style="gap:22px;max-width:900px">
 	<div class="spread" style="flex-wrap:wrap">
 		<h1>{t('Pantry')}</h1>
-		<div class="seg">
-			<button class:on={tab === 'stock'} onclick={() => (tab = 'stock')}>{t('In stock')} · {data.items.length}</button>
-			<button class:on={tab === 'ideas'} onclick={() => (tab = 'ideas')}>{t('What can I make?')}</button>
+		<div class="seg" role="group" aria-label={t('Pantry')}>
+			<button class:on={tab === 'stock'} aria-pressed={tab === 'stock'} onclick={() => (tab = 'stock')}>{t('In stock')} · {data.items.length}</button>
+			<button class:on={tab === 'ideas'} aria-pressed={tab === 'ideas'} onclick={() => (tab = 'ideas')}>{t('What can I make?')}</button>
 		</div>
 	</div>
 
 	{#if tab === 'stock'}
-		<form method="POST" action="?/add" use:enhance class="adder card">
-			<input class="grow-in serif" name="text" placeholder={t('Add: 500 g rice, 6 eggs, saffron…')} required aria-label={t('Item')} />
+		<form method="POST" action="?/add" use:enhance class="adder card boxed">
+			<input class="grow-in serif" name="text" enterkeyhint="done" autocomplete="off" placeholder={t('Add: 500 g rice, 6 eggs, saffron…')} required aria-label={t('Item')} />
 			<input class="input loc" name="location" list="locs" placeholder={t('Where?')} aria-label={t('Location')} />
 			<datalist id="locs">{#each [t('Fridge'), t('Freezer'), t('Pantry'), t('Spice rack'), ...data.locations] as l}<option value={l}></option>{/each}</datalist>
-			<input class="input loc" type="date" name="expires" aria-label={t('Use by')} title={t('Use by')} />
+			<label class="useby"><span class="small muted">{t('Use by')}</span><input class="input loc" type="date" name="expires" title={t('Use by')} /></label>
 			<button class="btn solid sm">{t('Add')}</button>
 		</form>
 
 		{#if lowCount}
 			<form method="POST" action="?/restock" use:enhance class="lowbar">
 				<span><b>{lowCount}</b> {t('running low or out.')}</span>
-				{#if data.lists.length > 1}<select class="select" name="list" style="width:auto;min-height:32px;padding:2px 8px">{#each data.lists as l}<option value={l.id}>{l.name}</option>{/each}</select>{/if}
+				{#if data.lists.length > 1}<select class="select" name="list" aria-label={t('Shopping list')} style="width:auto;min-height:32px;padding:2px 8px">{#each data.lists as l}<option value={l.id}>{l.name}</option>{/each}</select>{/if}
 				<button class="btn sm"><Icon name="cart" size={16} /> {t('Add to shopping list')}</button>
 			</form>
 		{/if}
-		{#if form?.restocked != null}<p class="muted small">{t('Added to')} <a href="/lists/{form.listId}">{t('your list')}</a>.</p>{/if}
+		{#if form?.restocked != null}<p class="muted small" role="status">{t('Added to')} <a href="/lists/{form.listId}">{t('your list')}</a>.</p>{/if}
 
 		{#each groups as [loc, items] (loc)}
 			<section class="stack" style="gap:2px">
-				<h3 class="eyebrow">{loc === 'Unsorted' ? t('Unsorted') : loc}</h3>
+				<h2 class="eyebrow">{loc === 'Unsorted' ? t('Unsorted') : loc}</h2>
 				<ul>
 					{#each items as i (i.id)}
 						<li class:low={low(i)}>
@@ -72,7 +75,7 @@
 								{#if i.expires_on}<span class="exp small" class:past={i.expires_on < today} class:soon={i.expires_on >= today && i.expires_on <= soon}>{t('use by {date}', { date: new Date(i.expires_on + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) })}</span>{/if}
 								<span class="amt">{i.quantity === 0 ? t('out') : [formatQuantity(i.quantity), i.unit].filter(Boolean).join(' ')}</span>
 								{#if i.quantity}<form method="POST" action="?/use" use:enhance><input type="hidden" name="id" value={i.id} /><button class="icon-btn sm" title={t('Used one')} aria-label={t('Use one {food}', { food: i.food })}><Icon name="minus" size={14} /></button></form>{/if}
-								<form method="POST" action="?/remove" use:enhance><input type="hidden" name="id" value={i.id} /><button class="icon-btn sm" aria-label={t('Remove {food}', { food: i.food })}><Icon name="x" size={14} /></button></form>
+								<form method="POST" action="?/remove" use:enhance><input type="hidden" name="id" value={i.id} /><button class="icon-btn sm x" aria-label={t('Remove {food}', { food: i.food })}><Icon name="x" size={14} /></button></form>
 							{/if}
 						</li>
 					{/each}
@@ -100,7 +103,7 @@
 						{/each}
 					</div>
 					<label class="row small"><input type="checkbox" name="hideMissing" checked={data.tools.hideMissing} /> {t('Hide recipes that need a tool I don’t have')}</label>
-					<div class="row"><button class="btn sm">{t('Save tools')}</button>{#if form?.toolsSaved}<span class="muted small">{t('Saved.')}</span>{/if}</div>
+					<div class="row"><button class="btn sm">{t('Save tools')}</button>{#if form?.toolsSaved}<span class="muted small" role="status">{t('Saved.')}</span>{/if}</div>
 				</form>
 			</details>
 		{/if}
@@ -124,19 +127,20 @@
 <style>
 	.seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; border: 1px solid var(--line); }
 	.seg button { border: 0; background: none; padding: 8px 14px; border-radius: 9px; cursor: pointer; color: var(--muted); }
-	.seg button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+	.seg button.on { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--field), var(--shadow); }
 	.adder { display: flex; gap: 8px; align-items: center; padding: 8px 8px 8px 18px; flex-wrap: wrap; }
-	.grow-in { flex: 1; min-width: 180px; border: 0; background: none; outline: none; font-size: 17px; height: 44px; }
+	.useby { display: flex; align-items: center; gap: 8px; }
+	.grow-in { flex: 1; min-width: 180px; border: 0; background: none; font-size: 17px; height: 44px; }
 	.loc { width: 150px; min-height: 38px; padding: 6px 10px; }
 	.lowbar { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--ember-soft); background: color-mix(in srgb, var(--ember) 8%, transparent); flex-wrap: wrap; }
-	.lowbar span { flex: 1; }
+	.lowbar > span { flex: 1 1 150px; }
 	ul { list-style: none; padding: 0; margin: 0; }
 	li { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-bottom: 1px dotted var(--line-strong); }
-	li.low .amt { color: var(--ember); }
+	li.low .amt { color: var(--ember-text); font-weight: 600; }
 	.nm { flex: 1; text-align: left; border: 0; background: none; cursor: pointer; font-size: 17px; padding: 0; }
 	.amt { font-variant-numeric: tabular-nums; }
 	.exp { color: var(--muted); }
-	.exp.soon { color: var(--ember); }
+	.exp.soon { color: var(--ember-text); }
 	.exp.past { color: var(--danger); font-weight: 600; }
 	.icon-btn.sm { width: 30px; height: 30px; }
 	.edit { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
@@ -153,6 +157,34 @@
 	.toolchip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 14px; cursor: pointer; }
 	.toolchip:has(input:checked) { background: var(--text); color: var(--surface); border-color: var(--text); }
 	.toolchip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-	.toolchip:focus-within { outline: 2px solid var(--ember); outline-offset: 2px; }
-	.needs { color: var(--ember); display: inline-flex; align-items: center; gap: 4px; }
+	.toolchip:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+	.x { color: var(--muted); }
+	@media (max-width: 640px) {
+		.seg { display: grid; grid-template-columns: auto 1fr; width: 100%; }
+		.seg button { min-height: 40px; padding: 8px 10px; }
+		.adder { display: grid; grid-template-columns: 1fr 1fr; align-items: end; padding: 6px 14px 14px; border-radius: 20px; }
+		.grow-in { grid-column: 1 / -1; padding: 0; }
+		.loc { width: 100%; min-height: 44px; min-width: 0; }
+		.useby { display: grid; gap: 4px; min-width: 0; }
+		.adder .btn { grid-column: 1 / -1; min-height: 44px; }
+		/* Name and date stack, so the amount and its buttons keep their own space. */
+		li:not(:has(.edit)) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 0 4px; min-height: 58px; padding-block: 4px; }
+		.nm { grid-column: 1; min-height: 36px; font-size: 18px; }
+		li:has(.exp) .nm { align-self: end; }
+		.exp { grid-column: 1; grid-row: 2; padding-bottom: 6px; }
+		.amt { grid-column: 2; grid-row: 1 / span 2; padding-right: 4px; }
+		li > form:not(.edit) { grid-row: 1 / span 2; }
+		li > form:last-child:not(.edit) { grid-column: 4; }
+		.edit { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding-block: 8px; }
+		.edit > * { grid-column: span 6; }
+		.edit .input { min-height: 44px; width: 100%; }
+		.edit .n { grid-column: span 2; }
+		.edit [name='location'], .edit [name='expires'] { grid-column: span 3; }
+		.edit .btn { min-height: 44px; }
+	}
+	@media (pointer: coarse) {
+		.icon-btn.sm { width: 42px; height: 42px; }
+		.toolchip { min-height: 40px; }
+	}
+	.needs { color: var(--ember-text); display: inline-flex; align-items: center; gap: 4px; }
 </style>

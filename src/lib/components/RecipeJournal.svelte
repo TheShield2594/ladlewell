@@ -43,7 +43,7 @@
 	</div>
 	{#if open}
 		<form method="POST" action="?/made" enctype="multipart/form-data" use:enhance class="card made-form stack">
-			<textarea class="textarea" name="body" rows="2" placeholder={t('How did it go? (optional)')}></textarea>
+			<textarea class="textarea" name="body" rows="2" aria-label={t('Journal note')} placeholder={t('How did it go? (optional)')}></textarea>
 			<label class="row small">{t('Made on')} <input class="input day" type="date" name="day" value={today} max={today} /></label>
 			<label class="row small"><Icon name="image" size={16} /> {t('Photo')} <input type="file" name="photo" accept="image/*" /></label>
 			{#if pantry.length}

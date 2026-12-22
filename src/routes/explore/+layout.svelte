@@ -9,13 +9,13 @@
 	<header class="top">
 		<a href="/explore" class="home" aria-label={t('Explore {site}', { site: data.siteName })}><Logo size={26} /></a>
 		<nav class="row small" aria-label={t('Explore')}>
-			<a href="/explore" class:on={page.url.pathname === '/explore'}>{t('Recipes')}</a>
-			<a href="/explore/cookbooks" class:on={page.url.pathname.startsWith('/explore/cookbooks')}>{t('Cookbooks')}</a>
+			<a href="/explore" class:on={page.url.pathname === '/explore'} aria-current={page.url.pathname === '/explore' ? 'page' : undefined}>{t('Recipes')}</a>
+			<a href="/explore/cookbooks" class:on={page.url.pathname.startsWith('/explore/cookbooks')} aria-current={page.url.pathname.startsWith('/explore/cookbooks') ? 'page' : undefined}>{t('Cookbooks')}</a>
 			{#if data.user}<a class="btn sm" href="/">{t('Open your recipes')}</a>{:else}<a class="btn sm" href="/login">{t('Sign in')}</a>{/if}
 		</nav>
 	</header>
 	{@render children()}
-	<p class="muted small foot">{t('Recipes shared publicly from {site}.', { site: data.siteName })}</p>
+	<footer class="muted small foot">{t('Recipes shared publicly from {site}.', { site: data.siteName })}</footer>
 </div>
 
 <style>

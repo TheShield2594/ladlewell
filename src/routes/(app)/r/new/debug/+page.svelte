@@ -14,7 +14,7 @@
 		<input class="input" name="url" type="url" required value={data.target} placeholder="https://…" aria-label={t('Page address')} />
 		<button class="btn solid">{t('Check')}</button>
 	</form>
-	{#if 'error' in data && data.error}<p class="err">{data.error}</p>{/if}
+	{#if 'error' in data && data.error}<p class="err" role="alert">{data.error}</p>{/if}
 	{#if data.result}
 		{@const r = data.result}
 		<section class="card pane stack">
@@ -29,7 +29,7 @@
 		</section>
 		<section class="stack">
 			<h2>{t('What Ladlewell read')}</h2>
-			{#if r.parsed}<pre>{r.parsed}</pre>{:else}<p class="err">{r.parseError}</p>{/if}
+			{#if r.parsed}<pre>{r.parsed}</pre>{:else}<p class="err" role="alert">{r.parseError}</p>{/if}
 			{#if r.parsed}<a class="btn sm solid" style="justify-self:start" href="/r/new?url={encodeURIComponent(data.target)}">{t('Import it')}</a>{/if}
 		</section>
 		{#each r.blocks as b, i}

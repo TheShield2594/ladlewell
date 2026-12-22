@@ -28,7 +28,7 @@
 				<input class="input" name="name" placeholder={t('Name (optional)')} aria-label={t('Attachment name')} />
 				<button class="btn sm">{t('Attach')}</button>
 			</form>
-			{#if assetError}<p class="small" style="color:var(--danger)">{assetError}</p>{/if}
+			{#if assetError}<p class="small" style="color:var(--danger)" role="alert">{assetError}</p>{/if}
 		{/if}
 	</section>
 {/if}

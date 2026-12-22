@@ -33,13 +33,13 @@
 	{#if data.user}<AvatarEditor name={data.user.name} image={data.user.avatar} username={data.user.username || data.user.id} />{/if}
 	<hr class="rule" />
 	<form method="POST" action="?/profile" use:enhance class="grid2">
-		<label class="field"><span>{t('Name')}</span><input class="input" name="name" value={data.user?.name} required /></label>
-		<label class="field"><span>{t('Email')}</span><input class="input" name="email" type="email" value={data.user?.email} required /></label>
-		<label class="field"><span>{t('User name')} <span class="muted small">{t('you can sign in with it or your email')}</span></span><input class="input" name="username" autocapitalize="none" spellcheck="false" minlength="2" maxlength="40" value={data.user?.username} required /></label>
+		<label class="field"><span>{t('Name')}</span><input class="input" name="name" autocomplete="name" value={data.user?.name} required /></label>
+		<label class="field"><span>{t('Email')}</span><input class="input" name="email" type="email" autocomplete="email" value={data.user?.email} required /></label>
+		<label class="field"><span>{t('User name')} <span class="muted small">{t('you can sign in with it or your email')}</span></span><input class="input" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="2" maxlength="40" value={data.user?.username} required /></label>
 		<div class="row">
 			<button class="btn sm">{t('Save')}</button>
-			{#if form?.profileSaved}<span class="muted small">{t('Saved.')}</span>{/if}
-			{#if form?.profileError}<span class="err small">{form.profileError}</span>{/if}
+			{#if form?.profileSaved}<span class="muted small" role="status">{t('Saved.')}</span>{/if}
+			{#if form?.profileError}<span class="err small" role="alert">{form.profileError}</span>{/if}
 		</div>
 	</form>
 	<hr class="rule" />
@@ -57,8 +57,8 @@
 		<label class="field"><span>{t('New password')}</span><input class="input" name="next" type="password" minlength="8" autocomplete="new-password" required /></label>
 		<div class="row">
 			<button class="btn sm">{t('Change password')}</button>
-			{#if form?.pwSaved}<span class="muted small">{t('Changed. Other devices were signed out.')}</span>{/if}
-			{#if form?.pwError}<span class="err small">{form.pwError}</span>{/if}
+			{#if form?.pwSaved}<span class="muted small" role="status">{t('Changed. Other devices were signed out.')}</span>{/if}
+			{#if form?.pwError}<span class="err small" role="alert">{form.pwError}</span>{/if}
 		</div>
 	</form>
 </section>
@@ -81,7 +81,7 @@
 						<input class="input code" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" placeholder="123456" aria-label={t('Code')} required />
 						<button class="btn sm solid">{t('Turn on')}</button>
 					</form>
-					{#if form?.totpError}<span class="err small">{form.totpError}</span>{/if}
+					{#if form?.totpError}<span class="err small" role="alert">{form.totpError}</span>{/if}
 				</div>
 			</div>
 		{:else if data.twoFactor.enabled}
@@ -91,7 +91,7 @@
 				<button class="btn sm" formaction="?/twoFactorCodes">{t('New recovery codes')}</button>
 				<button class="btn sm ghost danger" formaction="?/twoFactorOff">{t('Turn off')}</button>
 			</form>
-			{#if form?.totpOffError}<span class="err small">{form.totpOffError}</span>{/if}
+			{#if form?.totpOffError}<span class="err small" role="alert">{form.totpOffError}</span>{/if}
 		{:else}
 			<p class="muted">{t('Ask for a code from an authenticator app as well as your password, so a leaked password isn’t enough to get in.')}</p>
 			{#if form?.totpOff}<p class="small">{t('Two-step sign-in is off.')}</p>{/if}
@@ -149,7 +149,7 @@
 	<h2>{t('API tokens')}</h2>
 	<p class="muted">{t('For scripts, Home Assistant and other apps. Send it as')} <code class="mono">Authorization: Bearer …</code>. {t('See the')} <a href="/api/docs">{t('API reference')}</a>.</p>
 	{#if form?.newToken}
-		<div class="ok stack" style="gap:6px"><span>{t('Copy this now. You won’t see it again.')}</span><code class="mono">{form.newToken}</code></div>
+		<div class="ok stack" role="status" style="gap:6px"><span>{t('Copy this now. You won’t see it again.')}</span><code class="mono">{form.newToken}</code></div>
 	{/if}
 	{#if data.tokens.length}
 		<ul class="rows">
@@ -164,7 +164,7 @@
 		</ul>
 	{/if}
 	<form method="POST" action="?/token" use:enhance class="row">
-		<input class="input" style="flex:1;min-width:180px" name="name" placeholder={t('What’s it for? e.g. Home Assistant')} />
+		<input class="input" style="flex:1;min-width:180px" name="name" aria-label={t('What’s it for? e.g. Home Assistant')} placeholder={t('What’s it for? e.g. Home Assistant')} />
 		<button class="btn sm solid">{t('Create token')}</button>
 	</form>
 </section>

@@ -7,6 +7,8 @@
 	import { formatQuantity, unitFor, foodFor, ingredientText } from '$lib/format';
 	import { parseIngredient } from '$lib/parse';
 	import { offlineQueue } from '$lib/offline-queue';
+	import { onReturn } from '$lib/pwa.svelte';
+	import { goBack } from '$lib/back';
 
 	let { data, form } = $props();
 	type Item = (typeof data.items)[number];
@@ -62,7 +64,9 @@
 		addEventListener('online', on);
 		addEventListener('offline', off);
 		const timer = setInterval(() => queue.flush(), 15000);
-		return () => { removeEventListener('online', on); removeEventListener('offline', off); clearInterval(timer); };
+		// Someone else may have shopped or added things meanwhile; never over changes still waiting to be sent.
+		const stop = onReturn(() => { if (!queue.size() && !editing && !ordering) void invalidateAll(); });
+		return () => { stop(); removeEventListener('online', on); removeEventListener('offline', off); clearInterval(timer); };
 	});
 
 	function toggle(i: Item) {
@@ -127,13 +131,14 @@
 
 <svelte:head><title>{data.list.name} · Ladlewell</title></svelte:head>
 
-<div class="page stack" style="gap:20px;max-width:760px">
-	<div class="spread">
-		<a class="icon-btn" href="/lists" aria-label={t('All lists')}><Icon name="back" size={22} /></a>
+<div class="page stack" style="gap:18px;max-width:760px">
+	<h1 class="visually-hidden">{data.list.name}</h1>
+	<div class="spread appbar">
+		<a class="icon-btn" href="/lists" onclick={goBack} aria-label={t('All lists')}><Icon name="back" size={22} /></a>
 		<form method="POST" action="?/rename" use:enhance class="title-form">
-			<input class="title serif" name="name" value={data.list.name} aria-label={t('List name')} onchange={(e) => e.currentTarget.form?.requestSubmit()} />
+			<input class="title serif" name="name" value={data.list.name} aria-label={t('List name')} enterkeyhint="done" autocomplete="off" onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), e.currentTarget.blur())} onchange={(e) => e.currentTarget.form?.requestSubmit()} />
 		</form>
-		<span class="status small" class:off={!online}>{!online ? t('Offline · {n} saved', { n: pending }) : pending ? t('Syncing…') : ''}</span>
+		<span class="status small" role="status" class:off={!online}>{!online ? t('Offline · {n} saved', { n: pending }) : pending ? t('Syncing…') : ''}</span>
 	</div>
 
 	{#if data.recipes.length}
@@ -151,15 +156,15 @@
 	{/if}
 
 	<datalist id="aisle-list">{#each data.aisles as a}<option value={a}></option>{/each}</datalist>
-	<form class="adder" onsubmit={add}>
+	<form class="adder boxed" onsubmit={add}>
 		<Icon name="plus" />
-		<input bind:value={text} placeholder={t('Add item, e.g. 2 lemons')} aria-label={t('Add item')} />
+		<input bind:value={text} placeholder={t('Add item, e.g. 2 lemons')} aria-label={t('Add item')} enterkeyhint="done" autocomplete="off" />
 		<button class="btn sm solid" disabled={!text.trim()}>{t('Add')}</button>
 	</form>
 
 	{#if ordering}
 		<form class="card order stack" method="POST" action="?/order" use:enhance={() => async ({ update }) => { ordering = false; await update(); }}>
-			<div class="spread"><b class="serif">{t('Store order')}</b><span class="small muted">{t('Drag aisles into the order you walk the shop.')}</span></div>
+			<div class="spread wrap"><b class="serif">{t('Store order')}</b><span class="small muted">{t('Drag aisles into the order you walk the shop.')}</span></div>
 			<input type="hidden" name="order" value={JSON.stringify(order)} />
 			<ol>
 				{#each order as a, n (a)}
@@ -180,7 +185,7 @@
 
 	{#each groups as [aisle, list] (aisle)}
 		<section class="stack" style="gap:2px">
-			<h3 class="eyebrow aisle-h"><span class="swatch" style:background={aisle === 'Other' ? null : colorOf(aisle)} aria-hidden="true"></span>{aisle === 'Other' ? t('Other') : aisle}</h3>
+			<h2 class="eyebrow aisle-h"><span class="swatch" style:background={aisle === 'Other' ? null : colorOf(aisle)} aria-hidden="true"></span>{aisle === 'Other' ? t('Other') : aisle}</h2>
 			<ul>
 				{#each list as i (i.id)}
 					{#if editing === i.id}
@@ -203,7 +208,7 @@
 					{:else}
 						<li draggable="true" ondragstart={() => (dragItem = i)} ondragover={(e) => e.preventDefault()}
 							ondrop={() => { if (dragItem && dragItem !== i && (dragItem.aisle ?? 'Other') === aisle) move(dragItem, i); dragItem = null; }}>
-							<button class="tick" onclick={() => toggle(i)} aria-label={t('Got {food}', { food: i.food })}></button>
+							<button class="tick hit" onclick={() => toggle(i)} aria-label={t('Got {food}', { food: i.food })}></button>
 							<button class="what serif plain" onclick={() => startEdit(i)} title={t('Edit')}>{foodFor(i.food, i.quantity, i.meta)}{#if i.note}<span class="muted small">, {i.note}</span>{/if}</button>
 							{#if i.recipe_name}<a class="from small muted" href="/r/{i.recipe_slug}">{i.recipe_name}</a>{/if}
 							<span class="amt">{amount(i)}</span>
@@ -220,7 +225,7 @@
 	{#if done.length}
 		<section class="stack" style="gap:8px">
 			<div class="spread" style="flex-wrap:wrap">
-				<h3 class="eyebrow">{t('In the basket')} · {done.length}</h3>
+				<h2 class="eyebrow">{t('In the basket')} · {done.length}</h2>
 				<div class="row" style="gap:6px">
 					<form method="POST" action="?/putAway" use:enhance={() => async () => { queue.clear(); await invalidateAll(); }}><button class="btn sm" title={t('Add checked items to your pantry')}><Icon name="jar" size={16} /> {t('Put away')}</button></form>
 					<form method="POST" action="?/clear" use:enhance><button class="btn sm ghost">{t('Clear')}</button></form>
@@ -228,21 +233,21 @@
 			</div>
 			<ul class="done">
 				{#each done as i (i.id)}
-					<li><button class="tick on" onclick={() => toggle(i)} aria-label={t('Put {food} back', { food: i.food })}><Icon name="check" size={13} stroke={2.4} /></button><span class="what serif">{i.food}</span><span class="amt">{amount(i)}</span></li>
+					<li><button class="tick on hit" onclick={() => toggle(i)} aria-label={t('Put {food} back', { food: i.food })}><Icon name="check" size={13} stroke={2.4} /></button><span class="what serif">{i.food}</span><span class="amt">{amount(i)}</span></li>
 				{/each}
 			</ul>
 		</section>
 	{/if}
-	{#if form?.putAway != null}<p class="muted small">{t('{n} items added to your', { n: form.putAway })} <a href="/pantry">{t('pantry')}</a>.</p>{/if}
+	{#if form?.putAway != null}<p class="muted small" role="status">{t('{n} items added to your', { n: form.putAway })} <a href="/pantry">{t('pantry')}</a>.</p>{/if}
 </div>
 
 <style>
-	.title-form { flex: 1; }
-	.title { width: 100%; border: 0; background: none; font-size: clamp(26px, 4vw, 36px); outline: none; text-align: center; }
+	.title-form { flex: 1; min-width: 0; }
+	.title { width: 100%; border: 0; background: none; font-size: clamp(26px, 4vw, 36px) !important; border-radius: 10px; text-align: center; text-overflow: ellipsis; }
 	.status { min-width: 40px; color: var(--muted); }
-	.status.off { color: var(--ember); }
+	.status.off { color: var(--ember-text); }
 	.adder { display: flex; align-items: center; gap: 10px; padding: 0 8px 0 16px; height: 54px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
-	.adder input { flex: 1; border: 0; background: none; outline: none; font-size: 17px !important; font-family: var(--serif); }
+	.adder input { flex: 1; border: 0; align-self: stretch; min-width: 0; background: none; font-size: 17px !important; font-family: var(--serif); }
 	ul { list-style: none; padding: 0; margin: 0; }
 	li { display: flex; align-items: center; gap: 12px; padding: 10px 2px; border-bottom: 1px dotted var(--line-strong); }
 	.what { flex: 1; font-size: 17px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
@@ -255,9 +260,9 @@
 	.amt { font-variant-numeric: tabular-nums; color: var(--ink-2); }
 	.tick { width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line-strong); background: none; cursor: pointer; flex: none; display: grid; place-items: center; color: var(--surface); }
 	.tick.on { background: var(--text); border-color: var(--text); }
-	.done .what, .done .amt { color: var(--ink-4); text-decoration: line-through; }
-	.x { width: 28px; height: 28px; opacity: 0.5; }
-	li:hover .x { opacity: 1; }
+	.done .what, .done .amt { color: var(--muted); text-decoration: line-through; }
+	.x { width: 28px; height: 28px; color: var(--muted); }
+	@media (hover: hover) { li:hover .x { color: var(--text); } }
 	.empty { text-align: center; padding: 40px 0; }
 	.recipes { display: flex; flex-wrap: wrap; gap: 6px; }
 	.rchip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 2px 2px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 14px; }
@@ -270,4 +275,21 @@
 	.order ol { list-style: none; margin: 0; padding: 0; }
 	.order li { cursor: grab; padding: 6px 2px; }
 	.order .grow { flex: 1; }
+	@media (max-width: 900px) {
+		.title { font-size: 21px !important; height: 44px; }
+		/* As wide as the back button until there's something to say, so the name stays centred. */
+		.status { min-width: 44px; max-width: 110px; padding-right: 10px; text-align: right; line-height: 1.25; }
+		.adder { position: sticky; top: calc(var(--safe-t) + 58px); z-index: 10; }
+		.order-btn { margin-block: -12px; }
+	}
+	/* In a shop, one-handed: rows tall enough to hit without looking twice. */
+	@media (pointer: coarse) {
+		li { min-height: 54px; padding-block: 4px; }
+		.plain { align-self: stretch; align-content: center; min-height: 44px; }
+		.tick { width: 28px; height: 28px; margin-left: 2px; }
+		.x { width: 40px; height: 40px; margin-right: -8px; }
+		.rchip .x { width: 34px; height: 34px; margin: 0; }
+		.aisle-in { min-height: 44px; }
+		.editing { padding-block: 12px; }
+	}
 </style>

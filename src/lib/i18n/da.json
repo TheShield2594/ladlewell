@@ -1183,5 +1183,10 @@
 	"Try again": "Prøv igen",
 	"Recipes, meal plans and shopping lists.": "Opskrifter, madplaner og indkøbslister.",
 	"Add a recipe": "Tilføj en opskrift",
-	"Couldn’t clear the offline copies. Try again.": "Offlinekopierne kunne ikke ryddes. Prøv igen."
+	"Couldn’t clear the offline copies. Try again.": "Offlinekopierne kunne ikke ryddes. Prøv igen.",
+	"Back": "Tilbage",
+	"Skip to content": "Gå til indholdet",
+	"Move left": "Flyt til venstre",
+	"Move right": "Flyt til højre",
+	"seconds": "sekunder"
 }

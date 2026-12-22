@@ -9,6 +9,8 @@
 	import { formatMinutes, ingredientColumns, formatQuantity, convertible, physicalOf, substitutesOf, type UnitSystem } from '$lib/format';
 	import { onMount } from 'svelte';
 	import { rememberRecipe } from '$lib/pwa.svelte';
+	import { overlay } from '$lib/overlay';
+	import { goBack } from '$lib/back';
 	import { MEALS } from '$lib/types';
 	import { page } from '$app/state';
 	import { t, tn, locale } from '$lib/i18n';
@@ -34,6 +36,7 @@
 	const showAssets = $derived(data.switches.showAssets);
 	let checked = $state<Record<number, boolean>>({});
 	let panel = $state<'' | 'plan' | 'list' | 'more' | 'settings'>('');
+	const closePanel = () => (panel = '');
 	let toast = $state('');
 	$effect(() => {
 		if (form?.listed != null) flash(tn('Added {n} item to your list', 'Added {n} items to your list', form.listed));
@@ -71,8 +74,8 @@
 <svelte:head><title>{r.name} · Ladlewell</title></svelte:head>
 
 <article class="page recipe">
-	<div class="bar">
-		<a class="icon-btn" href="/" aria-label={t('Back to recipes')}><Icon name="back" size={22} /></a>
+	<div class="bar appbar">
+		<a class="icon-btn" href="/" onclick={goBack} aria-label={t('Back to recipes')}><Icon name="back" size={22} /></a>
 		<div class="row" style="gap:2px">
 			<form method="POST" action="?/favorite" use:enhance>
 				<input type="hidden" name="on" value={r.favorite ? '0' : '1'} />
@@ -83,8 +86,12 @@
 				<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
 			</button>
 		</div>
+	</div>
+	<!-- Outside the bar: on phones its blur would hold the sheet inside it. -->
+	{#if panel}<div class="sheet-veil" onclick={closePanel} role="presentation"></div>{/if}
+	<div class="menu-at">
 		{#if panel === 'more'}
-			<div class="menu card">
+			<div class="menu card phone-sheet" role="dialog" aria-label={t('More')} use:overlay={{ onclose: closePanel, phoneOnly: true, swipe: true }}>
 				{#if data.canEdit}<a href="/r/{r.slug}/edit"><Icon name="edit" size={18} /> {t('Edit')}</a>{/if}
 				{#if data.canEdit && r.ingredients.length}<a href="/r/{r.slug}/ingredients"><Icon name="list" size={18} /> {t('Parse & link ingredients')}</a>{/if}
 				<form method="POST" action="?/duplicate" use:enhance><button><Icon name="plus" size={18} /> {t('Duplicate')}</button></form>
@@ -112,29 +119,34 @@
 				{/if}
 			</div>
 		{:else if panel === 'settings'}
-			<form class="menu card stack settings" method="POST" action="?/settings" use:enhance>
+			<div class="menu card settings phone-sheet" role="dialog" aria-label={t('Recipe settings')} use:overlay={{ onclose: closePanel, phoneOnly: true, swipe: true }}>
+			<form class="stack" method="POST" action="?/settings" use:enhance>
 				<b class="serif">{t('Recipe settings')}</b>
 				<RecipeSwitches values={data.switches} />
 				<div class="row"><button class="btn sm solid">{t('Save')}</button><button type="button" class="btn sm ghost" onclick={() => (panel = '')}>{t('Close')}</button></div>
 			</form>
+			</div>
 		{/if}
 	</div>
 
 	{#if landscape}<img class="banner" src={r.image?.startsWith('http') || r.image?.startsWith('/') ? r.image : `/images/${r.image}`} alt={r.name} />{/if}
 	<div class="layout" class:landscape>
+		<h1>{r.name}</h1>
 		<div class="visual">
 			{#if !landscape}<div class="plate-big"><Plate src={r.image} alt={r.name} /></div>{/if}
 			<div class="chips">
 				{#if minutes}<span class="chip"><Icon name="clock" size={17} />{formatMinutes(minutes, locale())}</span>{/if}
 				{#if r.cookTemp}<span class="chip"><Icon name="thermo" size={17} />{r.cookTemp}</span>{/if}
-				<a class="chip cook" href="/r/{r.slug}/cook">{t('Cook')}</a>
+				<a class="chip cook" href="/r/{r.slug}/cook"><Icon name="play" size={15} /> {t('Cook')}</a>
 			</div>
 			<div class="actions">
-				<button class="btn sm" onclick={() => (panel = panel === 'plan' ? '' : 'plan')}><Icon name="calendar" size={16} /> {t('Add to plan')}</button>
-				<button class="btn sm" onclick={() => (panel = panel === 'list' ? '' : 'list')}><Icon name="cart" size={16} /> {t('Add to list')}</button>
+				<button class="btn sm" aria-expanded={panel === 'plan'} onclick={() => (panel = panel === 'plan' ? '' : 'plan')}><Icon name="calendar" size={16} /> {t('Add to plan')}</button>
+				<button class="btn sm" aria-expanded={panel === 'list'} onclick={() => (panel = panel === 'list' ? '' : 'list')}><Icon name="cart" size={16} /> {t('Add to list')}</button>
 			</div>
 			{#if panel === 'plan'}
-				<form class="pop card stack" method="POST" action="?/plan" use:enhance>
+				<div class="pop card phone-sheet" role="dialog" aria-label={t('Add to plan')} use:overlay={{ onclose: closePanel, phoneOnly: true, swipe: true }}>
+				<form class="stack" method="POST" action="?/plan" use:enhance>
+					<h2 class="pop-h">{t('Add to plan')}</h2>
 					<label class="field"><span>{t('Day')}</span><input class="input" type="date" name="date" value={data.today} required /></label>
 					<label class="field"><span>{t('Meal')}</span>
 						<select class="select" name="meal">{#each MEALS as m}<option value={m} selected={m === 'dinner'}>{mealLabel(m)}</option>{/each}</select>
@@ -142,8 +154,11 @@
 					<input type="hidden" name="scale" value={scale} />
 					<button class="btn solid">{t('Plan it')}</button>
 				</form>
+				</div>
 			{:else if panel === 'list'}
-				<form class="pop card stack" method="POST" action="?/list" use:enhance>
+				<div class="pop card phone-sheet" role="dialog" aria-label={t('Add to list')} use:overlay={{ onclose: closePanel, phoneOnly: true, swipe: true }}>
+				<form class="stack" method="POST" action="?/list" use:enhance>
+					<h2 class="pop-h">{t('Add to list')}</h2>
 					{#if data.lists.length > 1}
 						<label class="field"><span>{t('List')}</span><select class="select" name="list">{#each data.lists as l}<option value={l.id}>{l.name}</option>{/each}</select></label>
 					{:else if data.lists.length === 1}<input type="hidden" name="list" value={data.lists[0].id} />{/if}
@@ -151,12 +166,12 @@
 					<input type="hidden" name="scale" value={scale} />
 					<button class="btn solid">{servings ? t('Add for {n}', { n: formatQuantity(servings) }) : t('Add ingredients')}</button>
 				</form>
+				</div>
 			{/if}
 		</div>
 
 		<div class="content stack" style="gap:28px">
 			<header class="stack" style="gap:12px">
-				<h1>{r.name}</h1>
 				<div class="row muted small" style="gap:14px">
 					<form method="POST" action="?/rate" use:enhance class="row"><Stars value={r.rating} name="rating" /></form>
 					{#if r.prepMinutes}<span>{t('Prep {time}', { time: formatMinutes(r.prepMinutes, locale()) })}</span>{/if}
@@ -184,9 +199,9 @@
 							</select>
 						{/if}
 						{#if r.servings && !r.settings.disableAmounts}
-							<div class="stepper" aria-label={t('Servings')}>
+							<div class="stepper" role="group" aria-label={t('Servings')}>
 								<button onclick={() => (servings = Math.max(1, servings - 1))} aria-label={t('Fewer servings')}><Icon name="minus" size={16} /></button>
-								<span><b>{formatQuantity(servings)}</b> {r.yieldText && !/^\d+(\.\d+)?$/.test(r.yieldText) ? r.yieldText.replace(/^[\d.\s]+/, '') || t('servings') : t('servings')}</span>
+								<span aria-live="polite" aria-atomic="true"><b>{formatQuantity(servings)}</b> {r.yieldText && !/^\d+(\.\d+)?$/.test(r.yieldText) ? r.yieldText.replace(/^[\d.\s]+/, '') || t('servings') : t('servings')}</span>
 								<button onclick={() => (servings = servings + 1)} aria-label={t('More servings')}><Icon name="plus" size={16} /></button>
 							</div>
 						{/if}
@@ -308,12 +323,17 @@
 
 <style>
 	.recipe { padding-top: 12px; }
-	.bar { display: flex; justify-content: space-between; align-items: center; position: relative; margin-bottom: 8px; }
-	.menu { position: absolute; right: 0; top: 46px; z-index: 30; display: grid; padding: 6px; min-width: 210px; }
+	.bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+	.menu-at { position: relative; }
+	.menu { position: absolute; right: 0; top: -2px; z-index: 30; display: grid; padding: 6px; min-width: 210px; }
 	.menu a, .menu button { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; background: none; border-radius: 8px; text-decoration: none; cursor: pointer; width: 100%; text-align: left; font-size: 15px; }
-	.menu a:hover, .menu button:hover { background: var(--blush); }
+	.menu a:hover, .menu button:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
 	.menu .danger { color: var(--danger); }
-	.layout { display: grid; grid-template-columns: minmax(280px, 400px) 1fr; gap: clamp(24px, 5vw, 64px); align-items: start; }
+	/* The name comes first, so it's the first thing read out and the first thing on a phone; on wide screens it heads the right column. */
+	.layout { display: grid; grid-template-columns: minmax(280px, 400px) 1fr; grid-template-rows: auto 1fr; gap: 12px clamp(24px, 5vw, 64px); align-items: start; }
+	.layout:not(.landscape) .visual { grid-column: 1; grid-row: 1 / span 2; }
+	.layout:not(.landscape) :is(h1, .content) { grid-column: 2; }
+	.layout:not(.landscape) h1 { align-self: end; }
 	.banner { display: block; width: 100%; aspect-ratio: 21 / 9; max-height: 420px; object-fit: cover; border-radius: 18px; margin-bottom: 22px; box-shadow: var(--shadow); }
 	.layout.landscape { grid-template-columns: 1fr; gap: 18px; }
 	.layout.landscape .visual { position: static; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
@@ -324,7 +344,10 @@
 	.chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 	.chip.cook { background: var(--text); color: var(--surface); border-color: var(--text); padding: 0 26px; font-family: var(--serif); }
 	.actions { display: flex; gap: 8px; }
-	.pop { padding: 16px; width: min(320px, 100%); }
+	/* The column is its own stacking context: lift it over the click-away veil, or the veil takes the panel's clicks. */
+	.visual:has(.pop) { z-index: 41; }
+	.pop { position: relative; z-index: 30; padding: 16px; width: min(320px, 100%); }
+	.pop-h { display: none; }
 	h1 { font-size: clamp(30px, 4.4vw, 46px); }
 	.desc { font-family: var(--serif); font-size: 17px; line-height: 1.55; color: var(--ink-2); }
 	.sm-chip { height: 28px; font-size: 13px; }
@@ -339,7 +362,7 @@
 	.leader input { appearance: none; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line-strong); flex: none; margin: 0 4px 0 0; cursor: pointer; transform: translateY(3px); display: grid; place-items: center; }
 	.leader input:checked { background: var(--text); border-color: var(--text); }
 	.leader input:checked::after { content: ''; width: 6px; height: 10px; border: solid var(--surface); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
-	.leader.done .what, .leader.done .amt { text-decoration: line-through; color: var(--ink-4); }
+	.leader.done .what, .leader.done .amt { text-decoration: line-through; color: var(--muted); }
 	.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; }
 	.step { display: grid; grid-template-columns: 44px 1fr; gap: 12px; }
 	.step p { font-family: var(--serif); font-size: 17px; line-height: 1.6; }
@@ -350,22 +373,52 @@
 	.note { padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--ember) 35%, transparent); background: color-mix(in srgb, var(--ember) 6%, var(--surface)); border-radius: 12px; }
 	.note p { white-space: pre-wrap; }
 	.units { width: auto; min-height: 36px; padding: 4px 10px; font-size: 14px; }
-	.ref { font-family: var(--sans); font-size: 12px; color: var(--ember); text-decoration: none; margin-left: 4px; }
-	.settings { min-width: 300px; padding: 16px; gap: 10px; }
+	.ref { font-family: var(--sans); font-size: 12px; color: var(--ember-text); text-decoration: underline; text-underline-offset: 2px; margin-left: 4px; }
+	.settings { min-width: 300px; padding: 16px; }
+	.settings .stack { gap: 10px; }
 	.extras .amt { white-space: normal; overflow-wrap: anywhere; text-align: right; max-width: 65%; }
 	.subs { display: block; font-family: var(--sans); font-size: 13px; color: var(--muted); }
-	.have { color: var(--ember); display: inline-grid; place-items: center; transform: translateY(2px); }
+	.have { color: var(--ember-text); display: inline-grid; place-items: center; transform: translateY(2px); }
 	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 	.toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--text); color: var(--surface); padding: 12px 18px; border-radius: 12px; box-shadow: var(--shadow); z-index: 40; animation: up 0.3s var(--ease); }
-	.toast.error { background: var(--danger); color: #fff; }
+	.toast.error { background: var(--danger); color: var(--surface); }
 	@keyframes up { from { transform: translate(-50%, 10px); opacity: 0; } }
 	@media (max-width: 900px) {
-		.layout { grid-template-columns: 1fr; }
-		.visual { position: static; }
-		.plate-big { width: min(74vw, 320px); }
+		.layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+		.layout:not(.landscape) :is(h1, .content, .visual) { grid-column: 1; grid-row: auto; }
+		.layout, .visual { gap: 18px; }
+		.visual { position: static; margin-top: 6px; }
+		.plate-big { width: min(64vw, 42dvh, 320px); }
+		h1 { font-size: 30px; }
+		.pop-h { display: block; font-size: 22px; }
+		.menu a, .menu button { min-height: 48px; font-size: 16px; gap: 14px; }
+		.settings .stack { gap: 14px; }
+	}
+	/* The one thing to do here gets the width; planning and shopping share the row below it. */
+	@media (max-width: 640px) {
+		.visual { justify-items: stretch; }
+		.plate-big { justify-self: center; }
+		.visual .chips { justify-content: center; }
+		.chip.cook { order: 1; flex: 1 1 100%; height: 50px; border-radius: 10px; justify-content: center; font-size: 18px; letter-spacing: 0.04em; }
+		.actions { display: grid; grid-template-columns: 1fr 1fr; }
+		.actions .btn { min-height: 44px; padding: 0 8px; }
+	}
+	@media (pointer: coarse) {
+		.sm-chip { height: 34px; }
+		.timer { height: 38px; }
+		.stepper button { width: 40px; height: 40px; }
+		.units { min-height: 44px; }
+		.leader { padding-block: 12px; }
+	}
+	/* Held sideways: the plate goes beside the recipe, as on a wide screen. */
+	@media (max-width: 960px) and (max-height: 480px) and (orientation: landscape) {
+		.layout:not(.landscape) { grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 10px 28px; }
+		.layout:not(.landscape) .visual { grid-column: 1; grid-row: 1 / span 2; }
+		.layout:not(.landscape) :is(h1, .content) { grid-column: 2; }
+		.layout:not(.landscape) .actions { display: grid; }
 	}
 	@media print {
-		.bar, .actions, .chips, .pop { display: none !important; }
+		.bar, .menu-at, .actions, .chips, .pop { display: none !important; }
 		.layout { grid-template-columns: 200px 1fr; }
 	}
 </style>

@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
 	import { t, tn } from '$lib/i18n';
+	import { centerCurrent } from '$lib/center-current';
 	let { data, form } = $props();
 	let filter = $state('');
 	let merging = $state<string | null>(null);
@@ -43,10 +44,10 @@
 		<h1>{t('Organize')}</h1>
 		<p class="muted">{t('Tidy what importing leaves behind. Rename to fix spelling; give two things the same name to merge them. Changes reach every recipe, list and the pantry.')}</p>
 	</div>
-	<nav class="subnav">{#each tabs as tab}<a href="?tab={tab.id}" class:on={data.tab === tab.id}>{tab.label}</a>{/each}</nav>
+	<nav class="subnav bleed" use:centerCurrent={data.tab}>{#each tabs as tab}<a href="?tab={tab.id}" class:on={data.tab === tab.id} aria-current={data.tab === tab.id ? 'page' : undefined} data-sveltekit-noscroll>{tab.label}</a>{/each}</nav>
 	<input class="input" bind:value={filter} placeholder={t('Filter…')} aria-label={t('Filter')} />
-	{#if form?.done}<p class="ok small">{form.done}</p>{/if}
-	{#if form?.error}<p class="err small">{form.error}</p>{/if}
+	{#if form?.done}<p class="ok small" role="status">{form.done}</p>{/if}
+	{#if form?.error}<p class="err small" role="alert">{form.error}</p>{/if}
 	{#if !data.allowed}<p class="note small">{['categories', 'tags', 'tools'].includes(data.tab) ? t('You can look, but changing categories, tags and tools needs the Organize permission. Ask an admin or your household’s manager.') : t('You can look, but changing foods, units and aisles needs the Manage data permission. Ask an admin or your household’s manager.')}</p>{/if}
 	<fieldset class="plain" disabled={!data.allowed}>
 
@@ -62,7 +63,7 @@
 					{#if merging === term.id}
 						<form method="POST" action="?/mergeTerm" use:enhance={() => ({ update }) => { merging = null; update(); }} class="row" style="flex-wrap:nowrap">
 							<input type="hidden" name="id" value={term.id} />
-							<select class="select sm" name="into" required><option value="">{t('Merge into…')}</option>{#each data.terms.filter((o) => o.id !== term.id) as o}<option value={o.id}>{o.name}</option>{/each}</select>
+							<select class="select sm" name="into" required aria-label={t('Merge into…')}><option value="">{t('Merge into…')}</option>{#each data.terms.filter((o) => o.id !== term.id) as o}<option value={o.id}>{o.name}</option>{/each}</select>
 							<button class="btn sm">{t('Merge')}</button>
 						</form>
 					{:else}
@@ -146,8 +147,8 @@
 									</fieldset>
 									<div class="row small">
 										<button class="btn sm" formaction="?/lookupFood">{t('Look up nutrition')}</button>
-										{#if foundFor(f.name)}<span class="ok">{t('Found “{name}” at USDA. Check the values, then save.', { name: foundFor(f.name)!.description })}</span>{/if}
-										{#if form?.lookupFor === f.name && form?.lookupError}<span class="err">{form.lookupError}</span>{/if}
+										{#if foundFor(f.name)}<span class="ok" role="status">{t('Found “{name}” at USDA. Check the values, then save.', { name: foundFor(f.name)!.description })}</span>{/if}
+										{#if form?.lookupFor === f.name && form?.lookupError}<span class="err" role="alert">{form.lookupError}</span>{/if}
 									</div>
 								</details>
 								<div class="row">
@@ -225,8 +226,8 @@
 	.plain { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 20px; }
 	.note { padding: 10px 14px; border-radius: 10px; background: var(--surface); }
 	.inline { width: 100%; border: 1px solid transparent; background: none; padding: 6px 8px; border-radius: 8px; font-family: var(--serif); font-size: 16px; color: inherit; }
-	.inline:hover { border-color: var(--line); }
-	.inline:focus { outline: none; border-color: var(--text); background: var(--surface); }
+	.inline:hover { border-color: var(--field); }
+	.inline:focus { outline: 2px solid transparent; border-color: var(--text); background: var(--surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 45%, transparent); }
 	.aisle { width: 170px; min-height: 34px; padding: 4px 10px; font-size: 14px; }
 	.select.sm { min-height: 34px; padding: 4px 8px; width: auto; }
 	/* .rows resets padding after .pane in app.css, so restate the side inset here. */
@@ -247,5 +248,22 @@
 	.tiny { height: 22px; font-size: 12px; padding: 0 8px; }
 	.seed { gap: 8px; align-items: center; }
 	@media (max-width: 640px) { .details { grid-template-columns: 1fr; } }
-	@media (max-width: 640px) { .rows li { flex-wrap: wrap; } .aisle { width: 140px; } }
+	@media (max-width: 640px) {
+		.rows li { flex-wrap: wrap; gap: 2px 10px; }
+		.rows li:not(.wrap):has(> .btn) { flex-wrap: nowrap; }
+		/* Picking what to merge into takes a line of its own. */
+		.rows li:has(.select) { flex-wrap: wrap; }
+		.rows li:has(.select) > form:has(.select) { order: 1; flex: 1 0 100%; }
+		.rows li:has(.select) .select { flex: 1; min-width: 0; }
+		/* A food's name gets the row; its count and aisle sit under it. */
+		.rows li.wrap:has(.aisle) { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 0 10px; padding-block: 10px; }
+		.rows li.wrap:has(.aisle) > .grow { grid-column: 2; }
+		.rows li.wrap:has(.aisle) > .icon-btn { grid-column: 4; grid-row: 1; }
+		.rows li.wrap:has(.aisle) > .muted { grid-column: 3; grid-row: 1; }
+		.rows li.wrap:has(.aisle) > .chip { grid-column: 4; grid-row: 2; }
+		.rows li.wrap:has(.aisle) > form:has(.aisle) { grid-column: 2 / 4; grid-row: 2; padding-left: 8px; }
+		.rows li.wrap:has(.aisle) > .details { grid-column: 1 / -1; }
+		.aisle { width: 100%; }
+	}
+	@media (pointer: coarse) { .inline { min-height: 40px; } .aisle, .select.sm { min-height: 40px; } }
 </style>

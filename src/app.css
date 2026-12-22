@@ -9,16 +9,19 @@
 	/* Palette from the brief: ink, cream, blush */
 	--ink: #111010;
 	--ink-2: #3a3532;
-	--ink-3: #6e645d;
-	--ink-4: #a39589;
+	--ink-3: #675d56;
+	--ink-4: #a39589; /* decoration only: too faint for text or for anything that has to be seen */
 	--cream: #fffaef;
 	--blush: #f5e2d4;
 	--blush-2: #efd5c3;
 	--paper: #fbf1e6;
 	--line: rgba(17, 16, 16, 0.14);
 	--line-strong: rgba(17, 16, 16, 0.55);
+	--field: rgba(17, 16, 16, 0.5); /* the edge of anything you type in: 3:1 against page and card */
 	--ember: #e0683c; /* progress / heat accent, used sparingly */
 	--ember-soft: #f2b38a;
+	--ember-text: #9f3d12; /* ember for words and small icons: 4.5:1 on page, card and tint */
+	--focus: #b5471a; /* the keyboard focus ring: 3:1 on every surface */
 	--sage: #6f7d5c;
 	--danger: #a63a2b;
 
@@ -37,6 +40,12 @@
 	--shadow: 0 1px 2px rgba(60, 35, 20, 0.06), 0 8px 30px rgba(60, 35, 20, 0.08);
 	--shadow-plate: 0 18px 40px rgba(40, 22, 10, 0.28), 0 4px 10px rgba(40, 22, 10, 0.18);
 	--ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+	/* The page's side padding, and how much of the bottom of a phone screen the floating tab bar covers. */
+	--gutter: clamp(16px, 4vw, 40px);
+	--safe-t: env(safe-area-inset-top, 0px);
+	--safe-b: env(safe-area-inset-bottom, 0px);
+	--tabs-gap: max(10px, calc(var(--safe-b) - 10px));
+	--tabs-h: 64px;
 	color-scheme: light;
 }
 
@@ -55,6 +64,10 @@
 	--blush-2: #2b231f;
 	--line: rgba(246, 234, 217, 0.14);
 	--line-strong: rgba(246, 234, 217, 0.5);
+	--field: rgba(246, 234, 217, 0.45);
+	--ember-text: #f0875f;
+	--focus: #f0875f;
+	--danger: #f0907f;
 	--shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 30px rgba(0, 0, 0, 0.3);
 	color-scheme: dark;
 }
@@ -62,7 +75,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 html {
 	-webkit-text-size-adjust: 100%; text-size-adjust: 100%;
-	/* No double-tap zoom (and no tap delay); pinch is handled below. */
+	/* No double-tap zoom (and no tap delay). Pinch zoom always works, installed or not: people need it to read. */
 	touch-action: manipulation;
 	-webkit-tap-highlight-color: transparent;
 }
@@ -82,6 +95,8 @@ body {
 	-webkit-font-smoothing: antialiased;
 	min-height: 100dvh;
 }
+/* Tabbing to something never leaves it under the bars at the top and bottom of a phone screen. */
+@media (max-width: 900px) { html { scroll-padding: calc(var(--safe-t) + 64px) 0 calc(var(--tabs-gap) + var(--tabs-h) + 20px); } }
 h1, h2, h3, h4 { font-family: var(--serif); font-weight: 500; line-height: 1.15; margin: 0; letter-spacing: -0.01em; }
 h1 { font-size: clamp(28px, 4vw, 40px); }
 h2 { font-size: 24px; }
@@ -90,7 +105,7 @@ p { margin: 0; }
 a { color: inherit; }
 img { max-width: 100%; display: block; }
 button, input, select, textarea { font: inherit; color: inherit; }
-:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; border-radius: 4px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 ::selection { background: var(--ember-soft); color: #111; }
 
 .serif { font-family: var(--serif); }
@@ -98,6 +113,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
 .eyebrow { font-family: var(--sans); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.skip { position: fixed; z-index: 100; left: 12px; top: calc(var(--safe-t) + 8px); padding: 12px 18px; border-radius: 10px; background: var(--text); color: var(--surface); transform: translateY(-300%); }
+.skip:focus { transform: none; }
+/* Unseen until it has focus (see overlay.ts). */
+.sheet-close { position: absolute; top: 8px; right: 12px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--text); color: var(--surface); }
+.sheet-close:not(:focus) { width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+main:focus { outline: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Buttons — outlined serif "PAUSE" style from the brief, plus a solid ink variant */
@@ -110,22 +131,25 @@ button, input, select, textarea { font: inherit; color: inherit; }
 	text-decoration: none; cursor: pointer;
 	transition: background 0.2s var(--ease), transform 0.1s, border-color 0.2s;
 }
-.btn:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
 .btn:active { transform: translateY(1px); }
+@media (hover: hover) { .btn:hover { background: color-mix(in srgb, var(--text) 6%, transparent); } }
 .btn.solid { background: var(--text); color: var(--surface); border-color: var(--text); }
-.btn.solid:hover { background: color-mix(in srgb, var(--text) 86%, var(--ember)); }
+@media (hover: hover) { .btn.solid:hover { background: color-mix(in srgb, var(--text) 86%, var(--ember)); } }
 .btn.caps { text-transform: uppercase; }
 .btn.block { width: 100%; }
 .btn.sm { min-height: 34px; padding: 0 12px; font-size: 14px; border-radius: 8px; }
 .btn.ghost { border-color: transparent; }
-.btn.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, transparent); }
+/* The last word on something that can't be undone in one tap. */
+.btn.solid.danger { background: var(--danger); border-color: var(--danger); color: var(--surface); }
+.btn.danger:not(.solid) { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, transparent); }
 .btn[disabled] { opacity: 0.45; pointer-events: none; }
 
 .icon-btn {
 	display: inline-grid; place-items: center; width: 40px; height: 40px;
 	border-radius: 50%; border: 0; background: transparent; cursor: pointer; color: inherit; text-decoration: none;
 }
-.icon-btn:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+@media (hover: hover) { .icon-btn:hover { background: color-mix(in srgb, var(--text) 7%, transparent); } }
+.icon-btn:active { background: color-mix(in srgb, var(--text) 10%, transparent); }
 
 /* Chips — the "1h 30m" / "54°C" outlined pills */
 .chip {
@@ -136,14 +160,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .chip.soft { border-color: var(--line); }
 button.chip, a.chip { cursor: pointer; }
-.chip[aria-pressed='true'], .chip.on { background: var(--surface); border-color: var(--text); box-shadow: var(--shadow); }
+.chip[aria-pressed='true'], .chip.on { background: var(--surface); border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text), var(--shadow); }
 
 /* Inputs */
 .field { display: grid; gap: 6px; }
 .field > span { font-size: 13px; color: var(--muted); }
 .input, .select, .textarea {
 	width: 100%; min-height: 44px; padding: 10px 14px;
-	border: 1px solid var(--line); border-radius: 10px;
+	border: 1px solid var(--field); border-radius: 10px;
 	background: var(--surface); color: var(--text);
 	transition: border-color 0.15s, box-shadow 0.15s;
 }
@@ -163,7 +187,11 @@ input[type='file']::file-selector-button {
 	transition: background 0.2s var(--ease);
 }
 input[type='file']::file-selector-button:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
-.input:focus, .select:focus, .textarea:focus { outline: none; border-color: var(--text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ember) 20%, transparent); }
+.input:focus, .input:focus-within, .select:focus, .textarea:focus { outline: 2px solid transparent; border-color: var(--text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 45%, transparent); }
+::placeholder { color: var(--muted); opacity: 1; }
+/* A box drawn around a bare input (search bars, the add-to-list row) shows the focus for it. */
+.boxed input:not(.input) { outline: 2px solid transparent; }
+.boxed:has(input:not(.input):focus) { border-color: var(--text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 45%, transparent); }
 
 .card { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow); }
 .rule { border: 0; border-top: 1px solid var(--line); margin: 0; }
@@ -180,7 +208,7 @@ input[type='file']::file-selector-button:hover { background: color-mix(in srgb, 
 }
 .plate img { width: 100%; height: 100%; object-fit: cover; }
 
-.page { width: min(1180px, 100%); margin: 0 auto; padding: 24px clamp(16px, 4vw, 40px) 120px; }
+.page { width: min(1180px, 100%); margin: 0 auto; padding: 24px var(--gutter) 120px; }
 .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .spread { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -202,8 +230,84 @@ input[type='file']::file-selector-button:hover { background: color-mix(in srgb, 
 .subnav { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
 .subnav a { padding: 10px 14px; text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; font-size: 15px; }
 .subnav a.on { color: var(--text); border-color: var(--text); }
+/* "← Cookbooks": phones have the back button in the bar instead. */
+.back-link { justify-self: start; }
 .rows { list-style: none; margin: 0; padding: 0; display: grid; }
 .rows > li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 .rows > li:last-child { border-bottom: 0; }
 .grow { flex: 1; min-width: 0; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+
+/* A label beside its checkbox: the box keeps to the first line instead of sitting on a line of its own. */
+label.row:has(> input[type='checkbox']:first-child), label.row:has(> input[type='radio']:first-child) { flex-wrap: nowrap; align-items: flex-start; }
+label.row > input[type='checkbox']:first-child, label.row > input[type='radio']:first-child { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--text); }
+
+/* What opens over a page dims it. On wide screens a menu's veil is invisible and only catches the click that closes it. */
+.sheet-veil { position: fixed; inset: 0; z-index: 29; }
+@keyframes veil-in { from { opacity: 0; } }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+
+/*
+ * Phones and small tablets, where the tab bar replaces the sidebar (see the app layout).
+ */
+@media (max-width: 900px) {
+	.page { padding: 12px var(--gutter) calc(var(--tabs-gap) + var(--tabs-h) + 36px); }
+	h1 { font-size: 30px; }
+
+	/* The bar at the top of a screen: back, a title, one or two actions. It holds still while the page scrolls. */
+	.appbar {
+		position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 4px;
+		margin: 0; padding: calc(var(--safe-t) + 4px) calc(var(--gutter) - 10px) 4px; min-height: calc(var(--safe-t) + 52px);
+		background: color-mix(in srgb, var(--bg) 88%, transparent);
+		-webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3);
+	}
+	.appbar .icon-btn { width: 44px; height: 44px; }
+	/* Drawn by a page itself, inside .page's padding. */
+	.page > .appbar { margin: -12px calc(var(--gutter) * -1) 0; }
+
+	/* Rows that scroll sideways run to the screen's edge, so it shows that there is more. */
+	.bleed { margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); overscroll-behavior-x: contain; }
+
+	/* Menus and small forms rise from the bottom, where a thumb reaches them. */
+	.sheet-veil { z-index: 40; background: rgba(30, 18, 10, 0.4); animation: veil-in 0.2s ease-out; }
+	.phone-sheet {
+		position: fixed !important; z-index: 41 !important; inset: auto 0 0 !important; margin: 0 auto !important;
+		width: 100% !important; max-width: 520px; max-height: calc(100dvh - var(--safe-t) - 24px); overflow: auto; overscroll-behavior: contain;
+		padding: 26px 18px calc(var(--safe-b) + 18px) !important; border-radius: var(--r-lg) var(--r-lg) 0 0 !important;
+		background: var(--surface); box-shadow: 0 -8px 30px rgba(60, 35, 20, 0.14); outline: none;
+		animation: sheet-in 0.32s var(--ease);
+	}
+	/* The grab handle: these sheets close with a swipe down. */
+	.phone-sheet::before {
+		content: ''; position: absolute; top: 10px; left: 50%; width: 38px; height: 4px; margin-left: -19px; border-radius: 4px;
+		background: var(--line-strong); opacity: 0.5;
+	}
+	.toast { bottom: calc(var(--tabs-gap) + var(--tabs-h) + 14px) !important; }
+	.rows > li { flex-wrap: wrap; }
+	.back-link { display: none; }
+}
+
+/* A sheet with no place of its own in a wide page opens as a dialog there. */
+@media (min-width: 901px) {
+	.sheet-veil.dim { z-index: 40; background: rgba(30, 18, 10, 0.32); animation: veil-in 0.2s ease-out; }
+	.phone-sheet.dialog { position: fixed; z-index: 41; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, 94vw); padding: 24px; outline: none; }
+}
+
+/* Fingers, not a mouse: small controls grow to at least 40px, keeping their look where the page is tight. */
+@media (pointer: coarse) {
+	.btn.sm { min-height: 40px; }
+	.chip { height: 38px; }
+	.chip.tiny { height: 24px; }
+	summary { padding-block: 9px; }
+	label.row:has(> input[type='checkbox']:first-child), label.row:has(> input[type='radio']:first-child) { padding-block: 7px; }
+	.btn, .chip, .icon-btn, .appbar, .tabs { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+	/* A small control whose touch area reaches past its edge. */
+	.hit { position: relative; }
+	.hit::after { content: ''; position: absolute; inset: -10px; }
+}
+
+/* High contrast mode drops fills and shadows, which is how a choice normally shows. */
+@media (forced-colors: active) {
+	.chip.on, .tabs .on, [aria-pressed='true'], [aria-selected='true'], [aria-current]:not([aria-current='false']) { outline: 2px solid Highlight; outline-offset: -2px; }
+	:focus-visible { outline: 3px solid CanvasText !important; outline-offset: 2px; }
+}

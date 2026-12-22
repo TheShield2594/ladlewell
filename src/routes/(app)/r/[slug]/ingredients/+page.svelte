@@ -92,7 +92,7 @@
 
 <div class="page stack" style="gap:22px;max-width:980px">
 	<header class="stack" style="gap:6px">
-		<a class="small muted" href="/r/{r.slug}">← {r.name}</a>
+		<a class="small muted back-link" href="/r/{r.slug}">← {r.name}</a>
 		<h1>{t('Ingredients & steps')}</h1>
 		<p class="muted">{t('Split each line into amount, unit, food and note so scaling, unit conversion, shopping lists and the pantry work well. Then pick which ingredients each step uses for cook mode.')}</p>
 	</header>
@@ -174,17 +174,18 @@
 	.steps p { font-family: var(--serif); font-size: 16px; line-height: 1.5; }
 	.steps b { color: var(--ink-3); margin-right: 6px; }
 	.chips { display: flex; flex-wrap: wrap; gap: 6px; }
-	.pick { font: inherit; font-size: 13px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--ink-3); cursor: pointer; }
+	.pick, .ing :is(input, button) { scroll-margin-bottom: 96px; } /* clear of the sticky save bar */
+	.pick { font: inherit; font-size: 13px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line-strong); background: none; color: var(--ink-3); cursor: pointer; }
 	.pick.on { background: var(--text); color: var(--surface); border-color: var(--text); }
 	.pick.guessed { background: none; color: var(--text); border: 1.5px dashed var(--text); }
 	.savebar { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 12px); justify-content: flex-end; padding: 8px; border-radius: 18px; background: color-mix(in srgb, var(--surface) 85%, transparent); backdrop-filter: blur(8px); box-shadow: var(--shadow); }
 	@media (max-width: 720px) {
 		.grid-head { display: none; }
-		.fields { grid-template-columns: 64px 84px 1fr 36px; gap: 6px; }
-		.fields input:nth-child(4) { grid-column: 1 / 5; }
-		.fields button { grid-row: 1; grid-column: 4; }
+		.fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 44px; gap: 6px; }
+		.fields input:nth-child(3), .fields input:nth-child(4) { grid-column: 1 / -1; }
+		.fields button { grid-row: 1; grid-column: 3; }
 		.savebar { position: static; box-shadow: none; background: none; padding: 0; }
-		.ing .input { min-height: 36px; padding: 5px 8px; }
+		.ing .input { min-height: 44px; padding: 5px 10px; }
 	}
-	@media (max-width: 900px) { .savebar { bottom: calc(env(safe-area-inset-bottom) + 86px); } }
+	@media (pointer: coarse) { .pick { min-height: 36px; padding-inline: 13px; } }
 </style>

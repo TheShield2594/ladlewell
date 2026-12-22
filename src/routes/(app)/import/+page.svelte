@@ -37,8 +37,8 @@
 			<label class="chip soft"><input type="radio" name="duplicates" value="copy" /> {t('Keep both')}</label>
 		</div>
 		{#if extras}
-			<legend class="eyebrow" style="margin-top:12px">{t('Also bring over')}</legend>
-			<div class="row">
+			<span class="eyebrow" id="{prefix}-also" style="margin-top:12px">{t('Also bring over')}</span>
+			<div class="row" role="group" aria-labelledby="{prefix}-also">
 				<label class="chip soft"><input type="checkbox" name="mealPlan" id="{prefix}-mp" checked /> {t('Meal plans')}</label>
 				<label class="chip soft"><input type="checkbox" name="shopping" id="{prefix}-sh" checked /> {t('Shopping lists')}</label>
 				<label class="chip soft"><input type="checkbox" name="pantry" id="{prefix}-pa" checked /> {t('Pantry')}</label>
@@ -109,11 +109,12 @@
 	.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 	.opts { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
 	.opts .chip { cursor: pointer; }
-	.opts input { accent-color: var(--ink); }
+	.opts input { accent-color: var(--ink); width: 18px; height: 18px; margin: 0; }
 	.err { color: var(--danger); }
 	.drop { position: relative; display: grid; justify-items: center; gap: 6px; padding: 34px 20px; border: 1.5px dashed var(--line-strong); border-radius: 18px; text-align: center; cursor: pointer; }
 	.drop:hover { background: var(--blush); }
 	.drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+	.drop:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 	.formats { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 12px 0 0; }
 	.formats dd { margin: 0; }
 	.recent { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }

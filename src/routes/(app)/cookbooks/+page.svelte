@@ -8,7 +8,7 @@
 <svelte:head><title>{t('Cookbooks')} · Ladlewell</title></svelte:head>
 
 <div class="page stack" style="gap:24px">
-	<div class="spread">
+	<div class="spread wrap">
 		<div class="stack" style="gap:6px"><h1>{t('Cookbooks')}</h1><p class="muted">{t('Shelves that fill themselves from your tags and categories.')}</p></div>
 		{#if data.books.length}<a class="btn solid" href="/cookbooks/new"><Icon name="plus" size={18} /> {t('New cookbook')}</a>{/if}
 	</div>
@@ -37,7 +37,7 @@
 <style>
 	.books { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; }
 	.book { padding: 24px 20px; text-decoration: none; display: grid; gap: 6px; transition: transform 0.25s var(--ease); }
-	.book:hover { transform: translateY(-3px); }
+	@media (hover: hover) { .book:hover { transform: translateY(-3px); } }
 	.book h2 { font-size: 22px; }
 	.stack-plates { position: relative; height: 120px; margin-bottom: 12px; }
 	.p { position: absolute; width: 110px; top: 0; left: calc(var(--i) * 56px); z-index: calc(3 - var(--i)); filter: drop-shadow(0 4px 10px rgb(0 0 0 / 0.12)); }

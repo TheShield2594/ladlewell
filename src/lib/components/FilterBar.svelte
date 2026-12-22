@@ -78,7 +78,7 @@
 	}
 </script>
 
-<div class="chips">
+<div class="chips bleed">
 	<button class="chip" aria-pressed={!filtered} onclick={onclear}>{t('All')}</button>
 	{#if person}
 		<button class="chip on" onclick={() => onparam('favorites', null)} aria-label={t('Stop showing {name}’s favorites', { name: person.name })}><Icon name="heart" size={14} /> {t('{name}’s favorites', { name: person.name })} <Icon name="x" size={14} /></button>
@@ -103,7 +103,7 @@
 	<div class="filters card" id="filters">
 		{#each KINDS as k (k)}
 			{@const chosen = picked(k)}
-			<fieldset class="fgroup stack">
+			<fieldset class="fgroup stack" aria-label={kindLabel(k)}>
 				<div class="spread">
 					<legend class="eyebrow">{kindLabel(k)}</legend>
 					{#if chosen.length > 1}
@@ -158,12 +158,13 @@
 {/if}
 
 <style>
-	.chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+	.chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-block: 2px; }
 	.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; padding: 16px; }
 	.fgroup { border: 0; margin: 0; padding: 0; gap: 8px; min-width: 0; }
 	.fgroup legend { float: left; padding: 0; }
 	.addf .input { min-height: 36px; padding: 4px 10px; }
 	.sm-chip { height: 28px; font-size: 13px; }
+	@media (pointer: coarse) { .sm-chip { height: 36px; } .seg button { padding: 7px 14px; } .addf .input { min-height: 44px; } }
 	.wide { grid-column: 1 / -1; }
 	.clearall { justify-self: start; align-self: end; }
 	.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 999px; overflow: hidden; }

@@ -58,6 +58,6 @@
 	.pick input { position: absolute; opacity: 0; pointer-events: none; }
 	.pick .chip { cursor: pointer; }
 	.pick input:checked + .chip { background: var(--text); color: var(--surface); border-color: var(--text); }
-	.pick input:checked + .chip .muted { color: inherit; opacity: 0.7; }
-	.pick input:focus-visible + .chip { outline: 2px solid var(--ember); outline-offset: 2px; }
+	.pick input:checked + .chip .muted { color: inherit; opacity: 0.85; }
+	.pick input:focus-visible + .chip { outline: 2px solid var(--focus); outline-offset: 2px; }
 </style>

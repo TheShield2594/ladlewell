@@ -39,6 +39,8 @@
 		grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
 		journal: 'M6 3h11a2 2 0 0 1 2 2v16l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1zM9 8h6M9 12h6',
 		'cloud-off': 'M3 3l18 18M8.5 6.6A6 6 0 0 1 17.6 10H18a4 4 0 0 1 2.8 6.8M17 19H7a5 5 0 0 1-1.6-9.7',
+		menu: 'M4 7h16M4 12h16M4 17h16',
+		more: 'M5 12h.01M12 12h.01M19 12h.01',
 		phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2'
 	};
 	let { name, size = 20, stroke = 1.6, fill = false, class: cls = '' }: { name: string; size?: number; stroke?: number; fill?: boolean; class?: string } = $props();

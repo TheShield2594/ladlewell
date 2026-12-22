@@ -22,7 +22,7 @@
 
 <svelte:head><title>{heading} · {page.data.siteName ?? 'Ladlewell'}</title></svelte:head>
 
-<main class="err-page">
+<main id="main" class="err-page">
 	<div class="panel card stack">
 		<div class="brand"><Logo size={36} /></div>
 		<div class="center stack">

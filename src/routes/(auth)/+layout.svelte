@@ -4,7 +4,7 @@
 	let { children } = $props();
 </script>
 
-<main class="auth">
+<main id="main" class="auth">
 	<div class="panel card">
 		<div class="brand"><Logo size={44} /></div>
 		{@render children()}

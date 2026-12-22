@@ -1183,5 +1183,10 @@
 	"Try again": "再試行",
 	"Recipes, meal plans and shopping lists.": "レシピ、献立、買い物リスト。",
 	"Add a recipe": "レシピを追加",
-	"Couldn’t clear the offline copies. Try again.": "オフライン用のコピーを削除できませんでした。もう一度お試しください。"
+	"Couldn’t clear the offline copies. Try again.": "オフライン用のコピーを削除できませんでした。もう一度お試しください。",
+	"Back": "戻る",
+	"Skip to content": "本文へスキップ",
+	"Move left": "左へ移動",
+	"Move right": "右へ移動",
+	"seconds": "秒"
 }

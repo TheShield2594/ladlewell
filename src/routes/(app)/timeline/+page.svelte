@@ -135,4 +135,16 @@
 	.tools { display: flex; gap: 2px; flex: none; }
 	.empty { text-align: center; padding: 30px; }
 	.pager { justify-content: center; gap: 14px; }
+	@media (max-width: 640px) {
+		.filters { display: grid; grid-template-columns: 1fr 1fr; padding: 14px; border-radius: 20px; }
+		.filters .q, .filters > .select { grid-column: 1 / -1; width: 100%; }
+		.filters .input, .filters .select { width: 100%; min-width: 0; min-height: 44px; }
+		.filters label { display: grid; gap: 4px; min-width: 0; }
+		.filters .btn { min-height: 44px; }
+		.filters .btn:nth-last-child(1):is(button) { grid-column: 1 / -1; }
+		.entry { gap: 12px; padding-right: 0; flex-wrap: wrap; }
+		.body { flex-basis: 0; }
+		.top { flex-direction: column; gap: 0; }
+		.tools { flex-direction: column; margin: -6px -8px 0 0; }
+	}
 </style>

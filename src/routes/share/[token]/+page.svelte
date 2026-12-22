@@ -8,7 +8,7 @@
 </script>
 
 <svelte:head><title>{r.name}</title><meta property="og:title" content={r.name} /><meta property="og:description" content={r.description} /></svelte:head>
-<main class="page stack" style="gap:28px;max-width:760px">
+<main id="main" class="page stack" style="gap:28px;max-width:760px">
 	<div style="display:flex;justify-content:center"><Logo size={28} /></div>
 	<div style="width:min(300px,70vw);margin:0 auto"><Plate src={r.image} alt={r.name} /></div>
 	<div class="stack" style="gap:10px;text-align:center">

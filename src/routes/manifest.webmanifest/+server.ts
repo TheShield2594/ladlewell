@@ -23,7 +23,8 @@ export const GET = ({ locals }) => {
 			scope: '/',
 			display: 'standalone',
 			orientation: 'any',
-			background_color: '#FFFAEF',
+			// The page's own colour, so the launch screen doesn't flash into another one.
+			background_color: '#F5E2D4',
 			theme_color: '#F5E2D4',
 			categories: ['food', 'lifestyle', 'productivity'],
 			// Opening a shortcut or sharing to the app reuses its open window instead of stacking new ones.

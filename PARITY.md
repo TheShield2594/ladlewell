@@ -70,7 +70,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Organiser management pages (rename / merge / delete) | ✅ | Organize page |
 | Cookbooks | ✅ | Saved filters (categories, tags, tools, any/all, favorites, max time, words) listed in the sidebar |
 | Recipe finder | ✅ | "What can I make?" uses the pantry plus extra ingredients you type, and the tools your household has: recipes needing others come last (or are hidden), with the missing ingredients and tools shown |
-| Search (⌘K and `/`) | ✅ | Name, description, ingredients, tags |
+| Search (⌘K or Ctrl+K) | ✅ | Name, description, ingredients, tags |
 | Sorting (newest, recently edited, last made, A–Z, rating, quickest, random) | ✅ | Random keeps its order across “Show more” |
 
 ## Meal planner

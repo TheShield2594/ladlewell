@@ -5,7 +5,7 @@
 </script>
 
 <svelte:head><title>{t('Cookbooks')} · {data.siteName}</title></svelte:head>
-<main class="page stack" style="gap:24px">
+<main id="main" class="page stack" style="gap:24px">
 	<h1>{t('Cookbooks')}</h1>
 	{#if data.books.length}
 		<div class="books">

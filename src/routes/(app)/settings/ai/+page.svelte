@@ -76,13 +76,13 @@
 							<button class="btn sm solid">{t('Save')}</button>
 							<button class="btn sm" formaction="?/test">{t('Test')}</button>
 							<button class="btn sm ghost danger" formaction="?/deleteProvider" formnovalidate onclick={(e) => { if (!confirm(t('Remove this provider?'))) e.preventDefault(); }}>{t('Remove')}</button>
-							{#if form?.saved === p.id}<span class="small muted">{t('Saved.')}</span>{/if}
+							{#if form?.saved === p.id}<span class="small muted" role="status">{t('Saved.')}</span>{/if}
 						</div>
 					</form>
 				</details>
 			{/if}
-			{#if form?.id === p.id && form?.tested}<p class="ok small">{form.tested}</p>{/if}
-			{#if form?.id === p.id && form?.error}<p class="err small">{form.error}</p>{/if}
+			{#if form?.id === p.id && form?.tested}<p class="ok small" role="status">{form.tested}</p>{/if}
+			{#if form?.id === p.id && form?.error}<p class="err small" role="alert">{form.error}</p>{/if}
 		</div>
 	{:else}
 		<p class="small muted">{t('No provider yet.')}</p>
@@ -98,7 +98,7 @@
 				<button class="btn sm solid">{t('Add provider')}</button>
 				<button type="button" class="btn sm ghost" onclick={() => (adding = false)}>{t('Cancel')}</button>
 			</div>
-			{#if !form?.id && form?.error}<p class="err small">{form.error}</p>{/if}
+			{#if !form?.id && form?.error}<p class="err small" role="alert">{form.error}</p>{/if}
 		</form>
 	{:else}
 		<div><button class="btn sm" onclick={() => (adding = true)}>{t('+ Add a provider')}</button></div>
@@ -118,7 +118,7 @@
 					</select>
 				</label>
 			{/each}
-			<div class="row"><button class="btn sm solid">{t('Save')}</button>{#if form?.tasksSaved}<span class="small muted">{t('Saved.')}</span>{/if}</div>
+			<div class="row"><button class="btn sm solid">{t('Save')}</button>{#if form?.tasksSaved}<span class="small muted" role="status">{t('Saved.')}</span>{/if}</div>
 		</form>
 	</section>
 {/if}
@@ -136,7 +136,7 @@
 				<div class="row">
 					<button class="btn sm solid">{t('Save')}</button>
 					{#if p.overridden}<button class="btn sm ghost" name="reset" value="1">{t('Reset to the original')}</button>{/if}
-					{#if form?.promptSaved === p.name}<span class="small muted">{t('Saved.')}</span>{/if}
+					{#if form?.promptSaved === p.name}<span class="small muted" role="status">{t('Saved.')}</span>{/if}
 				</div>
 			</form>
 		</details>

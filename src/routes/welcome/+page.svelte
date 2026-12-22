@@ -175,7 +175,7 @@
 		</div>
 	</header>
 
-	<main>
+	<main id="main">
 		<section class="hero wrap">
 			<h1>Your recipes, kept well.</h1>
 			<p class="lede">
@@ -367,7 +367,7 @@
 						{#if canCopy}<button class="btn sm" onclick={copy}><span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span></button>{/if}
 					</div>
 					<dl class="facts">
-						{#each facts as [k, v]}<div class="leader"><dt>{k}</dt><span class="dots"></span><dd>{v}</dd></div>{/each}
+						{#each facts as [k, v]}<div class="leader"><dt>{k}<span class="dots"></span></dt><dd>{v}</dd></div>{/each}
 					</dl>
 				</div>
 			</div>
@@ -534,6 +534,7 @@
 	.terminal .btn:hover { background: #2b231f; }
 	.facts { margin: 22px 0 0; }
 	.facts .leader { padding: 9px 0; }
+	.facts dt { flex: 1; display: flex; align-items: baseline; gap: 8px; }
 	.facts dd { margin: 0; font-family: var(--sans); font-size: 14px; color: var(--muted); text-align: right; }
 
 	.closing { padding-block: clamp(56px, 7vw, 100px); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px; }

@@ -16,7 +16,7 @@
 	});
 </script>
 
-<section class="week" aria-label={t('This week')}>
+<section class="week bleed" aria-label={t('This week')}>
 	{#each days as d}
 		<a class="day" class:today={d.date === today} href="/plan?week={d.date}">
 			<span class="eyebrow">{d.label}</span>

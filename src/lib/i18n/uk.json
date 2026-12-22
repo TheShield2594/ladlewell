@@ -1183,5 +1183,10 @@
 	"Try again": "Спробувати ще раз",
 	"Recipes, meal plans and shopping lists.": "Рецепти, плани харчування та списки покупок.",
 	"Add a recipe": "Додати рецепт",
-	"Couldn’t clear the offline copies. Try again.": "Не вдалося видалити офлайн-копії. Спробуйте ще раз."
+	"Couldn’t clear the offline copies. Try again.": "Не вдалося видалити офлайн-копії. Спробуйте ще раз.",
+	"Back": "Назад",
+	"Skip to content": "Перейти до вмісту",
+	"Move left": "Посунути ліворуч",
+	"Move right": "Посунути праворуч",
+	"seconds": "секунди"
 }
