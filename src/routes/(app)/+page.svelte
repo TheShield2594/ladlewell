@@ -2,7 +2,7 @@
 	import { tick, untrack } from 'svelte';
 	import type { Snapshot } from './$types';
 	import { t, tn, locale } from '$lib/i18n';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import RecipeCard from '$lib/components/RecipeCard.svelte';
 	import WeekStrip from '$lib/components/WeekStrip.svelte';
 	import FilterBar from '$lib/components/FilterBar.svelte';
@@ -25,6 +25,15 @@
 	let more = $state<RecipeSummary[]>([]);
 	let loadingMore = $state(false);
 	$effect(() => { void data.results; more = []; });
+	/** Each recipe once: the library can shift between one page being fetched and the next, or before coming back here. */
+	const shown = $derived([...new Map([...data.results.items, ...more].map((r) => [r.id, r])).values()]);
+	// The shuffle goes in the address, so coming back shows the same order.
+	afterNavigate(() => {
+		const u = new URL(location.href);
+		if (!data.filters.seed || u.searchParams.has('seed')) return;
+		u.searchParams.set('seed', String(data.filters.seed));
+		void goto(u, { replaceState: true, noScroll: true, keepFocus: true });
+	});
 	// Back from a recipe further down the list: the extra pages come back too, and the place you were at.
 	export const snapshot: Snapshot<{ more: RecipeSummary[]; y: number }> = {
 		capture: () => ({ more: $state.snapshot(more), y: scrollY }),
@@ -187,7 +196,7 @@
 		</div>
 	{:else}
 		<section class="grid">
-			{#each [...data.results.items, ...more] as r (r.id)}
+			{#each shown as r (r.id)}
 				{#if selecting}
 					<div class="selwrap" class:on={selected.includes(r.id)}>
 						<div inert><RecipeCard {r} /></div>
@@ -209,7 +218,7 @@
 		return async ({ update }) => { await update(); selected = []; };
 	}}>
 		<span class="small"><b>{selected.length}</b> {t('selected')}</span>
-		<button type="button" class="btn sm ghost" onclick={() => (selected = selected.length ? [] : [...data.results.items, ...more].map((r) => r.id))}>{selected.length ? t('None') : t('All shown')}</button>
+		<button type="button" class="btn sm ghost" onclick={() => (selected = selected.length ? [] : shown.map((r) => r.id))}>{selected.length ? t('None') : t('All shown')}</button>
 		<select class="select" name="op" bind:value={bulkOp} aria-label={t('Action')}>
 			<option value="tag">{t('Add tag')}</option><option value="untag">{t('Remove tag')}</option><option value="category">{t('Add category')}</option><option value="tool">{t('Add tool')}</option>
 			<option value="favorite">{t('Favorite')}</option><option value="list">{t('Add to shopping list')}</option><option value="export">{t('Export (.zip)')}</option><option value="settings">{t('Change settings')}</option><option value="delete">{t('Delete')}</option>

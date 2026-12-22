@@ -30,6 +30,15 @@ export default async ({ page, step, shot, aria, api, save, expect }) => {
   await page.getByRole('button', { name: 'Pause' }).click();
   await page.getByRole('button', { name: 'Resume' }).waitFor();
 
+  step('timer survives a reload, and Reset clears it for good');
+  await page.reload();
+  await page.getByRole('button', { name: 'Resume' }).waitFor();
+  await page.getByRole('button', { name: 'Reset' }).click();
+  await page.getByRole('button', { name: 'Start' }).waitFor();
+  expect(secs(await clock()) === 300, 'Reset puts the clock back to 5:00');
+  await page.reload();
+  await page.getByRole('button', { name: 'Start' }).waitFor();
+
   step('ingredients drawer');
   await page.getByRole('button', { name: 'Ingredients' }).click();
   const drawer = page.getByRole('dialog', { name: 'Ingredients' });
