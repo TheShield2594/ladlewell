@@ -13,6 +13,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Bulk URL import | ✅ | Runs in the background with a progress page |
 | Create manually | ✅ | Text-first editor: one ingredient per line, `## Section` headers, live parse preview |
 | Create from pasted text / HTML | ✅ | Plain text, a page's HTML source, or schema.org JSON. "Tidy with AI" when a provider is set |
+| Create from a PDF | ✅ | Not in the fork. Paste tab: reads the PDF's text (up to 12 pages) into the editor, tidied with AI if you like. A scanned page has no text, so it points to the photo tab |
 | Create from image (OCR / AI) | ✅ | Up to six photos per recipe, read by your AI provider's vision model |
 | Create with AI | ✅ | "Ask AI" tab; results are tagged *ai* |
 | Scraper debug page | ✅ | `/r/new/debug`: JSON-LD blocks, microdata, and what Ladlewell read |
@@ -28,14 +29,15 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Foods / units / labels management | ✅ | Organize → Foods & aisles / Units / Aisles: rename or merge everywhere at once. Foods have a plural, other names, an aisle, “always on hand” and substitutes; units have a plural, an abbreviation (shown or not), other names and fraction or decimal display; aisles have colours. Plurals, other names and abbreviations are read as the record when parsing and when merging list items. **Add defaults** seeds common foods, units and aisles in each supported language |
 | Recipe cost and estimated nutrition | ✅ | Not in the fork. Food records hold a price (amount for a quantity and unit, in the currency set in Settings → Site), nutrition per 100 g (by hand or from USDA FoodData Central), the weight of one piece and of 1 ml; recipe pages show cost per serving and in all, and estimated nutrition when the recipe has none, with how many ingredients each covers |
 | Allergens and diets | ✅ | Not in the fork. Worked out from ingredient names (English) and food records (Organize → Foods: diet, allergens by hand); shown on each recipe and filterable in the library and API (`diet=`, `without=`). Labelled as a guide, not a label |
-| Unit conversion / standard units | ✅ | As written / Metric / US switch on every recipe, remembered per device |
+| Unit conversion / standard units | ✅ | As written / Metric / US switch on every recipe, remembered per device. Also converts temperatures, amounts and tin sizes written inside the steps (English and symbols) |
 | Referenced sub-recipes | ✅ | Write `[[Recipe name]]` in an ingredient line. Mealie, Chowdown and Cook'n references link up on import; recipes show "Used in" |
 | Ingredient ↔ step linking | ✅ | Pick each step's ingredients on the parser page (or guess from the text). They show under the step and in cook mode, survive edits, and come over from Mealie's `ingredientReferences` |
-| Servings scaler | ✅ | Stepper on the recipe page; scale is carried to plan and shopping list |
+| Servings scaler | ✅ | Stepper on the recipe page, or **Scale…**: a multiple, how much of one ingredient you have, or another pan's size. Works without a serving count too. Carried to cook mode, plan and shopping list |
 | Round ingredient checkboxes | ✅ | |
 | Step timers from text | ✅ | Compound durations ("1 hour 30 minutes") and ranges |
 | Notes | ✅ | |
 | Nutrition | ✅ | |
+| Ask about a recipe (AI) | ✅ | Not in the fork. On the recipe and in cook mode when a provider is set; it's given the recipe at the amounts on screen and the step you're on |
 | Tools | ✅ | |
 | Ratings (per user) | ✅ | |
 | Favorites (per user) | ✅ | Favorites filter on home |
@@ -59,6 +61,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Step list and ingredients panel | ✅ | Drawer |
 | Arrow keys / swipe | ✅ | Space toggles the timer |
 | Screen stays awake | ✅ | Wake Lock API |
+| Scaled amounts, units, text size | ✅ | Not in the fork. Uses the servings and units picked on the recipe; **Aa** changes the text size |
 | Custom timer | ✅ | Wheel picker sheet |
 
 ## Organisers
@@ -70,7 +73,8 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Organiser management pages (rename / merge / delete) | ✅ | Organize page |
 | Cookbooks | ✅ | Saved filters (categories, tags, tools, any/all, favorites, max time, words) listed in the sidebar |
 | Recipe finder | ✅ | "What can I make?" uses the pantry plus extra ingredients you type, and the tools your household has: recipes needing others come last (or are hidden), with the missing ingredients and tools shown |
-| Search (⌘K or Ctrl+K) | ✅ | Name, description, ingredients, tags |
+| Search (⌘K or Ctrl+K) | ✅ | Name, description, ingredients, tags. When nothing matches, close spellings (“zuchini”), missing accents and words in another order are tried |
+| Filter by nutrition | ✅ | Not in the fork. Per serving, from the recipe or its estimate when that covers at least 80% of the ingredients |
 | Sorting (newest, recently edited, last made, A–Z, rating, quickest, random) | ✅ | Random keeps its order across “Show more” |
 
 ## Meal planner
@@ -83,6 +87,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Random recipe | ✅ | Avoids recent meals; matches a category named after the meal when there is one |
 | Meal-plan rules | ✅ | Day and/or meal → categories or tags; used by shuffle and "Fill the week" |
 | Drag to move | ✅ | |
+| Repeating meals | ✅ | Not in the fork. Daily, weekly, every two weeks or monthly until a day you pick (a year at most); each can be moved or removed alone, or with all later ones |
 | Add the week to a shopping list | ✅ | Skips pantry items |
 | "Tonight" and "This week" on home | ✅ | |
 | iCal feed | ✅ | Private link in Settings |
@@ -98,6 +103,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Sections / labels | ✅ | Guessed automatically; change an item's aisle and optionally remember it for that food. Each list has its own **store order** (drag the aisles, or use the arrows), and aisles show their colour |
 | Check off, clear checked | ✅ | |
 | Offline queue | ✅ | localStorage queue, replayed in order, idempotent |
+| Live while open | ✅ | Not in the fork. An open list asks every few seconds whether anything changed, and never overwrites what you're editing or haven't sent yet |
 | Edit item inline | ✅ | Tap an item; works offline through the queue |
 | Reorder items | ✅ | Drag on desktop, arrows while editing on phones |
 | Move checked items to the pantry | ✅ | "Put away" |
@@ -146,6 +152,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Mealie (live API, backup, recipe export, JSON) | ✅ |
 | Paprika | ✅ |
 | Tandoor | ✅ |
+| Mela, Cookmate, Cooklang, MealMaster | ✅ |
 | Nextcloud Cookbook | ✅ |
 | Plan to Eat / CSV | ✅ |
 | schema.org JSON | ✅ |

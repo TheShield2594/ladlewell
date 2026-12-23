@@ -16,6 +16,10 @@
 		['Cook\'n', t('A cookbook exported as .zip (the temp_*.dsv files), or a .zip of several. Brings photos, ingredients, chapters and times.')],
 		['My Recipe Box', t('The CSV export. Photos are downloaded from their original links.')],
 		['Chowdown', t('Zip the site (the _recipes and images folders). Components are folded into the recipe.')],
+		['Mela', t('A .melarecipes export or a single .melarecipe, with photos, categories and favorites.')],
+		['Cookmate', t('The backup .mcb or .zip, or its .xml file.')],
+		['Cooklang', t('A .cook file, or a .zip of a folder of them with their photos.')],
+		['MealMaster', t('A .mmf or .txt file, with any number of recipes in it.')],
 		[t('Plan to Eat / CSV'), t('Any CSV with Title, Ingredients and Directions columns.')],
 		[t('schema.org JSON'), t('Recipe JSON-LD, as published by most recipe sites.')],
 		['Ladlewell', t('A Ladlewell export, for moving between servers.')]
@@ -75,8 +79,8 @@
 			<label class="drop">
 				<Icon name="upload" size={28} />
 				<span class="serif">{fileName || t('Choose a file or drop it here')}</span>
-				<span class="small muted">.zip · .json · .paprikarecipes · .csv</span>
-				<input type="file" name="file" accept=".zip,.json,.paprikarecipes,.paprikarecipe,.csv,.html,.htm" required onchange={(e) => (fileName = e.currentTarget.files?.[0]?.name ?? '')} />
+				<span class="small muted">.zip · .json · .paprikarecipes · .csv · .melarecipes · .mcb · .cook · .mmf</span>
+				<input type="file" name="file" accept=".zip,.json,.paprikarecipes,.paprikarecipe,.csv,.html,.htm,.melarecipes,.melarecipe,.mcb,.xml,.cook,.mmf,.mm,.txt" required onchange={(e) => (fileName = e.currentTarget.files?.[0]?.name ?? '')} />
 			</label>
 			{@render opts('file', true)}
 			{#if form?.fileError}<p class="err" role="alert">{form.fileError}</p>{/if}

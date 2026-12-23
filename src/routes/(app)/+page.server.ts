@@ -17,7 +17,7 @@ export const load = ({ locals, url }) => {
 	const { person, ...filters } = resolveFavorites(queryFromParams(p), locals.user!);
 	// Just deleted from its page: the library offers to undo it.
 	const gone = p.get('trashed') ? getRecipe(p.get('trashed')!, null, { trashed: true }) : null;
-	const filtered = !!(filters.q || filters.favorites || filters.tags.length || filters.categories.length || filters.tools.length || filters.foods.length || filters.diet || filters.without.length);
+	const filtered = !!(filters.q || filters.favorites || filters.tags.length || filters.categories.length || filters.tools.length || filters.foods.length || filters.diet || filters.without.length || Object.keys(filters.nutrition).length);
 	return {
 		today: isoDate(today),
 		plan,
@@ -26,7 +26,7 @@ export const load = ({ locals, url }) => {
 		tools: listTerms('tool', { visibleTo: locals.user!.householdId }),
 		foods: listRecipeFoods(locals.user!.householdId),
 		recent: filtered ? [] : listRecipes(locals.user!.id, { sort: 'recent', limit: 8 }).items,
-		results: listRecipes(locals.user!.id, { ...filters, limit: 48 }),
+		results: listRecipes(locals.user!.id, { ...filters, fuzzy: true, limit: 48 }),
 		filters: { ...filters, favoritesOf: person?.username ?? '' },
 		person,
 		people: householdPeople(locals.user!),

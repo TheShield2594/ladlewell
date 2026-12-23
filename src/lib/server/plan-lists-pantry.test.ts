@@ -43,6 +43,26 @@ describe('meal plan', () => {
 		expect(plan.addWeekToList('home', list, 'not a date')).toEqual({ items: 0, recipes: 0 });
 	});
 
+	it('repeats a meal, and stops it from a day on', () => {
+		const { id, count } = plan.addRepeatingMeal('home', cook, { date: '2028-01-07', meal: 'dinner', recipeId: soup.id, scale: 2 }, 'weekly', '2028-01-28');
+		expect(count).toBe(4);
+		const planned = () => plan.planEntries('home', '2028-01-01', '2028-02-28').map((m) => [m.date, m.scale]);
+		expect(planned()).toEqual([['2028-01-07', 2], ['2028-01-14', 2], ['2028-01-21', 2], ['2028-01-28', 2]]);
+		const second = plan.planEntries('home', '2028-01-14', '2028-01-14')[0];
+		expect(plan.removeMealSeries('away', second.id)).toBe(0);
+		expect(plan.removeMeal('home', second.id)).toBe(true);
+		expect(planned()).toHaveLength(3);
+		const third = plan.planEntries('home', '2028-01-21', '2028-01-21')[0];
+		expect(plan.removeMealSeries('home', third.id)).toBe(2);
+		expect(planned()).toEqual([['2028-01-07', 2]]);
+		expect(plan.removeMealSeries('home', id)).toBe(1);
+		// Once only: an ordinary meal, with nothing to stop.
+		const one = plan.addRepeatingMeal('home', cook, { date: '2028-02-01', meal: 'lunch', title: 'Out' }, 'monthly', '2028-02-01');
+		expect(one.count).toBe(1);
+		expect(plan.planEntries('home', '2028-02-01', '2028-02-01')[0].series_id).toBeNull();
+		expect(plan.removeMealSeries('home', one.id)).toBe(1);
+	});
+
 	it('knows its weeks and meals', () => {
 		expect(plan.weekDays('2026-12-28')).toEqual(['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']);
 		expect(plan.isMeal('dinner')).toBe(true);
@@ -139,5 +159,24 @@ describe('a list batch that fails', () => {
 		const before = shopping.guessAisle('Quinoa');
 		expect(() => shopping.applyListOps(list, [{ op: 'aisle', id: item, aisle: 'Grains', remember: true }, null as never])).toThrow();
 		expect(shopping.guessAisle('Quinoa')).toBe(before);
+	});
+});
+
+describe('a list’s version', () => {
+	it('changes with anything the list shows, and only then', () => {
+		const list = shopping.ensureList('home');
+		const seen = [shopping.listVersion(list)];
+		const changed = () => { const v = shopping.listVersion(list); const is = !seen.includes(v); seen.push(v); return is; };
+		expect(changed()).toBe(false);
+		const id = crypto.randomUUID();
+		shopping.applyListOps(list, [{ op: 'add', id, text: '2 lemons' }]);
+		expect(changed()).toBe(true);
+		shopping.applyListOps(list, [{ op: 'check', id, checked: true }]);
+		expect(changed()).toBe(true);
+		shopping.addRecipeToList(list, soup.id);
+		expect(changed()).toBe(true);
+		run('UPDATE shopping_lists SET name = ? WHERE id = ?', 'Saturday', list);
+		expect(changed()).toBe(true);
+		expect(changed()).toBe(false);
 	});
 });

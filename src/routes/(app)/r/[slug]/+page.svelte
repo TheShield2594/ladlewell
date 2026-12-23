@@ -6,8 +6,13 @@
 	import RecipeAttachments from '$lib/components/RecipeAttachments.svelte';
 	import RecipeJournal from '$lib/components/RecipeJournal.svelte';
 	import RecipeSwitches from '$lib/components/RecipeSwitches.svelte';
+	import ScalePanel from '$lib/components/ScalePanel.svelte';
+	import RepeatFields from '$lib/components/RepeatFields.svelte';
+	import RecipeAssistant from '$lib/components/RecipeAssistant.svelte';
+	import { convertText } from '$lib/convert-text';
+	import { cleanScale, nextScale, scaleFromHash, withScale } from '$lib/scaling';
 	import { formatMinutes, ingredientColumns, formatQuantity, convertible, physicalOf, substitutesOf, type UnitSystem } from '$lib/format';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { rememberRecipe } from '$lib/pwa.svelte';
 	import { overlay } from '$lib/overlay';
@@ -22,26 +27,39 @@
 	let { data, form } = $props();
 	const r = $derived(data.recipe);
 
-	let servings = $state(0);
-	$effect(() => { servings = r.servings || 0; });
-	const scale = $derived(!r.settings.disableAmounts && r.servings && servings ? servings / r.servings : 1);
+	const slug = $derived(r.slug);
+	let factor = $state(1);
+	// Kept in the address, so coming back from cook mode or a link from the meal plan shows the same amounts.
+	$effect(() => { void slug; factor = scaleFromHash(location.hash); });
+	function setScale(n: number) {
+		factor = cleanScale(n);
+		const u = new URL(location.href);
+		u.hash = withScale('', factor);
+		history.replaceState(history.state, '', u);
+	}
+	const scale = $derived(r.settings.disableAmounts ? 1 : factor);
+	const servings = $derived(r.servings ? Math.round(r.servings * scale * 100) / 100 : 0);
+	const setServings = (n: number) => setScale(Math.max(1, n) / r.servings!);
+	const cookHref = $derived(withScale(`/r/${r.slug}/cook`, scale));
 	let units = $state<UnitSystem>('original');
 	onMount(() => { units = (localStorage.getItem('units') as UnitSystem) || 'original'; });
 	// Listed on the offline page while this recipe's copy is saved on the device.
 	$effect(() => rememberRecipe(r.slug, r.name));
 	function setUnits(u: UnitSystem) { units = u; localStorage.setItem('units', u); }
-	const hasConvertible = $derived(r.ingredients.some((i) => convertible(i.unit, physicalOf(i.meta))));
+	const hasConvertible = $derived(r.ingredients.some((i) => convertible(i.unit, physicalOf(i.meta))) || [r.cookTemp ?? '', ...r.steps.map((s) => s.text)].some((s) => convertText(s, 'metric') !== s || convertText(s, 'us') !== s));
 	let madeOpen = $state(false);
 	let editingEntry = $state<string | null>(null);
 	const landscape = $derived(!!r.settings.landscapeView && !!r.image);
 	const showAssets = $derived(data.switches.showAssets);
 	let checked = $state<Record<number, boolean>>({});
-	let panel = $state<'' | 'plan' | 'list' | 'more' | 'settings'>('');
+	let panel = $state<'' | 'plan' | 'list' | 'more' | 'settings' | 'scale' | 'ask'>('');
+	let planDate = $state(untrack(() => data.today));
 	const closePanel = () => (panel = '');
 	afterNavigate(closePanel);
 	let toast = $state('');
 	$effect(() => {
 		if (form?.listed != null) flash(tn('Added {n} item to your list', 'Added {n} items to your list', form.listed));
+		else if (form?.planned && (form.times ?? 1) > 1) flash(tn('Planned {n} time', 'Planned {n} times', form.times!));
 		else if (form?.planned) flash(t('Planned for {date}', { date: new Date(form.planned + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' }) }));
 		else if (form?.made) { madeOpen = false; flash(form.used ? tn('Logged, and {n} pantry item updated.', 'Logged, and {n} pantry items updated.', form.used) : t('Logged. Nice cooking!')); }
 		else if (form?.settingsSaved) flash(t('Recipe settings saved'));
@@ -63,6 +81,7 @@
 		});
 		return out.map((g) => ({ ...g, items: g.items.filter(({ i }) => i.food || i.note || i.originalText) }));
 	});
+	const scalable = $derived(r.ingredients.filter((i) => i.quantity && (i.food || i.note)));
 	const inPantry = $derived(new Map(data.pantry.map((p) => [p.index, p])));
 	const pantryAmount = (q: number | null, unit: string | null) => (q == null ? '' : [formatQuantity(q), unit].filter(Boolean).join(' '));
 	const minutes = $derived(r.totalMinutes || (r.prepMinutes ?? 0) + (r.cookMinutes ?? 0) || null);
@@ -90,7 +109,7 @@
 		</div>
 	</div>
 	<!-- Outside the bar: on phones its blur would hold the sheet inside it. -->
-	{#if panel}<div class="sheet-veil" onclick={closePanel} role="presentation"></div>{/if}
+	{#if panel && panel !== 'ask'}<div class="sheet-veil" onclick={closePanel} role="presentation"></div>{/if}
 	<div class="menu-at">
 		{#if panel === 'more'}
 			<div class="menu card phone-sheet" role="dialog" aria-label={t('More')} use:overlay={{ onclose: closePanel, phoneOnly: true, swipe: true }}>
@@ -138,8 +157,8 @@
 			{#if !landscape}<div class="plate-big"><Plate src={r.image} alt={r.name} /></div>{/if}
 			<div class="chips">
 				{#if minutes}<span class="chip"><Icon name="clock" size={17} />{formatMinutes(minutes, locale())}</span>{/if}
-				{#if r.cookTemp}<span class="chip"><Icon name="thermo" size={17} />{r.cookTemp}</span>{/if}
-				<a class="chip cook" href="/r/{r.slug}/cook"><Icon name="play" size={15} /> {t('Cook')}</a>
+				{#if r.cookTemp}<span class="chip"><Icon name="thermo" size={17} />{convertText(r.cookTemp, units)}</span>{/if}
+				<a class="chip cook" href={cookHref}><Icon name="play" size={15} /> {t('Cook')}</a>
 			</div>
 			<div class="actions">
 				<button class="btn sm" aria-expanded={panel === 'plan'} onclick={() => (panel = panel === 'plan' ? '' : 'plan')}><Icon name="calendar" size={16} /> {t('Add to plan')}</button>
@@ -149,10 +168,11 @@
 				<div class="pop card phone-sheet" role="dialog" aria-label={t('Add to plan')} use:overlay={{ onclose: closePanel, phoneOnly: true, swipe: true }}>
 				<form class="stack" method="POST" action="?/plan" use:enhance>
 					<h2 class="pop-h">{t('Add to plan')}</h2>
-					<label class="field"><span>{t('Day')}</span><input class="input" type="date" name="date" value={data.today} required /></label>
+					<label class="field"><span>{t('Day')}</span><input class="input" type="date" name="date" bind:value={planDate} required /></label>
 					<label class="field"><span>{t('Meal')}</span>
 						<select class="select" name="meal">{#each MEALS as m}<option value={m} selected={m === 'dinner'}>{mealLabel(m)}</option>{/each}</select>
 					</label>
+					<RepeatFields start={planDate} />
 					<input type="hidden" name="scale" value={scale} />
 					<button class="btn solid">{t('Plan it')}</button>
 				</form>
@@ -202,13 +222,27 @@
 						{/if}
 						{#if r.servings && !r.settings.disableAmounts}
 							<div class="stepper" role="group" aria-label={t('Servings')}>
-								<button onclick={() => (servings = Math.max(1, servings - 1))} aria-label={t('Fewer servings')}><Icon name="minus" size={16} /></button>
+								<button onclick={() => setServings(servings - 1)} aria-label={t('Fewer servings')}><Icon name="minus" size={16} /></button>
 								<span aria-live="polite" aria-atomic="true"><b>{formatQuantity(servings)}</b> {r.yieldText && !/^\d+(\.\d+)?$/.test(r.yieldText) ? r.yieldText.replace(/^[\d.\s]+/, '') || t('servings') : t('servings')}</span>
-								<button onclick={() => (servings = servings + 1)} aria-label={t('More servings')}><Icon name="plus" size={16} /></button>
+								<button onclick={() => setServings(servings + 1)} aria-label={t('More servings')}><Icon name="plus" size={16} /></button>
 							</div>
+						{:else if !r.settings.disableAmounts && scalable.length}
+							<div class="stepper" role="group" aria-label={t('Amounts')}>
+								<button onclick={() => setScale(nextScale(factor, false))} aria-label={t('Make less')}><Icon name="minus" size={16} /></button>
+								<span aria-live="polite" aria-atomic="true"><b>{formatQuantity(factor)}×</b></span>
+								<button onclick={() => setScale(nextScale(factor, true))} aria-label={t('Make more')}><Icon name="plus" size={16} /></button>
+							</div>
+						{/if}
+						{#if !r.settings.disableAmounts && scalable.length}
+							<button class="btn sm" aria-expanded={panel === 'scale'} onclick={() => (panel = panel === 'scale' ? '' : 'scale')}>{t('Scale…')}</button>
 						{/if}
 						</div>
 					</div>
+					{#if panel === 'scale'}
+						<div class="pop scale-pop card phone-sheet" role="dialog" aria-label={t('Scale the recipe')} use:overlay={{ onclose: closePanel, phoneOnly: true, swipe: true }}>
+							<ScalePanel ingredients={scalable} servings={r.servings ?? null} {scale} {units} onscale={setScale} onclose={closePanel} />
+						</div>
+					{/if}
 					{#each groups as g}
 						{#if g.section}<h3 class="section">{g.section}</h3>{/if}
 						<ul class="ings">
@@ -232,18 +266,19 @@
 
 			{#if r.steps.length}
 				<section class="stack" style="gap:10px">
-					<div class="spread"><h2>{t('Method')}</h2><a class="btn sm" href="/r/{r.slug}/cook"><Icon name="play" size={14} /> {t('Cook mode')}</a></div>
+					<div class="spread wrap"><h2>{t('Method')}</h2><div class="row" style="gap:8px">{#if data.ai}<button class="btn sm ghost" onclick={() => (panel = 'ask')} aria-haspopup="dialog"><Icon name="sparkle" size={15} /> {t('Ask about this')}</button>{/if}<a class="btn sm" href={cookHref}><Icon name="play" size={14} /> {t('Cook mode')}</a></div></div>
+					{#if scale !== 1}<p class="small muted">{t('Amounts written inside the steps stay as they are: go by the ingredient list.')}</p>{/if}
 					<ol class="steps">
 						{#each r.steps as s, n}
 							{#if s.section && s.section !== r.steps[n - 1]?.section}<li class="section-li"><h3 class="section">{s.section}</h3></li>{/if}
 							<li class="step">
 								<span class="num display">{n + 1}</span>
 								<div class="stack" style="gap:8px">
-									<p>{s.text}</p>
+									<p>{convertText(s.text, units)}</p>
 									{#if s.ingredients?.length}
 										<ul class="uses">{#each s.ingredients as k}{@const ing = r.ingredients[k]}{#if ing}{@const c = ingredientColumns(ing, scale, units)}<li>{c.amount ? `${c.amount} ` : ''}{c.what}</li>{/if}{/each}</ul>
 									{/if}
-									{#if s.timerSeconds}<a class="chip soft timer" href="/r/{r.slug}/cook?step={n}"><Icon name="clock" size={15} /> {t('{time} timer', { time: formatMinutes(Math.round(s.timerSeconds / 60), locale()) || `${s.timerSeconds}s` })}</a>{/if}
+									{#if s.timerSeconds}<a class="chip soft timer" href={withScale(`/r/${r.slug}/cook?step=${n}`, scale)}><Icon name="clock" size={15} /> {t('{time} timer', { time: formatMinutes(Math.round(s.timerSeconds / 60), locale()) || `${s.timerSeconds}s` })}</a>{/if}
 								</div>
 							</li>
 						{/each}
@@ -320,6 +355,7 @@
 			<RecipeJournal bind:open={madeOpen} bind:editing={editingEntry} {scale} {servings} today={data.today} pantry={data.pantry} journal={data.journal} disableComments={r.settings.disableComments} />
 		</div>
 	</div>
+	{#if panel === 'ask'}<RecipeAssistant slug={r.slug} name={r.name} {scale} onclose={closePanel} />{/if}
 	{#if toast}<div class="toast" class:error={toastError} role={toastError ? 'alert' : 'status'}>{toast}</div>{/if}
 </article>
 
@@ -349,6 +385,7 @@
 	/* The column is its own stacking context: lift it over the click-away veil, or the veil takes the panel's clicks. */
 	.visual:has(.pop) { z-index: 41; }
 	.pop { position: relative; z-index: 30; padding: 16px; width: min(320px, 100%); }
+	.scale-pop { width: min(460px, 100%); margin: 8px 0 12px; }
 	.pop-h { display: none; }
 	h1 { font-size: clamp(30px, 4.4vw, 46px); }
 	.desc { font-family: var(--serif); font-size: 17px; line-height: 1.55; color: var(--ink-2); }

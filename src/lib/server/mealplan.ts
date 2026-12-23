@@ -4,6 +4,7 @@ import { recipeWhere, type RecipeFilter } from './recipe-filter';
 import { addRecipeToList } from './shopping';
 import { emit } from './webhooks';
 import { isIsoDate, isoDate } from '$lib/format';
+import { repeatDates, type Repeat } from '$lib/repeat';
 import { MEALS, type Meal } from '$lib/types';
 
 /* ---------- the plan ---------- */
@@ -18,6 +19,8 @@ export interface PlannedMeal {
 	title: string;
 	note: string;
 	scale: number;
+	/** Meals planned together to repeat share this */
+	series_id: string | null;
 	recipe_id: string | null;
 	slug: string | null;
 	name: string | null;
@@ -32,7 +35,7 @@ const MEAL_ORDER = `CASE m.meal ${MEALS.map((m, i) => `WHEN '${m}' THEN ${i}`).j
 /** The household's plan from `start` to `end` (both YYYY-MM-DD, inclusive), day by day in the order planned. */
 export const planEntries = (householdId: string, start: string, end: string) =>
 	all<PlannedMeal>(
-		`SELECT m.id, m.date, m.meal, m.title, m.note, m.scale, r.id AS recipe_id, r.slug, r.name, r.image, coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes) AS minutes
+		`SELECT m.id, m.date, m.meal, m.title, m.note, m.scale, m.series_id, r.id AS recipe_id, r.slug, r.name, r.image, coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes) AS minutes
 		 FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.household_id = ? AND m.date BETWEEN ? AND ? AND (m.recipe_id IS NULL OR r.deleted_at IS NULL) ORDER BY m.date, ${MEAL_ORDER}, m.rowid`,
 		householdId, start, end
 	);
@@ -47,10 +50,10 @@ export interface NewMeal {
 	scale?: number;
 }
 
-function insertMeal(householdId: string, userId: string, m: NewMeal): string {
+function insertMeal(householdId: string, userId: string, m: NewMeal, series: string | null = null): string {
 	const id = uid();
-	run('INSERT INTO meal_plan (id, date, meal, recipe_id, title, note, scale, created_by, household_id) VALUES (?,?,?,?,?,?,?,?,?)',
-		id, m.date, m.meal, m.recipeId ?? null, m.recipeId ? '' : (m.title ?? '').trim(), m.note ?? '', m.scale && m.scale > 0 ? m.scale : 1, userId, householdId);
+	run('INSERT INTO meal_plan (id, date, meal, recipe_id, title, note, scale, created_by, household_id, series_id) VALUES (?,?,?,?,?,?,?,?,?,?)',
+		id, m.date, m.meal, m.recipeId ?? null, m.recipeId ? '' : (m.title ?? '').trim(), m.note ?? '', m.scale && m.scale > 0 ? m.scale : 1, userId, householdId, series);
 	return id;
 }
 
@@ -60,6 +63,25 @@ export function addMeal(householdId: string, userId: string, m: NewMeal): string
 	const slug = m.recipeId ? get<{ slug: string }>('SELECT slug FROM recipes WHERE id = ?', m.recipeId)?.slug : undefined;
 	emit('mealplan.created', { date: m.date, meal: m.meal, ...(slug ? { recipe: slug } : {}) }, householdId);
 	return id;
+}
+
+/** Plan a meal again and again until a last day (a year at most). Each is a meal of its own: moving or removing one leaves the rest. */
+export function addRepeatingMeal(householdId: string, userId: string, m: NewMeal, repeat: Repeat, until: string): { id: string; count: number } {
+	const dates = repeatDates(m.date, repeat, until);
+	if (dates.length === 1) return { id: addMeal(householdId, userId, m), count: 1 };
+	const series = uid();
+	const ids = tx(() => dates.map((date) => insertMeal(householdId, userId, { ...m, date }, series)));
+	const slug = m.recipeId ? get<{ slug: string }>('SELECT slug FROM recipes WHERE id = ?', m.recipeId)?.slug : undefined;
+	emit('mealplan.created', { date: m.date, meal: m.meal, ...(slug ? { recipe: slug } : {}), repeat, times: dates.length }, householdId);
+	return { id: ids[0], count: dates.length };
+}
+
+/** Remove a repeated meal and those planned with it on later days. Returns how many went. */
+export function removeMealSeries(householdId: string, id: string): number {
+	const m = get<{ date: string; series_id: string | null }>('SELECT date, series_id FROM meal_plan WHERE id = ? AND household_id = ?', id, householdId);
+	if (!m) return 0;
+	if (!m.series_id) return removeMeal(householdId, id) ? 1 : 0;
+	return Number(run('DELETE FROM meal_plan WHERE household_id = ? AND series_id = ? AND (date >= ? OR id = ?)', householdId, m.series_id, m.date, id).changes);
 }
 
 /** Plan a recipe the household's rules allow for this slot. Null when none fits. */

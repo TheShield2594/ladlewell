@@ -7,11 +7,16 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Plate from '$lib/components/Plate.svelte';
 	import RecipePicker from '$lib/components/RecipePicker.svelte';
+	import RepeatFields from '$lib/components/RepeatFields.svelte';
 	import { overlay } from '$lib/overlay';
+	import { withScale } from '$lib/scaling';
+	import type { Repeat } from '$lib/repeat';
 	import { MEALS, type Meal } from '$lib/types';
 
 	let { data, form } = $props();
 	let adding = $state<{ date: string; meal: Meal } | null>(null);
+	let repeat = $state<Repeat | ''>('');
+	let until = $state('');
 	let dragging = $state<string | null>(null);
 	/** A planned meal's actions, moving it to another day among them: dragging is a shortcut, never the only way. */
 	let acting = $state<string | null>(null);
@@ -89,6 +94,7 @@
 		<p class="note-ok" role="status">{t('Added {items} items from {recipes} recipes.', { items: form.shopped, recipes: form.recipes })} <a href="/lists/{form.listId}">{t('Open the list')}</a></p>
 	{/if}
 	{#if form?.error}<p class="err" role="alert">{form.error}</p>{/if}
+	{#if form?.repeated && form.repeated > 1}<p class="note-ok" role="status">{tn('Planned {n} time', 'Planned {n} times', form.repeated)}</p>{/if}
 	{#if form?.filled != null}<p class="note-ok" role="status">{form.filled ? tn('Planned {n} dinner.', 'Planned {n} dinners.', form.filled) : t('Every day already has a dinner.')}</p>{/if}
 
 	{#if showRules}
@@ -147,9 +153,9 @@
 					{#each d.entries as e (e.id)}
 						<li class="entry" class:note={!e.slug} draggable="true" ondragstart={() => (dragging = e.id)} ondragend={() => (dragging = null)}>
 							{#if e.slug}
-								<a href="/r/{e.slug}" class="thumb" tabindex="-1" aria-hidden="true"><Plate src={e.image} small /></a>
-								<div class="txt"><span class="eyebrow">{label(e.meal)}</span><a href="/r/{e.slug}" class="nm serif">{e.name}</a></div>
-								<a class="icon-btn sm cook" href="/r/{e.slug}/cook" aria-label={t('Cook {name}', { name: e.name })}><Icon name="play" size={14} /></a>
+								<a href={withScale(`/r/${e.slug}`, e.scale)} class="thumb" tabindex="-1" aria-hidden="true"><Plate src={e.image} small /></a>
+								<div class="txt"><span class="eyebrow">{label(e.meal)}</span><a href={withScale(`/r/${e.slug}`, e.scale)} class="nm serif">{e.name}</a></div>
+								<a class="icon-btn sm cook" href={withScale(`/r/${e.slug}/cook`, e.scale)} aria-label={t('Cook {name}', { name: e.name })}><Icon name="play" size={14} /></a>
 							{:else}
 								<div class="txt"><span class="eyebrow">{label(e.meal)}</span><span class="nm serif">{e.title}</span>{#if e.note}<span class="small muted sub">{e.note}</span>{/if}</div>
 							{/if}
@@ -157,7 +163,7 @@
 						</li>
 					{/each}
 				</ul>
-				<button class="add" onclick={() => (adding = { date: d.iso, meal: 'dinner' })}><Icon name="plus" size={16} /> {t('Add')}</button>
+				<button class="add" onclick={() => { repeat = ''; adding = { date: d.iso, meal: 'dinner' }; }}><Icon name="plus" size={16} /> {t('Add')}</button>
 			</section>
 		{/each}
 	</div>
@@ -169,8 +175,8 @@
 		<h2>{actingOn.name ?? actingOn.title}</h2>
 		{#if actingOn.slug}
 			<div class="two">
-				<a class="btn solid" href="/r/{actingOn.slug}/cook"><Icon name="play" size={15} /> {t('Cook')}</a>
-				<a class="btn" href="/r/{actingOn.slug}">{t('View recipe')}</a>
+				<a class="btn solid" href={withScale(`/r/${actingOn.slug}/cook`, actingOn.scale)}><Icon name="play" size={15} /> {t('Cook')}</a>
+				<a class="btn" href={withScale(`/r/${actingOn.slug}`, actingOn.scale)}>{t('View recipe')}</a>
 			</div>
 		{/if}
 		<fieldset class="moves">
@@ -180,6 +186,9 @@
 			{/each}
 		</fieldset>
 		<form method="POST" action="?/remove" use:enhance={() => { acting = null; return ({ update }) => update(); }}><input type="hidden" name="id" value={actingOn.id} /><button class="btn danger block"><Icon name="trash" size={16} /> {t('Remove')}</button></form>
+		{#if actingOn.series_id}
+			<form method="POST" action="?/removeSeries" use:enhance={() => { acting = null; return ({ update }) => update(); }}><input type="hidden" name="id" value={actingOn.id} /><button class="btn danger block">{t('Remove this and all later ones')}</button></form>
+		{/if}
 	</div>
 {/if}
 
@@ -189,11 +198,13 @@
 			<div class="row" style="gap:6px">
 				{#each MEALS as m}<button type="button" class="chip" aria-pressed={adding?.meal === m} onclick={() => adding && (adding.meal = m)}>{label(m)}</button>{/each}
 			</div>
+			{#if adding}<RepeatFields start={adding.date} bind:repeat bind:until />{/if}
 		{/snippet}
 		{#snippet pick(recipe)}
 			<form method="POST" action="?/add" use:enhance={() => async ({ update }) => { adding = null; await update(); }}>
 				<input type="hidden" name="date" value={adding?.date} /><input type="hidden" name="meal" value={adding?.meal} />
 				<input type="hidden" name="recipe" value={recipe?.id ?? ''} />
+				<input type="hidden" name="repeat" value={repeat} /><input type="hidden" name="until" value={until} />
 				{#if recipe}<button class="pick-btn">{recipe.name}</button>
 				{:else}
 					<div class="row" style="flex-wrap:nowrap"><input class="input" name="title" aria-label={t('Note')} placeholder={t('Or just a note: leftovers, eating out…')} /><button class="btn">{t('Add')}</button></div>

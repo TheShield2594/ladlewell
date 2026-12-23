@@ -1,5 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
-import { clearChecked, labelOrder, listItems, listRecipeRefs, ownList, removeRecipeFromList, renameList, setLabelOrder, uncheckAll } from '$lib/server/shopping';
+import { clearChecked, labelOrder, listItems, listRecipeRefs, listVersion, ownList, removeRecipeFromList, renameList, setLabelOrder, uncheckAll } from '$lib/server/shopping';
 import { putAway } from '$lib/server/pantry';
 import { builtinAisles, labelColors } from '$lib/server/foods';
 import { aisleNames } from '$lib/server/organize';
@@ -14,6 +14,7 @@ function guard(id: string, locals: App.Locals) {
 
 export const load = ({ params, locals }) => ({
 	list: guard(params.id, locals),
+	version: listVersion(params.id),
 	items: listItems(params.id),
 	aisles: [...new Set([...builtinAisles(), ...aisleNames()])],
 	recipes: listRecipeRefs(params.id),

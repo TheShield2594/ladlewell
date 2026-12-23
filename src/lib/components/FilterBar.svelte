@@ -5,6 +5,8 @@
 	import type { Person } from '$lib/server/people';
 	import { ALLERGENS, DIETS, type Allergen, type Diet } from '$lib/diet';
 	import { allergenLabel, dietLabel } from '$lib/diet-labels';
+	import { NUTRIENTS, limitParam, nutrientUnit, type Nutrient, type NutrientLimits } from '$lib/costing';
+	import { nutrientLabel } from '$lib/nutrient-labels';
 
 	type Kind = 'category' | 'tag' | 'tool' | 'food';
 	const KINDS: Kind[] = ['category', 'tag', 'tool', 'food'];
@@ -42,6 +44,7 @@
 			favorites: boolean;
 			diet?: Diet;
 			without: string[];
+			nutrition: NutrientLimits;
 		};
 		person: Person | null;
 		people: Person[];
@@ -64,7 +67,14 @@
 	});
 	const picked = (k: Kind) => filters[LIST[k]];
 	const nameOf = (k: Kind, v: string) => options[k].find((o) => o.value.toLowerCase() === v.toLowerCase())?.name ?? v;
-	const activeCount = $derived(KINDS.reduce((n, k) => n + picked(k).length, 0) + (filters.diet ? 1 : 0) + filters.without.length);
+	const limits = $derived(NUTRIENTS.flatMap((k) => (['min', 'max'] as const).flatMap((side) => {
+		const n = filters.nutrition[k]?.[side];
+		return n == null ? [] : [{ param: limitParam(side, k), label: `${nutrientLabel(k)} ${side === 'min' ? '≥' : '≤'} ${n} ${nutrientUnit(k)}` }];
+	})));
+	/** The limits people cook by; the address takes any (see /api/docs). */
+	const LIMITS: ['min' | 'max', Nutrient][] = [['max', 'calories'], ['min', 'protein'], ['max', 'carbohydrate'], ['max', 'fat'], ['max', 'sodium'], ['min', 'fiber']];
+	const limitLabel = (side: 'min' | 'max', k: Nutrient) => (side === 'min' ? t('{nutrient} at least', { nutrient: nutrientLabel(k) }) : t('{nutrient} at most', { nutrient: nutrientLabel(k) }));
+	const activeCount = $derived(KINDS.reduce((n, k) => n + picked(k).length, 0) + (filters.diet ? 1 : 0) + filters.without.length + limits.length);
 	const toggleWithout = (a: Allergen) => onsetlist('without', filters.without.includes(a) ? filters.without.filter((x) => x !== a) : [...filters.without, a]);
 	let showFilters = $state(false);
 	let adding = $state<Record<Kind, string>>({ category: '', tag: '', tool: '', food: '' });
@@ -93,6 +103,7 @@
 	{#each filters.without as a (a)}
 		{#if (ALLERGENS as readonly string[]).includes(a)}<button class="chip on" onclick={() => toggleWithout(a as Allergen)} aria-label={t('Remove filter {name}', { name: t('Without {allergen}', { allergen: allergenLabel(a as Allergen) }) })}>{t('Without {allergen}', { allergen: allergenLabel(a as Allergen) })} <Icon name="x" size={14} /></button>{/if}
 	{/each}
+	{#each limits as l (l.param)}<button class="chip on" onclick={() => onparam(l.param, null)} aria-label={t('Remove filter {name}', { name: l.label })}>{l.label} <Icon name="x" size={14} /></button>{/each}
 	{#each (['tag', 'tool', 'food'] as const) as k}
 		{#each picked(k) as v (v)}
 			<button class="chip on" onclick={() => toggle(k, v)} aria-label={t('Remove filter {name}', { name: nameOf(k, v) })}>{k === 'tag' ? '#' : ''}{nameOf(k, v)} <Icon name="x" size={14} /></button>
@@ -142,6 +153,17 @@
 			</div>
 			<span class="muted small">{t('Worked out from the ingredient names, not from labels: check the packaging when it matters.')}</span>
 		</fieldset>
+		<fieldset class="fgroup stack wide">
+			<legend class="eyebrow">{t('Nutrition per serving')}</legend>
+			<div class="limits">
+				{#each LIMITS as [side, k] (side + k)}
+					<label class="field"><span>{limitLabel(side, k)} ({nutrientUnit(k)})</span>
+						<input class="input" type="number" min="0" step="any" inputmode="decimal" value={filters.nutrition[k]?.[side] ?? ''} onchange={(e) => onparam(limitParam(side, k), Number(e.currentTarget.value) > 0 ? e.currentTarget.value : null)} />
+					</label>
+				{/each}
+			</div>
+			<span class="muted small">{t('Recipes whose nutrition isn’t known are left out.')}</span>
+		</fieldset>
 		{#if people.length}
 			<fieldset class="fgroup stack">
 				<legend class="eyebrow">{t('Whose favorites')}</legend>
@@ -165,6 +187,9 @@
 	.addf .input { min-height: 36px; padding: 4px 10px; }
 	.sm-chip { height: 28px; font-size: 13px; }
 	@media (pointer: coarse) { .sm-chip { height: 36px; } .seg button { padding: 7px 14px; } .addf .input { min-height: 44px; } }
+	.limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+	.limits .field { align-content: end; }
+	.limits .input { min-height: 40px; padding: 4px 10px; }
 	.wide { grid-column: 1 / -1; }
 	.clearall { justify-self: start; align-self: end; }
 	.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 999px; overflow: hidden; }

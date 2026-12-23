@@ -45,6 +45,7 @@
 			{#each data.terms.tags as tg (tg.slug)}<a class="chip" class:on={data.tag === tg.slug} aria-current={data.tag === tg.slug ? 'true' : undefined} href={withParam('tag', data.tag === tg.slug ? null : tg.slug)}>#{tg.name}</a>{/each}
 		</div>
 	{/if}
+	{#if data.results.close}<p class="muted" role="status">{t('Nothing matches “{q}” exactly. These come close.', { q: data.q })}</p>{/if}
 	{#if data.results.total}
 		<h2 class="visually-hidden">{t('Recipes')}</h2>
 		<div class="grid">{#each data.results.items as r (r.id)}<RecipeCard {r} href="/explore/r/{r.slug}" />{/each}</div>

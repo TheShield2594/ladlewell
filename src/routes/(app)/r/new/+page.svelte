@@ -74,6 +74,15 @@
 				{#if data.ai}<button class="btn" name="ai" value="1" disabled={busy}><Icon name="sparkle" size={16} /> {busy ? t('Thinking…') : t('Tidy with AI')}</button>{/if}
 			</div>
 		</form>
+		<form method="POST" action="?/pdf" enctype="multipart/form-data" use:enhance={busyEnhance} class="card pane stack" style="margin-top:16px">
+			<h2>{t('Or read a PDF')}</h2>
+			<p class="muted">{t('One recipe, up to 12 pages. You check everything before saving.')}</p>
+			<input class="input" type="file" name="pdf" aria-label={t('Or read a PDF')} accept="application/pdf,.pdf" required />
+			<div class="row">
+				<button class="btn solid" disabled={busy}>{busy ? t('Reading…') : t('Read it')}</button>
+				{#if data.ai}<button class="btn" name="ai" value="1" disabled={busy}><Icon name="sparkle" size={16} /> {t('Tidy with AI')}</button>{/if}
+			</div>
+		</form>
 	{:else if tab === 'bulk'}
 		<form method="POST" action="?/bulk" use:enhance={busyEnhance} class="card pane stack">
 			<h2>{t('Import many links')}</h2>

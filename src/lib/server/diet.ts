@@ -1,11 +1,14 @@
 import { all, get, run, tx } from './db';
 import { foodRecord, foodsVersion } from './foods';
+import { nutrientsPerServing } from '$lib/costing';
+import { recipeEstimate } from './costing';
 import { combineProfiles, guessFood, isAllergen, isDiet, type DietProfile } from '$lib/diet';
 
 /**
- * Each recipe keeps the allergens and diet of its ingredients (recipes.allergens, recipes.diet) so the
- * library can filter by them. They're refreshed when a recipe is saved, and all at once when food records
- * change (which can change any recipe's) or on the first use after a start.
+ * Each recipe keeps the allergens and diet of its ingredients (recipes.allergens, recipes.diet) and its
+ * nutrition per serving (recipes.nutrients) so the library can filter by them. They're refreshed when a
+ * recipe is saved, and all at once when food records change (which can change any recipe's) or on the first
+ * use after a start.
  */
 
 /** A food's profile: its record's, where it says, otherwise worked out from all the names it goes by. */
@@ -37,9 +40,21 @@ function compute(recipeId: string, seen = new Set<string>()): DietProfile {
 	return profileOf(linesOf(recipeId), (id) => (seen.has(id) ? null : compute(id, seen)));
 }
 
+function nutrients(recipeId: string) {
+	const r = get<{ nutrition: string | null; servings: number | null }>('SELECT nutrition, servings FROM recipes WHERE id = ?', recipeId);
+	return nutrientsPerServing(r?.nutrition ? JSON.parse(r.nutrition) : null, () =>
+		recipeEstimate({
+			servings: r?.servings,
+			ingredients: all<Line & { quantity: number | null; unit: string | null }>('SELECT food, original_text, ref_recipe_id, quantity, unit FROM recipe_ingredients WHERE recipe_id = ?', recipeId)
+				.map((i) => ({ food: i.food, originalText: i.original_text, refSlug: i.ref_recipe_id, quantity: i.quantity, unit: i.unit }))
+		})
+	);
+}
+
 function store(recipeId: string) {
 	const p = compute(recipeId);
-	run('UPDATE recipes SET allergens = ?, diet = ? WHERE id = ?', JSON.stringify(p.allergens), p.diet, recipeId);
+	const n = nutrients(recipeId);
+	run('UPDATE recipes SET allergens = ?, diet = ?, nutrients = ? WHERE id = ?', JSON.stringify(p.allergens), p.diet, n && JSON.stringify(n), recipeId);
 }
 
 let refreshedAt = -1;

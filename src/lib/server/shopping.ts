@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { all, get, run, tx, uid } from './db';
 import { jsonList } from './json';
 import { getRecipe } from './recipes';
@@ -211,6 +212,16 @@ export const listItems = (listId: string): ListItem[] =>
 		`SELECT i.*, r.name AS recipe_name, r.slug AS recipe_slug FROM shopping_items i LEFT JOIN recipes r ON r.id = i.recipe_id AND r.deleted_at IS NULL
 		 WHERE i.list_id = ? ORDER BY i.checked, coalesce(i.aisle, 'zzz'), i.position`, listId
 	).map((i) => ({ ...i, meta: metaFor(i.food, i.unit) }));
+
+/** Changes whenever anything a list shows does, so a page can ask cheaply whether someone else has changed it. */
+export function listVersion(listId: string): string {
+	const seen = [
+		get('SELECT name, label_order FROM shopping_lists WHERE id = ?', listId),
+		all('SELECT id, position, checked, quantity, unit, food, note, aisle, recipe_id FROM shopping_items WHERE list_id = ? ORDER BY id', listId),
+		all('SELECT recipe_id, scale FROM shopping_list_recipes WHERE list_id = ? ORDER BY recipe_id', listId)
+	];
+	return createHash('sha256').update(JSON.stringify(seen)).digest('base64url').slice(0, 16);
+}
 
 /** Put something on a list, at the end, in the aisle it's guessed to be in. `id` lets an offline client name it. */
 export function addListItem(listId: string, item: { food: string; quantity?: number | null; unit?: string | null; note?: string | null }, id: string = uid()): string {

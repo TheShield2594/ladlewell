@@ -14,6 +14,7 @@ export const GET = ({ url, locals }) => {
 	return json(
 		listRecipes(locals.user!.id, {
 			...withoutPerson(resolveFavorites(queryFromParams(p), locals.user!)),
+			fuzzy: true,
 			limit: Math.min(Number(p.get('limit') ?? 60), 200),
 			offset: Number(p.get('offset') ?? 0)
 		})

@@ -9,6 +9,8 @@
 	import Plate from '$lib/components/Plate.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { formatMinutes } from '$lib/format';
+	import { withScale } from '$lib/scaling';
+	import { NUTRIENTS, limitParam } from '$lib/costing';
 	import { RECIPE_SWITCHES, type RecipeSummary, type RecipeSwitch } from '$lib/types';
 
 	import { enhance } from '$app/forms';
@@ -72,7 +74,7 @@
 	}
 	function clearFilters() {
 		const u = new URL(location.href);
-		for (const k of ['q', 'favorites', 'diet', 'without', ...KINDS, ...KINDS.map((k) => `${k}Mode`)]) u.searchParams.delete(k);
+		for (const k of ['q', 'favorites', 'diet', 'without', ...KINDS, ...KINDS.map((k) => `${k}Mode`), ...NUTRIENTS.flatMap((k) => [limitParam('min', k), limitParam('max', k)])]) u.searchParams.delete(k);
 		q = '';
 		goto(u.pathname + u.search, { keepFocus: true, noScroll: true });
 	}
@@ -117,8 +119,8 @@
 					<div class="row hello-do">
 						{#if hero.minutes}<span class="chip"><Icon name="clock" size={16} />{formatMinutes(hero.minutes, locale())}</span>{/if}
 						{#if hero.slug}
-							<a class="btn solid sm" href="/r/{hero.slug}/cook"><Icon name="play" size={14} /> {t('Start cooking')}</a>
-							<a class="btn sm" href="/r/{hero.slug}">{t('View recipe')}</a>
+							<a class="btn solid sm" href={withScale(`/r/${hero.slug}/cook`, hero.scale)}><Icon name="play" size={14} /> {t('Start cooking')}</a>
+							<a class="btn sm" href={withScale(`/r/${hero.slug}`, hero.scale)}>{t('View recipe')}</a>
 						{/if}
 					</div>
 				{:else}
@@ -168,6 +170,7 @@
 			onsetlist={setList}
 			onclear={clearFilters}
 		/>
+		{#if data.results.close}<p class="muted" role="status">{t('Nothing matches “{q}” exactly. These come close.', { q: data.filters.q })}</p>{/if}
 	</section>
 
 	{#if data.recent.length && data.results.total > 8}

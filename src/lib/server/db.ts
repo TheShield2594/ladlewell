@@ -380,6 +380,12 @@ export const MIGRATIONS: Migration[] = [
 	ALTER TABLE foods ADD COLUMN nutrition TEXT;
 	ALTER TABLE foods ADD COLUMN grams_each REAL;
 	ALTER TABLE foods ADD COLUMN grams_per_ml REAL;
+	`,
+	/* 19: meals planned to repeat share a series; each recipe keeps its nutrition per serving as numbers (JSON), so the
+	   library can filter by it (filled in on the next start, with the allergens, see diet.ts) */ `
+	ALTER TABLE meal_plan ADD COLUMN series_id TEXT;
+	CREATE INDEX meal_plan_series ON meal_plan(series_id) WHERE series_id IS NOT NULL;
+	ALTER TABLE recipes ADD COLUMN nutrients TEXT;
 	`
 ];
 

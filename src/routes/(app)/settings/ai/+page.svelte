@@ -11,7 +11,8 @@
 	const taskLabels = $derived({
 		parse: t('Splitting ingredient lines'),
 		import: t('Tidying pasted text and Create with AI'),
-		image: t('Reading recipes from photos')
+		image: t('Reading recipes from photos'),
+		ask: t('Answering questions about a recipe')
 	} as Record<string, string>);
 
 	let adding = $state(false);
