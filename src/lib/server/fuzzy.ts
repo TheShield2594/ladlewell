@@ -48,12 +48,14 @@ export function spellings(typed: string, vocabulary: Map<string, Set<string>>): 
 	return [...new Set(found)].slice(0, 12);
 }
 
-/** The words of the recipes that match `where`: names, foods, tags, categories and tools. */
+/** The words of the recipes that match `where`: everything the search itself looks through. */
 function vocabularyOf({ sql, params }: RecipeWhere): Map<string, Set<string>> {
 	const texts = all<{ t: string }>(
-		`WITH seen AS (SELECT r.id, r.name FROM recipes r WHERE ${sql})
+		`WITH seen AS (SELECT r.id, r.name, r.description FROM recipes r WHERE ${sql})
 		 SELECT name AS t FROM seen
+		 UNION SELECT description FROM seen WHERE description IS NOT NULL
 		 UNION SELECT i.food FROM recipe_ingredients i JOIN seen ON seen.id = i.recipe_id WHERE i.food IS NOT NULL
+		 UNION SELECT i.note FROM recipe_ingredients i JOIN seen ON seen.id = i.recipe_id WHERE i.note IS NOT NULL
 		 UNION SELECT t.name FROM recipe_terms rt JOIN seen ON seen.id = rt.recipe_id JOIN terms t ON t.id = rt.term_id`,
 		...params
 	);

@@ -1,8 +1,8 @@
 import { getDocumentProxy } from 'unpdf';
+import { MAX_PDF_BYTES } from '$lib/limits';
 
 /** A recipe is a page or two; a whole cookbook would only make a muddle of one recipe. */
 export const MAX_PDF_PAGES = 12;
-export const MAX_PDF_BYTES = 30 * 1024 * 1024;
 
 export type PdfProblem = 'unreadable' | 'locked' | 'scan' | 'long';
 /** Why a PDF gave no text; the page says it in the reader's language. */

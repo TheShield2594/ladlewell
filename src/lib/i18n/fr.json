@@ -1247,5 +1247,6 @@
 	"Or read a PDF": "Ou lire un PDF",
 	"One recipe, up to 12 pages. You check everything before saving.": "Une recette, 12 pages au plus. Vous vérifiez tout avant d’enregistrer.",
 	"Text size: {n} of {total}": "Taille du texte : {n} sur {total}",
-	"For {n}": "Pour {n}"
+	"For {n}": "Pour {n}",
+	"Pick the last day to repeat on.": "Choisissez le dernier jour de la répétition."
 }

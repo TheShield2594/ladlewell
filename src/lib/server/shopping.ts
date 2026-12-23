@@ -217,8 +217,10 @@ export const listItems = (listId: string): ListItem[] =>
 export function listVersion(listId: string): string {
 	const seen = [
 		get('SELECT name, label_order FROM shopping_lists WHERE id = ?', listId),
-		all('SELECT id, position, checked, quantity, unit, food, note, aisle, recipe_id FROM shopping_items WHERE list_id = ? ORDER BY id', listId),
-		all('SELECT recipe_id, scale FROM shopping_list_recipes WHERE list_id = ? ORDER BY recipe_id', listId)
+		all(`SELECT i.id, i.position, i.checked, i.quantity, i.unit, i.food, i.note, i.aisle, r.name, r.slug FROM shopping_items i
+			LEFT JOIN recipes r ON r.id = i.recipe_id AND r.deleted_at IS NULL WHERE i.list_id = ? ORDER BY i.id`, listId),
+		all(`SELECT r.name, r.slug, r.image, l.scale FROM shopping_list_recipes l JOIN recipes r ON r.id = l.recipe_id
+			WHERE l.list_id = ? AND r.deleted_at IS NULL ORDER BY r.id`, listId)
 	];
 	return createHash('sha256').update(JSON.stringify(seen)).digest('base64url').slice(0, 16);
 }

@@ -52,6 +52,16 @@ describe('Cookmate', () => {
 	});
 });
 
+describe('recipes that share a name', () => {
+	const ids = (r: ImportedRecipe[]) => new Set(r.map((x) => x.externalId)).size;
+	it('stay separate recipes', () => {
+		const xml = (n: number) => `<recipe><title>Pancakes</title><ingredient><li>${n} eggs</li></ingredient></recipe>`;
+		expect(ids(open(strToU8(`<cookbook>${xml(1)}${xml(2)}</cookbook>`), 'a.xml').recipes)).toBe(2);
+		const card = (n: number) => `----- Recipe via Meal-Master (tm) v8.01\n\n      Title: Pancakes\n      Yield: 1\n\n      ${n}    Eggs\n\n  Fry.\n\n-----\n`;
+		expect(ids(open(strToU8(card(1) + card(2) + card(1)), 'a.mmf').recipes)).toBe(2);
+	});
+});
+
 describe('Cooklang', () => {
 	const src = `---
 title: Easy Pancakes
@@ -76,14 +86,19 @@ Fry with more @butter and @?maple syrup{some}.`;
 		const d = cooklangRecipe(src, 'x/Pancakes.cook');
 		expect(d).toMatchObject({ name: 'Easy Pancakes', servings: 3, tags: ['breakfast', 'quick'], tools: ['mixing bowl', 'pan'], notes: [{ title: '', text: 'Rest the batter if you can.' }] });
 		expect(short(d)).toEqual([
-			['Batter', 3, null, 'eggs', null], ['Batter', 125, 'g', 'plain flour', null], ['Batter', 0.5, 'l', 'milk', null], ['Batter', 1, 'pinch', 'sea salt', 'finely ground'],
-			['Cooking', null, null, 'butter', null], ['Cooking', null, null, 'maple syrup', 'some']
+			['Batter', 3, null, 'eggs', null], ['Batter', 125, 'g', 'plain flour', null], ['Batter', 0.5, 'l', 'milk', null], ['Batter', null, null, 'sea salt', '1 pinch, finely ground'],
+			['Cooking', null, null, 'butter', null], ['Cooking', null, null, 'maple syrup', 'some, optional']
 		]);
 		expect(d.steps).toEqual([
 			{ section: 'Batter', text: 'Crack the eggs into a mixing bowl, then add plain flour, milk and sea salt.', timerSeconds: null, ingredients: [0, 1, 2, 3] },
 			{ section: 'Cooking', text: 'Melt butter in a pan on a low heat for 5 minutes.', timerSeconds: 300, ingredients: [4] },
 			{ section: 'Cooking', text: 'Fry with more butter and maple syrup.', timerSeconds: null, ingredients: [4, 5] }
 		]);
+	});
+	it('is quick with a file full of brackets that never close', () => {
+		const started = performance.now();
+		for (const s of ['@a{', '@a(', '[-', '@']) cooklangRecipe(s.repeat(60_000), 'x.cook');
+		expect(performance.now() - started).toBeLessThan(2000);
 	});
 	it('takes the name from the file, and older >> metadata', () => {
 		expect(cooklangRecipe('>> servings: 2|4\n>> source: https://example.com\nMix @flour and @water{2%cups}.', 'Dough.cook')).toMatchObject({ name: 'Dough', servings: 2, sourceUrl: 'https://example.com', ingredients: [{ food: 'flour' }, { food: 'water', quantity: 2, unit: 'cups' }] });

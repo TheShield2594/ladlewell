@@ -70,6 +70,12 @@ describe('AI providers', () => {
 });
 
 describe('asking about a recipe', () => {
+	let provider: string;
+	beforeAll(() => {
+		provider = ai.saveProvider(null, { name: 'Asker', baseUrl: base, apiKey: 'k', model: 'asker', headers: {}, params: {}, timeoutSeconds: 30 })!;
+		ai.setTaskDefault('ask', provider);
+	});
+	afterAll(() => ai.deleteProvider(provider));
 	it('sends the recipe at the amounts on screen, the step, and only well-formed history', async () => {
 		const { askAboutRecipe, readHistory } = await import('./recipe-assistant');
 		const r = { name: 'Dal', servings: 2, ingredients: [{ quantity: 100, unit: 'g', food: 'lentils' }], steps: [{ text: 'Rinse.' }, { text: 'Simmer.' }], notes: [] } as unknown as import('$lib/types').Recipe;

@@ -13,7 +13,8 @@ const add = (name: string, foods: string[] = [], extra = {}) => saveRecipe({ nam
 add('Zucchini bread', ['zucchini', 'flour']);
 add('Crème brûlée', ['cream', 'egg']);
 add('Lemon chicken', ['chicken thighs', 'lemon'], { nutrition: { calories: '420 kcal', protein: '38 g' }, tags: ['Weeknight'] });
-add('Salad', ['lettuce'], { nutrition: { calories: '1,200 kJ', protein: '4g' } });
+add('Salad', ['lettuce'], { nutrition: { calories: '1,200 kJ', protein: '4g', fat: '.5 g' } });
+add('Sunday lunch', [], { description: 'Grandma’s roast, with gravy' });
 const find = (q: string, more = {}) => listRecipes(null, { q, fuzzy: true, sort: 'name', ...more });
 const names = (r: { items: { name: string }[] }) => r.items.map((i) => i.name);
 
@@ -31,6 +32,7 @@ describe('close spellings', () => {
 	it('forgives accents and word order, over name, food and tag', () => {
 		expect(names(find('creme brulee'))).toEqual(['Crème brûlée']);
 		expect(names(find('chicken lemon'))).toEqual(['Lemon chicken']);
+		expect(names(find('gravy roast'))).toEqual(['Sunday lunch']);
 		expect(names(find('weeknite chicken'))).toEqual(['Lemon chicken']);
 	});
 	it('keeps to what was typed when that finds something, or nothing is close', () => {
@@ -53,7 +55,9 @@ describe('nutrition limits', () => {
 		expect(by('maxCalories=300')).toEqual(['Salad']);
 		expect(by('minProtein=20')).toEqual(['Lemon chicken']);
 		expect(by('minProtein=20&maxCalories=300')).toEqual([]);
-		expect(by('maxCalories=x')).toHaveLength(4);
+		expect(by('maxFat=1')).toEqual(['Salad']);
+		expect(by('maxFat=0')).toEqual([]);
+		expect(by('maxCalories=x')).toHaveLength(5);
 	});
 	it('falls back to the estimate when foods say enough', () => {
 		expect(get<{ n: string | null }>("SELECT nutrients AS n FROM recipes WHERE name = 'Zucchini bread'")!.n).toBeNull();

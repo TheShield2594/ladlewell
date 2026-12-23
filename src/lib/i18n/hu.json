@@ -1247,5 +1247,6 @@
 	"Or read a PDF": "Vagy olvass be egy PDF-et",
 	"One recipe, up to 12 pages. You check everything before saving.": "Egy recept, legfeljebb 12 oldal. Mentés előtt mindent ellenőrizhetsz.",
 	"Text size: {n} of {total}": "Szövegméret: {n} / {total}",
-	"For {n}": "{n} adaghoz"
+	"For {n}": "{n} adaghoz",
+	"Pick the last day to repeat on.": "Válaszd ki az ismétlés utolsó napját."
 }

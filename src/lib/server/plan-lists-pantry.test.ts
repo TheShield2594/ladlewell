@@ -175,6 +175,8 @@ describe('a list’s version', () => {
 		expect(changed()).toBe(true);
 		shopping.addRecipeToList(list, soup.id);
 		expect(changed()).toBe(true);
+		run('UPDATE recipes SET name = ? WHERE id = ?', 'Soup, renamed', soup.id);
+		expect(changed()).toBe(true);
 		run('UPDATE shopping_lists SET name = ? WHERE id = ?', 'Saturday', list);
 		expect(changed()).toBe(true);
 		expect(changed()).toBe(false);

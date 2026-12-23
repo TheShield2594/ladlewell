@@ -1247,5 +1247,6 @@
 	"Or read a PDF": "Eller læs en PDF",
 	"One recipe, up to 12 pages. You check everything before saving.": "Én opskrift, op til 12 sider. Du kontrollerer alt, før du gemmer.",
 	"Text size: {n} of {total}": "Tekststørrelse: {n} af {total}",
-	"For {n}": "Til {n}"
+	"For {n}": "Til {n}",
+	"Pick the last day to repeat on.": "Vælg den sidste dag, det skal gentages."
 }

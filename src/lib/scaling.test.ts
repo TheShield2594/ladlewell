@@ -34,6 +34,10 @@ describe('repeating a meal', () => {
 	it('keeps the 31st at the end of shorter months', () => {
 		expect(repeatDates('2027-01-31', 'monthly', '2027-04-30')).toEqual(['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30']);
 	});
+	it('gives up on a day that doesn’t exist rather than counting forever', () => {
+		for (const bad of ['2027-13-01', '2027-02-30', '0000-00-00']) expect(repeatDates(bad, 'daily', '')).toEqual([bad]);
+		expect(repeatDates('9999-12-31', 'daily', '9999-12-31').length).toBeLessThanOrEqual(367);
+	});
 	it('always has the first day, and never more than a year', () => {
 		expect(repeatDates('2027-01-01', 'weekly', '2026-01-01')).toEqual(['2027-01-01']);
 		expect(repeatDates('2027-01-01', 'daily', '9999-01-01')).toHaveLength(367);

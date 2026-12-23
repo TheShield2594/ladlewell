@@ -1,4 +1,5 @@
 /** Mela, Cookmate, Cooklang and MealMaster. */
+import { createHash } from 'node:crypto';
 import { parse as parseHtml, type HTMLElement } from 'node-html-parser';
 import { cleanText, findTimer, parseDuration, parseIngredient, parseServings } from '$lib/parse';
 import type { Ingredient, Note, RecipeDraft, Step } from '$lib/types';
@@ -14,6 +15,27 @@ const isUrl = (s: unknown): s is string => typeof s === 'string' && /^https?:\/\
 const yieldOf = (v: unknown) => ({ servings: parseServings(v || null), yieldText: v && /\D/.test(String(v).trim()) ? String(v).trim() : null });
 const markdown = (s: string) => s.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/(\*\*|\*|__)(?=\S)(.+?)(?<=\S)\1/g, '$2').trim();
 const byExt = (files: Files, re: RegExp) => Object.keys(files).filter((k) => re.test(k));
+/** Two recipes in one file that would share an id: the later ones are numbered, so neither replaces the other. */
+function distinctly() {
+	const seen = new Map<string, number>();
+	return (id: string) => {
+		const n = (seen.get(id) ?? 0) + 1;
+		seen.set(id, n);
+		return n === 1 ? id : `${id} #${n}`;
+	};
+}
+/** Replace everything from `open` to the next `close`; an `open` that is never closed is left as it is. */
+function between(src: string, open: string, close: string, put: (inner: string) => string): string {
+	let out = '';
+	let at = 0;
+	for (;;) {
+		const from = src.indexOf(open, at);
+		const to = from < 0 ? -1 : src.indexOf(close, from + open.length);
+		if (to < 0) return out + src.slice(at);
+		out += src.slice(at, from) + put(src.slice(from + open.length, to));
+		at = to + close.length;
+	}
+}
 /** One bad file is reported and the rest still come over. */
 function* each(names: string[], read: (name: string) => Iterable<ImportItem>): Generator<ImportItem> {
 	for (const n of names) {
@@ -69,8 +91,10 @@ export function mela(files: Files): ImportBundle {
 
 /* ─────────────── Cookmate (My CookBook): an XML <cookbook> of <recipe>s, usually zipped with its photos ─────────────── */
 
-const COOKMATE = /<cookbook[\s>][\s\S]*<recipe[\s>]/i;
-export const looksLikeCookmate = (src: string) => COOKMATE.test(src);
+export const looksLikeCookmate = (src: string) => {
+	const at = src.search(/<cookbook[\s>]/i);
+	return at >= 0 && /<recipe[\s>]/i.test(src.slice(at));
+};
 const cookmateXml = (files: Files) => byExt(files, /\.xml$/i).find((k) => looksLikeCookmate(text(files[k])));
 export const isCookmate = (files: Files) => !!cookmateXml(files);
 
@@ -106,8 +130,9 @@ export function cookmateRecipe(el: HTMLElement): RecipeDraft {
 
 export function cookmate(files: Files): ImportBundle {
 	// The HTML reader takes any tag; self-closing ones have to be closed for it.
-	const src = text(files[cookmateXml(files)!]).replace(/<([a-z]+)\s*\/>/gi, '<$1></$1>').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+	const src = between(text(files[cookmateXml(files)!]).replace(/<([a-z]+)\s*\/>/gi, '<$1></$1>'), '<![CDATA[', ']]>', (inner) => inner);
 	const found = parseHtml(src, { lowerCaseTagName: true }).querySelectorAll('recipe');
+	const id = distinctly();
 	return {
 		source: 'cookmate',
 		recipes: found.map((el): ImportedRecipe => {
@@ -115,16 +140,16 @@ export function cookmate(files: Files): ImportBundle {
 			const path = cleanText(el.querySelector('imagepath')?.innerHTML ?? '');
 			const url = cleanText(el.querySelector('imageurl')?.innerHTML ?? '');
 			const file = path ? Object.keys(files).find((k) => basename(k) === basename(path)) : null;
-			return { externalId: draft.sourceUrl || draft.name, draft, image: file ? files[file] : isUrl(url) ? async () => (await import('../images')).fetchImage(url) : null };
+			return { externalId: id(draft.sourceUrl || draft.name), draft, image: file ? files[file] : isUrl(url) ? async () => (await import('../images')).fetchImage(url) : null };
 		})
 	};
 }
 
 /* ─────────────── Cooklang: https://cooklang.org/docs/spec/ ─────────────── */
 
-/** A quantity as Cooklang writes it: "2", "1/2", "=1" (never scaled), "2-3" (the lower), or words. */
+/** A quantity as Cooklang writes it: "2", "1/2", "2-3" (the lower), or words. */
 function amount(raw: string): { quantity: number | null; words: string } {
-	const s = raw.trim().replace(/^=\s*/, '');
+	const s = raw.trim();
 	const range = s.split(/\s*[-–]\s*/)[0];
 	const m = range.match(/^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/);
 	if (m && +m[3]) return { quantity: (m[1] ? +m[1] : 0) + +m[2] / +m[3], words: '' };
@@ -134,8 +159,8 @@ function amount(raw: string): { quantity: number | null; words: string } {
 
 // A name in several words ends at its {braces} (a timer's may be empty); without braces it is the one word
 // after the sign. A long name never holds another sign: in "@garlic and @onion{1}" the braces are the onion's.
-const NAMED = String.raw`([^@#~{}\n]*?)\{([^}]*)\}|([\p{L}\p{N}_-]+)`;
-const ITEM = new RegExp(String.raw`([@#~])([?&+-]*)(?:${NAMED})(?:\(([^)]*)\))?`, 'gu');
+const NAMED = String.raw`([^@#~{}\n]*?)\{([^{}]*)\}|([\p{L}\p{N}_-]+)`;
+const ITEM = new RegExp(String.raw`([@#~])([?&+-]*)(?:${NAMED})(?:\(([^()]*)\))?`, 'gu');
 
 export function cooklangRecipe(src: string, filename: string): RecipeDraft {
 	let body = src.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
@@ -145,7 +170,7 @@ export function cooklangRecipe(src: string, filename: string): RecipeDraft {
 		meta = parseFrontMatter(front[1]);
 		body = body.slice(front[0].length);
 	}
-	body = body.replace(/\[-[\s\S]*?-\]/g, '').replace(/^>>\s*([^:\n]+):\s*(.*)$/gm, (_, k, v) => { meta[k.trim()] = v.trim(); return ''; }).replace(/(^|[^-])--(?!-).*$/gm, '$1');
+	body = between(body, '[-', '-]', () => '').replace(/^>>\s*([^:\n]+):\s*(.*)$/gm, (_, k, v) => { meta[k.trim()] = v.trim(); return ''; }).replace(/(^|[^-])--(?!-).*$/gm, '$1');
 	const get = (...names: string[]) => {
 		const k = Object.keys(meta).find((x) => names.includes(x.toLowerCase()));
 		return k ? meta[k] : undefined;
@@ -164,7 +189,7 @@ export function cooklangRecipe(src: string, filename: string): RecipeDraft {
 		if (!raw) return;
 		const uses: number[] = [];
 		let seconds: number | null = null;
-		const said = raw.replace(ITEM, (_whole, sign: string, _mods: string, long: string | undefined, braces: string | undefined, short: string | undefined, prep: string | undefined) => {
+		const said = raw.replace(ITEM, (_whole, sign: string, mods: string, long: string | undefined, braces: string | undefined, short: string | undefined, prep: string | undefined) => {
 			const name = (long ?? short ?? '').trim();
 			const [q = '', unit = ''] = (braces ?? '').split('%').map((x) => x.trim());
 			if (sign === '#') { if (name) tools.push(name); return name; }
@@ -173,14 +198,16 @@ export function cooklangRecipe(src: string, filename: string): RecipeDraft {
 				seconds ??= findTimer(time);
 				return time || name;
 			}
-			const a = amount(q);
+			// "=" marks an amount that stays the same at any scale; ours all scale, so it is kept as words.
+			const fixed = q.startsWith('=') ? [q.replace(/^=\s*/, ''), unit].filter(Boolean).join(' ') : null;
+			const a = fixed == null ? amount(q) : { quantity: null, words: fixed };
 			const ref = /^\.{0,2}\//.test(name) ? basename(name) : null;
 			const food = ref ?? name;
 			const same = ingredients.findIndex((i) => i.food?.toLowerCase() === food.toLowerCase() && i.section === section && !q);
 			if (same >= 0) uses.push(same);
 			else {
 				uses.push(ingredients.length);
-				ingredients.push({ section, quantity: a.quantity, unit: unit || null, food, note: [a.words, prep].filter(Boolean).join(', ') || null, ...(ref ? { refName: ref } : {}) });
+				ingredients.push({ section, quantity: a.quantity, unit: (fixed == null && unit) || null, food, note: [a.words, prep, mods.includes('?') && 'optional'].filter(Boolean).join(', ') || null, ...(ref ? { refName: ref } : {}) });
 			}
 			return food;
 		});
@@ -304,8 +331,12 @@ export function mealMaster(src: string): ImportBundle {
 	return {
 		source: 'mealmaster',
 		recipes: starts.map((m, n): ImportItem => {
-			const draft = mealMasterRecipe(src.slice(m.index + m[0].length, starts[n + 1]?.index));
-			return draft.ingredients.length || draft.steps.length ? { externalId: `${draft.name}`, draft } : { failed: `${draft.name}: no ingredients or steps found` };
+			const card = src.slice(m.index + m[0].length, starts[n + 1]?.index);
+			const draft = mealMasterRecipe(card);
+			// These files hold thousands of cards from many cooks, and "Banana Bread" is in most of them: a card is
+			// known by what it says, not its title, so the same card met twice is still one recipe.
+			const print = createHash('sha256').update(card.replace(/\s+/g, ' ').trim()).digest('base64url').slice(0, 12);
+			return draft.ingredients.length || draft.steps.length ? { externalId: `${draft.name} ${print}`, draft } : { failed: `${draft.name}: no ingredients or steps found` };
 		})
 	};
 }

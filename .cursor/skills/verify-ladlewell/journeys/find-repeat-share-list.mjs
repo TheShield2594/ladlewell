@@ -86,13 +86,15 @@ export default async ({ page, step, shot, api, expect }) => {
   step('an item being edited is left alone until it is saved');
   await page.getByRole('button', { name: 'milk', exact: true }).click();
   await page.getByRole('textbox', { name: 'Item', exact: true }).fill('oat milk');
+  await other.getByRole('button', { name: 'Got milk' }).click();
+  await other.getByRole('button', { name: 'Put milk back' }).waitFor();
   await other.getByRole('textbox', { name: 'Add item' }).fill('bread');
   await other.keyboard.press('Enter');
   await page.waitForTimeout(5500); // longer than one round of asking
   expect((await page.getByRole('textbox', { name: 'Item', exact: true }).inputValue()) === 'oat milk', 'the edit is untouched');
   await page.getByRole('button', { name: 'Save' }).click();
   await page.getByRole('button', { name: 'Got bread' }).waitFor({ timeout: 12000 });
-  await page.getByRole('button', { name: 'Got oat milk' }).waitFor();
+  await page.getByRole('button', { name: 'Put oat milk back' }).waitFor();
   await other.close();
 
   step('a PDF becomes a draft to check');

@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { isIsoDate, isoDate } from '$lib/format';
+import { isIsoDate, isRealDay, isoDate } from '$lib/format';
 import { MEALS } from '$lib/types';
 import { findRecipeId } from '$lib/server/recipes';
 import { REPEATS, isRepeat } from '$lib/repeat';
@@ -20,7 +20,7 @@ export const GET = ({ url, locals }) => {
 /** POST {"date": "2026-12-24", "meal": "dinner", "recipe": "slug"} or {"date", "meal", "title": "Leftovers"}; repeat it with "repeat": "weekly", "until": "2027-03-31" */
 export const POST = async ({ request, locals }) => {
 	const b = await request.json().catch(() => ({}));
-	if (!isIsoDate(b.date)) throw error(400, 'date is YYYY-MM-DD');
+	if (!isRealDay(b.date)) throw error(400, 'date is YYYY-MM-DD');
 	const meal = b.meal ?? 'dinner';
 	if (!isMeal(meal)) throw error(400, `meal is one of ${MEALS.join(', ')}`);
 	const recipeId = b.recipe ? findRecipeId(String(b.recipe), locals.user!.householdId) : null;
@@ -29,7 +29,7 @@ export const POST = async ({ request, locals }) => {
 	const entry = { date: b.date, meal, recipeId, title: String(b.title ?? ''), note: String(b.note ?? ''), scale: Number(b.scale) || 1 };
 	if (b.repeat != null) {
 		if (!isRepeat(b.repeat)) throw error(400, `repeat is one of ${REPEATS.join(', ')}`);
-		if (!isIsoDate(b.until)) throw error(400, 'until is YYYY-MM-DD: the last day to repeat on');
+		if (!isRealDay(b.until) || b.until < b.date) throw error(400, 'until is YYYY-MM-DD: the last day to repeat on, not before date');
 		return json(addRepeatingMeal(locals.user!.householdId, locals.user!.id, entry, b.repeat, b.until), { status: 201 });
 	}
 	const id = addMeal(locals.user!.householdId, locals.user!.id, entry);

@@ -16,8 +16,10 @@
 	let shownList = '';
 	$effect(() => {
 		const next = data.items.map((i) => ({ ...i }));
+		// Someone in the middle of editing or dragging a row keeps it; this runs again when they're done.
+		const held = !!(editing || dragItem);
 		// A copy asked for before the last tap would undo it on screen; once the tap is sent, a newer one follows.
-		if (shownList === data.list.id && untrack(() => queue.size())) return;
+		if (shownList === data.list.id && (held || untrack(() => queue.size()))) return;
 		shownList = data.list.id;
 		items = next;
 	});

@@ -1247,5 +1247,6 @@
 	"Or read a PDF": "またはPDFを読み取る",
 	"One recipe, up to 12 pages. You check everything before saving.": "レシピ1つ、12ページまで。保存する前にすべて確認できます。",
 	"Text size: {n} of {total}": "文字の大きさ：{n}／{total}",
-	"For {n}": "{n}人分"
+	"For {n}": "{n}人分",
+	"Pick the last day to repeat on.": "繰り返しの最終日を選んでください。"
 }

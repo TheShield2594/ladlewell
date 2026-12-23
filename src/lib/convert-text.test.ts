@@ -17,6 +17,20 @@ describe('amounts inside a sentence', () => {
 		expect(m('until it reads 145°F inside')).toBe('until it reads 63 °C inside');
 		expect(u('sous vide at 54°C')).toBe('sous vide at 129 °F');
 	});
+	it('keeps the sign of a temperature below zero', () => {
+		expect(u('Freeze at -20°C')).toBe('Freeze at -4 °F');
+		expect(u('Freeze at −20 °C, or minus 18°C')).toBe('Freeze at -4 °F, or 0 °F');
+		expect(u('Keep at -20 to -10°C')).toBe('Keep at -4 – 14 °F');
+		expect(m('Bake 350-375°F')).toBe('Bake 180–190 °C');
+	});
+	it('converts every side of a tin', () => {
+		expect(m('Use a 9 × 13-inch tin')).toBe('Use a 23 × 33 cm tin');
+		expect(m('a 9x13x2" dish, or one 8-by-8-inch')).toBe('a 23 × 33 × 5 cm dish, or one 20 × 20 cm');
+		expect(u('a 20 x 30 cm tin')).toBe('a 8 × 12″ tin');
+		expect(u('two layers in 2 x 20cm tins')).toBe('two layers in 2 × 8″ tins');
+		expect(u('add 2 x 400 g tins of beans')).toBe('add 2 x 14 oz tins of beans');
+		for (const s of ['a 23 x 33 cm (9 x 13 inch) tin', 'a 9 x 13 inch (23 x 33 cm) tin']) for (const f of [m, u]) expect(f(s)).toBe(s);
+	});
 	it('converts amounts and tin sizes', () => {
 		expect(m('Stir in 2 cups of stock')).toBe('Stir in 475 ml of stock');
 		expect(m('Add 1 1/2 cups water and 8 oz pasta')).toBe('Add 355 ml water and 225 g pasta');

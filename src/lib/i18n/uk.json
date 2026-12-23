@@ -1247,5 +1247,6 @@
 	"Or read a PDF": "Або прочитати PDF",
 	"One recipe, up to 12 pages. You check everything before saving.": "Один рецепт, до 12 сторінок. Ви перевіряєте все перед збереженням.",
 	"Text size: {n} of {total}": "Розмір тексту: {n} з {total}",
-	"For {n}": "На {n}"
+	"For {n}": "На {n}",
+	"Pick the last day to repeat on.": "Виберіть останній день повторення."
 }

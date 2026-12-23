@@ -1247,5 +1247,6 @@
 	"Or read a PDF": "或读取 PDF",
 	"One recipe, up to 12 pages. You check everything before saving.": "一份食谱，最多 12 页。保存前你可以检查所有内容。",
 	"Text size: {n} of {total}": "文字大小：{n}/{total}",
-	"For {n}": "{n} 份"
+	"For {n}": "{n} 份",
+	"Pick the last day to repeat on.": "请选择重复的最后一天。"
 }

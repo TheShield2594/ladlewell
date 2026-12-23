@@ -51,7 +51,7 @@
 		<select class="select" bind:value={which} aria-label={t('Ingredient')}>{#each ingredients as i, n}<option value={n}>{foodFor(i.food, i.quantity, i.meta) || i.note}</option>{/each}</select>
 		<div class="row nowrap">
 			<input class="input" inputmode="decimal" autocomplete="off" bind:value={have} aria-label={t('Amount you have')} placeholder={asks.quantity ? String(Math.round(asks.quantity * 100) / 100) : ''} />
-			{#if asks.unit}<span>{unitFor(asks.unit, 2, chosen.meta)}</span>{/if}
+			{#if asks.unit}<span>{unitFor(asks.unit, 2, asks.unit === chosen.unit ? chosen.meta : undefined)}</span>{/if}
 			<button class="btn sm" disabled={!(decimal(have) > 0)}>{t('Set')}</button>
 		</div>
 	</form>

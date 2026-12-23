@@ -9,7 +9,7 @@ import { actionKey, fillUrl, recipeActions, runPostAction } from '$lib/server/re
 import { emit } from '$lib/server/webhooks';
 import { addRecipeToList, ensureList, lists } from '$lib/server/shopping';
 import { pantryUsage, usePantry } from '$lib/server/pantry';
-import { isIsoDate, isoDate } from '$lib/format';
+import { isRealDay, isoDate } from '$lib/format';
 import { aiEnabled } from '$lib/server/ai';
 import { isRepeat } from '$lib/repeat';
 import { addMeal, addRepeatingMeal, isMeal } from '$lib/server/mealplan';
@@ -105,10 +105,14 @@ export const actions = {
 		const f = await request.formData();
 		const date = f.get('date');
 		const meal = f.get('meal') ?? 'dinner';
-		if (!isIsoDate(date) || !isMeal(meal)) return fail(400);
+		if (!isRealDay(date) || !isMeal(meal)) return fail(400);
 		const entry = { date, meal, recipeId: recipeFor(locals, params.slug).id, scale: Number(f.get('scale') ?? 1) || 1 };
 		const repeat = f.get('repeat');
-		if (isRepeat(repeat)) return { planned: date, times: addRepeatingMeal(locals.user!.householdId, locals.user!.id, entry, repeat, String(f.get('until') ?? '')).count };
+		if (isRepeat(repeat)) {
+			const until = f.get('until');
+			if (!isRealDay(until) || until < date) return fail(400, { error: translate(locals.locale, 'Pick the last day to repeat on.') });
+			return { planned: date, times: addRepeatingMeal(locals.user!.householdId, locals.user!.id, entry, repeat, until).count };
+		}
 		addMeal(locals.user!.householdId, locals.user!.id, entry);
 		return { planned: date, times: 1 };
 	},

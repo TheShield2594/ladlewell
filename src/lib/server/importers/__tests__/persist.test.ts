@@ -74,4 +74,14 @@ describe('running an import', () => {
 		expect(p).toMatchObject({ created: 1, failed: 2, updated: 0 });
 		expect(get<{ log: string }>("SELECT log FROM imports WHERE id = 'imp'")!.log).toContain('Couldn’t read e.txt');
 	});
+
+	it('works out a recipe again once the recipe it uses has arrived', async () => {
+		const items = [
+			recipe('pie', { draft: { name: 'Pie', ingredients: [{ food: 'the filling', refName: 'Custard' }], steps: [] } }),
+			recipe('custard', { draft: { name: 'Custard', ingredients: [{ food: 'milk' }], steps: [] } })
+		];
+		const p = { created: 0, updated: 0, skipped: 0, failed: 0, images: 0, mealPlan: 0, shoppingItems: 0, pantry: 0 };
+		await applyBundle('imp', { source: 'paprika', recipes: items }, user, { duplicates: 'skip', includeMealPlan: false, includePantry: false, includeShopping: false }, p);
+		expect(get<{ allergens: string }>("SELECT allergens FROM recipes WHERE name = 'Pie'")!.allergens).toContain('milk');
+	});
 });

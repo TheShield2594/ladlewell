@@ -87,7 +87,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Random recipe | ✅ | Avoids recent meals; matches a category named after the meal when there is one |
 | Meal-plan rules | ✅ | Day and/or meal → categories or tags; used by shuffle and "Fill the week" |
 | Drag to move | ✅ | |
-| Repeating meals | ✅ | Not in the fork. Daily, weekly, every two weeks or monthly until a day you pick (a year at most); each can be moved or removed alone, or with all later ones |
+| Repeating meals | ✅ | Not in the fork. Daily, weekly, every two weeks or monthly until a day you pick (a year at most); each can be moved or removed alone, or removed with all later ones |
 | Add the week to a shopping list | ✅ | Skips pantry items |
 | "Tonight" and "This week" on home | ✅ | |
 | iCal feed | ✅ | Private link in Settings |

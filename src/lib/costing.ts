@@ -133,7 +133,7 @@ export function positive(v: unknown): number | null {
 
 /** "350 kcal", "1.2 g", "1 464 kJ" as a number in the nutrient's own unit, or null. */
 export function nutrientValue(k: Nutrient, v: unknown): number | null {
-	const m = String(v ?? '').replace(/(\d)[\s\u00a0](?=\d{3}(?!\d))/g, '$1').replace(/(\d),(?=\d{3}(?!\d))/g, '$1').match(/(\d+(?:[.,]\d+)?)\s*(kcal|kj|cal|mg|mcg|µg|g)?/i);
+	const m = String(v ?? '').replace(/(\d)[\s\u00a0](?=\d{3}(?!\d))/g, '$1').replace(/(\d),(?=\d{3}(?!\d))/g, '$1').match(/(\d+(?:[.,]\d+)?|[.,]\d+)\s*(kcal|kj|cal|mg|mcg|µg|g)?/i);
 	if (!m) return null;
 	const n = parseFloat(m[1].replace(',', '.'));
 	const unit = m[2]?.toLowerCase();

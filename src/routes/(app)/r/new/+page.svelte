@@ -4,6 +4,7 @@
 	import RecipeEditor from '$lib/components/RecipeEditor.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import type { RecipeDraft } from '$lib/types';
+	import { MAX_PDF_BYTES } from '$lib/limits';
 	import { t } from '$lib/i18n';
 
 	let { data, form: rawForm } = $props();
@@ -77,7 +78,8 @@
 		<form method="POST" action="?/pdf" enctype="multipart/form-data" use:enhance={busyEnhance} class="card pane stack" style="margin-top:16px">
 			<h2>{t('Or read a PDF')}</h2>
 			<p class="muted">{t('One recipe, up to 12 pages. You check everything before saving.')}</p>
-			<input class="input" type="file" name="pdf" aria-label={t('Or read a PDF')} accept="application/pdf,.pdf" required />
+			<input class="input" type="file" name="pdf" aria-label={t('Or read a PDF')} accept="application/pdf,.pdf" required
+				onchange={(e) => { const el = e.currentTarget; el.setCustomValidity((el.files?.[0]?.size ?? 0) > MAX_PDF_BYTES ? t('That PDF is too long to be one recipe.') : ''); el.reportValidity(); }} />
 			<div class="row">
 				<button class="btn solid" disabled={busy}>{busy ? t('Reading…') : t('Read it')}</button>
 				{#if data.ai}<button class="btn" name="ai" value="1" disabled={busy}><Icon name="sparkle" size={16} /> {t('Tidy with AI')}</button>{/if}

@@ -8,6 +8,8 @@ import { fetchImage } from '$lib/server/images';
 import { handleRecipeForm } from '$lib/server/recipe-form';
 import { startImport } from '$lib/server/importers';
 import { parseRecipeText } from '$lib/server/text-recipe';
+import { limitBody } from '$lib/server/body-limit';
+import { MAX_PDF_BYTES } from '$lib/limits';
 import { PdfError, pdfToText, type PdfProblem } from '$lib/server/pdf-text';
 import { localT } from '$lib/i18n/core';
 import { form } from '$lib/server/form';
@@ -127,8 +129,11 @@ export const actions = {
 		return { tab: 'manual', draft: fromPaste(text) };
 	},
 	pdf: async ({ request, locals }) => {
-		const f = await form(request);
 		const t = localT(locals);
+		// Turned away before it is read into memory; the extra is the form around the file.
+		const limited = limitBody(request, MAX_PDF_BYTES + 64 * 1024);
+		if (!limited) return fail(413, { tab: 'text', error: t('That PDF is too long to be one recipe.') });
+		const f = await form(limited);
 		const file = f.files('pdf')[0];
 		if (!file?.size) return fail(400, { tab: 'text', error: t('Choose a file.') });
 		const why: Record<PdfProblem, string> = {

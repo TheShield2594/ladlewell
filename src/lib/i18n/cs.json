@@ -1247,5 +1247,6 @@
 	"Or read a PDF": "Nebo načíst PDF",
 	"One recipe, up to 12 pages. You check everything before saving.": "Jeden recept, nejvýše 12 stran. Před uložením vše zkontrolujete.",
 	"Text size: {n} of {total}": "Velikost textu: {n} z {total}",
-	"For {n}": "Pro {n}"
+	"For {n}": "Pro {n}",
+	"Pick the last day to repeat on.": "Vyberte poslední den opakování."
 }

@@ -114,6 +114,13 @@ export function slugify(s: string): string {
 /** A day written as YYYY-MM-DD (the shape dates travel in; not a check that the day exists). */
 export const isIsoDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
+/** Whether a value is a day the calendar has: 2027-02-30 and 2027-13-01 aren't. */
+export const isRealDay = (s: unknown): s is string => {
+	if (!isIsoDate(s)) return false;
+	const d = new Date(s + 'T12:00:00');
+	return !Number.isNaN(d.getTime()) && isoDate(d) === s;
+};
+
 export function isoDate(d: Date): string {
 	const y = d.getFullYear();
 	const m = String(d.getMonth() + 1).padStart(2, '0');

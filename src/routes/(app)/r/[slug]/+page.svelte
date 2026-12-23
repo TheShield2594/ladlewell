@@ -30,7 +30,8 @@
 	const slug = $derived(r.slug);
 	let factor = $state(1);
 	// Kept in the address, so coming back from cook mode or a link from the meal plan shows the same amounts.
-	$effect(() => { void slug; factor = scaleFromHash(location.hash); });
+	const readScale = () => { factor = scaleFromHash(location.hash); };
+	$effect(() => { void slug; readScale(); });
 	function setScale(n: number) {
 		factor = cleanScale(n);
 		const u = new URL(location.href);
@@ -91,6 +92,8 @@
 	const money = (v: number) => formatMoney(v, data.currency, locale());
 	const mealLabel = (m: string): string => ({ breakfast: t('Breakfast'), lunch: t('Lunch'), dinner: t('Dinner'), side: t('Side'), dessert: t('Dessert'), snack: t('Snack'), drink: t('Drink') } as Record<string, string>)[m] ?? m;
 </script>
+
+<svelte:window onhashchange={readScale} />
 
 <svelte:head><title>{r.name} · Ladlewell</title></svelte:head>
 

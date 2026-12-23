@@ -5,7 +5,7 @@
 	import type { Person } from '$lib/server/people';
 	import { ALLERGENS, DIETS, type Allergen, type Diet } from '$lib/diet';
 	import { allergenLabel, dietLabel } from '$lib/diet-labels';
-	import { NUTRIENTS, limitParam, nutrientUnit, type Nutrient, type NutrientLimits } from '$lib/costing';
+	import { NUTRIENTS, limitParam, nutrientUnit, positive, type Nutrient, type NutrientLimits } from '$lib/costing';
 	import { nutrientLabel } from '$lib/nutrient-labels';
 
 	type Kind = 'category' | 'tag' | 'tool' | 'food';
@@ -158,7 +158,7 @@
 			<div class="limits">
 				{#each LIMITS as [side, k] (side + k)}
 					<label class="field"><span>{limitLabel(side, k)} ({nutrientUnit(k)})</span>
-						<input class="input" type="number" min="0" step="any" inputmode="decimal" value={filters.nutrition[k]?.[side] ?? ''} onchange={(e) => onparam(limitParam(side, k), Number(e.currentTarget.value) > 0 ? e.currentTarget.value : null)} />
+						<input class="input" type="number" min="0" step="any" inputmode="decimal" value={filters.nutrition[k]?.[side] ?? ''} onchange={(e) => onparam(limitParam(side, k), positive(e.currentTarget.value) == null ? null : e.currentTarget.value)} />
 					</label>
 				{/each}
 			</div>

@@ -27,9 +27,9 @@
 			if (!res.ok || !body?.answer) throw new Error(body?.message ?? '');
 			turns.push({ role: 'assistant', content: body.answer });
 		} catch (e) {
-			// The question goes back in the box, to send again.
+			// The question goes back in the box to send again, unless the next one is being typed there.
 			turns = history;
-			question = q;
+			question ||= q;
 			error = e instanceof TypeError ? t('You’re offline.') : (e as Error).message || t('Something went wrong.');
 		}
 		busy = false;

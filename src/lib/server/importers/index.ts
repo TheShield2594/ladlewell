@@ -4,6 +4,7 @@ import { recipeWhere } from '../recipe-filter';
 import { removeImage } from '../images';
 import { emit } from '../webhooks';
 import { createList } from '../shopping';
+import { refreshProfile } from '../diet';
 import { invalidate as invalidateFoods } from '../foods';
 import { isFailure, type ImportBundle, type ImportOptions, type ImportedRecipe } from './types';
 import { isZip, isGzip, json, text, unzip, type Files } from './zip';
@@ -275,13 +276,17 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 		if (n % 10 === 0) save(importId, p);
 	}
 	const visible = recipeWhere({ visibleTo: householdOf(userId) });
+	const linked = new Set<string>();
 	for (const [rid, pos, key] of pendingRefs) {
-		run(
+		const { changes } = run(
 			`UPDATE recipe_ingredients SET ref_recipe_id = (SELECT r.id FROM recipes r WHERE (r.slug = ? OR r.name = ? COLLATE NOCASE) AND r.id != ? AND ${visible.sql} LIMIT 1)
 			 WHERE recipe_id = ? AND position = ? AND ref_recipe_id IS NULL`,
 			key, key, rid, ...visible.params, rid, pos
 		);
+		if (changes) linked.add(rid);
 	}
+	// Their diet and nutrition were worked out before the recipes they use were there.
+	for (const rid of linked) refreshProfile(rid);
 	save(importId, p);
 	log(importId, `✓ ${p.created} new, ${p.updated} updated, ${p.skipped} already here, ${p.images} photos`);
 
