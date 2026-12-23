@@ -1,4 +1,5 @@
 import { dietsWithin, isAllergen } from '$lib/diet';
+import { NUTRIENTS, type NutrientLimits } from '$lib/costing';
 
 /**
  * Which recipes match: the one place that turns a filter into SQL on recipes `r`.
@@ -37,6 +38,8 @@ const MINUTES = 'coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes, r.co
 export interface RecipeFilter {
 	/** Text to find in the name, description, ingredient lines or term names */
 	q?: string | null;
+	/** Words that must each be found somewhere, any spelling in a group counting for it (see fuzzy.ts) */
+	words?: string[][];
 	/** Term slugs and food names. A recipe matches with any of a kind's values; all of them with that kind's *All flag, or requireAll */
 	categories?: string[];
 	tags?: string[];
@@ -65,6 +68,8 @@ export interface RecipeFilter {
 	diet?: import('$lib/diet').Diet;
 	/** Allergens a recipe must not have */
 	without?: string[];
+	/** Nutrition per serving within these limits; recipes whose nutrition isn't known never match */
+	nutrition?: NutrientLimits;
 	/** Recipes in the trash instead of the library. Without it (in any of the filters) trashed recipes never match */
 	trashed?: boolean;
 }
@@ -82,6 +87,10 @@ function conditions(f: RecipeFilter, where: string[], params: unknown[]) {
 	if (q) {
 		where.push(SEARCH);
 		params.push(...Array(5).fill(`%${q}%`));
+	}
+	for (const group of f.words ?? []) {
+		where.push('(' + (group.map(() => SEARCH).join(' OR ') || '0') + ')');
+		for (const w of group) params.push(...Array(5).fill(`%${w.replace(/[%_]/g, '')}%`));
 	}
 	for (const [kind, values, all] of [
 		['category', f.categories, f.categoriesAll],
@@ -127,6 +136,11 @@ function conditions(f: RecipeFilter, where: string[], params: unknown[]) {
 	if (without.length) {
 		where.push(`NOT EXISTS (SELECT 1 FROM json_each(r.allergens) a WHERE a.value IN (${placeholders(without.length)}))`);
 		params.push(...without);
+	}
+	for (const k of NUTRIENTS) {
+		const { min, max } = f.nutrition?.[k] ?? {};
+		if (min != null) { where.push(`json_extract(r.nutrients, '$.${k}') >= ?`); params.push(min); }
+		if (max != null) { where.push(`json_extract(r.nutrients, '$.${k}') <= ?`); params.push(max); }
 	}
 	if (f.publicOnly) where.push(PUBLIC_RECIPE);
 	if (f.visibleTo) {

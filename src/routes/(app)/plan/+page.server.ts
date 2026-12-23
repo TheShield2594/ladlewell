@@ -1,11 +1,12 @@
 import { fail } from '@sveltejs/kit';
 import { ensureList, lists } from '$lib/server/shopping';
-import { isIsoDate, isoDate } from '$lib/format';
+import { isIsoDate, isRealDay, isoDate } from '$lib/format';
 import { findRecipeId, hasRecipes, listRecipeFoods, listTerms } from '$lib/server/recipes';
 import { allHouseholds } from '$lib/server/households';
+import { isRepeat } from '$lib/repeat';
 import { translate } from '$lib/i18n/core';
 import {
-	addMeal, addMealRule, addWeekToList, fillWeek, isMeal, mealRules, moveMeal, planEntries, planRandomMeal, removeMeal, removeMealRule, ruleIsEmpty, splitFoods, weekDays
+	addMeal, addMealRule, addRepeatingMeal, addWeekToList, fillWeek, isMeal, mealRules, moveMeal, planEntries, planRandomMeal, removeMeal, removeMealRule, removeMealSeries, ruleIsEmpty, splitFoods, weekDays
 } from '$lib/server/mealplan';
 
 /** The Monday of the week a date is in (today's week by default), as YYYY-MM-DD. */
@@ -33,12 +34,19 @@ export const actions = {
 		const f = await request.formData();
 		const date = f.get('date');
 		const meal = f.get('meal') ?? 'dinner';
-		if (!isIsoDate(date) || !isMeal(meal)) return fail(400);
+		if (!isRealDay(date) || !isMeal(meal)) return fail(400);
 		const recipe = String(f.get('recipe') ?? '');
 		const recipeId = recipe ? findRecipeId(recipe, locals.user!.householdId) : null;
 		const title = String(f.get('title') ?? '').trim();
 		if (!recipeId && !title) return fail(400, { error: t('Pick a recipe or write a note.') });
-		addMeal(locals.user!.householdId, locals.user!.id, { date, meal, recipeId, title });
+		const repeat = f.get('repeat');
+		const entry = { date, meal, recipeId, title };
+		if (isRepeat(repeat)) {
+			const until = f.get('until');
+			if (!isRealDay(until) || until < date) return fail(400, { error: t('Pick the last day to repeat on.') });
+			return { repeated: addRepeatingMeal(locals.user!.householdId, locals.user!.id, entry, repeat, until).count };
+		}
+		addMeal(locals.user!.householdId, locals.user!.id, entry);
 	},
 	random: async ({ request, locals }) => {
 		const t = (key: string) => translate(locals.locale, key); // named t so scripts/i18n.mjs extracts the keys
@@ -79,6 +87,9 @@ export const actions = {
 	},
 	remove: async ({ request, locals }) => {
 		removeMeal(locals.user!.householdId, String((await request.formData()).get('id')));
+	},
+	removeSeries: async ({ request, locals }) => {
+		removeMealSeries(locals.user!.householdId, String((await request.formData()).get('id')));
 	},
 	shop: async ({ request, locals }) => {
 		const f = await request.formData();

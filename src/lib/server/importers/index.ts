@@ -4,6 +4,7 @@ import { recipeWhere } from '../recipe-filter';
 import { removeImage } from '../images';
 import { emit } from '../webhooks';
 import { createList } from '../shopping';
+import { refreshProfile } from '../diet';
 import { invalidate as invalidateFoods } from '../foods';
 import { isFailure, type ImportBundle, type ImportOptions, type ImportedRecipe } from './types';
 import { isZip, isGzip, json, text, unzip, type Files } from './zip';
@@ -11,6 +12,7 @@ import { isMealieBackup, looksLikeMealieRecipe, mealieBackup, mealieExport, meal
 import { isNextcloud, nextcloud, schemaJson } from './schemaorg';
 import { csv, isPaprika, isTandoor, paprika, tandoor } from './others';
 import { chowdown, cookn, copyMeThat, isChowdown, isCookn, isCopyMeThat, isMyRecipeBox, isRecipeKeeper, myRecipeBox, recipeKeeper } from './more';
+import { cooklang, cookmate, isCooklang, isCookmate, isMealMaster, isMela, looksLikeCookmate, mealMaster, mela } from './notes';
 
 export { mealieApi } from './mealie';
 
@@ -29,6 +31,10 @@ export const SOURCE_LABELS: Record<string, string> = {
 	recipekeeper: 'Recipe Keeper',
 	myrecipebox: 'My Recipe Box',
 	cookn: "Cook'n",
+	mela: 'Mela',
+	cookmate: 'Cookmate',
+	cooklang: 'Cooklang',
+	mealmaster: 'MealMaster',
 	ladlewell: 'Ladlewell export'
 };
 
@@ -54,6 +60,9 @@ const ZIP_SOURCES: Source[] = [
 	{ detect: isCookn, open: cookn },
 	{ detect: isTandoor, open: tandoor },
 	{ detect: isChowdown, open: chowdown },
+	{ detect: isMela, open: mela },
+	{ detect: isCooklang, open: cooklang },
+	{ detect: isCookmate, open: cookmate },
 	recipeKeeperSource,
 	copyMeThatSource,
 	{ detect: (files) => !!myRecipeBoxCsv(files), open: (files) => myRecipeBox(text(files[myRecipeBoxCsv(files)!])) }
@@ -71,7 +80,11 @@ export function openFile(bytes: Uint8Array, filename: string, opts: { userEmail?
 		return (ZIP_SOURCES.find((s) => s.detect(files))?.open ?? mealieExport)(files, opts);
 	}
 	if (isGzip(bytes) && name.endsWith('.paprikarecipe')) return paprika({ [filename]: bytes });
+	if (name.endsWith('.melarecipe')) return mela({ [filename]: bytes });
+	if (name.endsWith('.cook')) return cooklang({ [filename]: bytes });
 	const t = text(bytes).trim();
+	if (isMealMaster(t)) return mealMaster(plainText(bytes));
+	if (looksLikeCookmate(t)) return cookmate({ 'cookbook.xml': bytes });
 	if (/\.html?$/.test(name) || /^<(!doctype|html)/i.test(t)) {
 		const files: Files = { [filename]: bytes };
 		const source = HTML_SOURCES.find((s) => s.detect(files));
@@ -84,11 +97,20 @@ export function openFile(bytes: Uint8Array, filename: string, opts: { userEmail?
 	try {
 		data = json(bytes);
 	} catch {
-		throw new Error("That file isn't a format Ladlewell recognises (zip, JSON or CSV).");
+		throw new Error("That file isn't a format Ladlewell recognises (zip, JSON, CSV or one of the apps listed on the Import page).");
 	}
 	const first = Array.isArray(data) ? data[0] : data;
 	if (looksLikeMealieRecipe(first)) return mealieJson(data);
 	return schemaJson(data);
+}
+
+/** Text from before UTF-8 was everywhere, as old MealMaster collections are. */
+function plainText(bytes: Uint8Array): string {
+	try {
+		return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+	} catch {
+		return new TextDecoder('windows-1252').decode(bytes);
+	}
 }
 
 function ladlewellExport(files: Files): ImportBundle {
@@ -254,13 +276,17 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 		if (n % 10 === 0) save(importId, p);
 	}
 	const visible = recipeWhere({ visibleTo: householdOf(userId) });
+	const linked = new Set<string>();
 	for (const [rid, pos, key] of pendingRefs) {
-		run(
+		const { changes } = run(
 			`UPDATE recipe_ingredients SET ref_recipe_id = (SELECT r.id FROM recipes r WHERE (r.slug = ? OR r.name = ? COLLATE NOCASE) AND r.id != ? AND ${visible.sql} LIMIT 1)
 			 WHERE recipe_id = ? AND position = ? AND ref_recipe_id IS NULL`,
 			key, key, rid, ...visible.params, rid, pos
 		);
+		if (changes) linked.add(rid);
 	}
+	// Their diet and nutrition were worked out before the recipes they use were there.
+	for (const rid of linked) refreshProfile(rid);
 	save(importId, p);
 	log(importId, `✓ ${p.created} new, ${p.updated} updated, ${p.skipped} already here, ${p.images} photos`);
 

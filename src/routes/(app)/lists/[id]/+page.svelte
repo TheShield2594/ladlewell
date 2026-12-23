@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { t } from '$lib/i18n';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
@@ -13,7 +13,16 @@
 	let { data, form } = $props();
 	type Item = (typeof data.items)[number];
 	let items = $state<Item[]>([]);
-	$effect(() => { items = data.items.map((i) => ({ ...i })); });
+	let shownList = '';
+	$effect(() => {
+		const next = data.items.map((i) => ({ ...i }));
+		// Someone in the middle of editing or dragging a row keeps it; this runs again when they're done.
+		const held = !!(editing || dragItem);
+		// A copy asked for before the last tap would undo it on screen; once the tap is sent, a newer one follows.
+		if (shownList === data.list.id && (held || untrack(() => queue.size()))) return;
+		shownList = data.list.id;
+		items = next;
+	});
 	let text = $state('');
 	let online = $state(true);
 	let pending = $state(0);
@@ -64,9 +73,22 @@
 		addEventListener('online', on);
 		addEventListener('offline', off);
 		const timer = setInterval(() => queue.flush(), 15000);
+		/** Nothing here that a fresh copy of the list would get in the way of. */
+		const idle = () => !queue.size() && !editing && !ordering && !dragItem && !document.activeElement?.closest('.title-form');
+		// While the list is open, someone else's ticks and additions show up within a few seconds.
+		let asking = false;
+		const live = setInterval(async () => {
+			if (asking || document.visibilityState === 'hidden' || !navigator.onLine || !idle()) return;
+			asking = true;
+			try {
+				const id = data.list.id;
+				const res = await fetch(`/api/lists/${id}/version`, { cache: 'no-store' });
+				if (res.ok && (await res.json()).version !== data.version && id === data.list.id && idle()) await invalidateAll();
+			} catch { /* offline: the next one may get through */ } finally { asking = false; }
+		}, 4000);
 		// Someone else may have shopped or added things meanwhile; never over changes still waiting to be sent.
-		const stop = onReturn(() => { if (!queue.size() && !editing && !ordering) void invalidateAll(); });
-		return () => { stop(); removeEventListener('online', on); removeEventListener('offline', off); clearInterval(timer); };
+		const stop = onReturn(() => { if (idle()) void invalidateAll(); });
+		return () => { stop(); removeEventListener('online', on); removeEventListener('offline', off); clearInterval(timer); clearInterval(live); };
 	});
 
 	function toggle(i: Item) {
@@ -206,7 +228,7 @@
 							</form>
 						</li>
 					{:else}
-						<li draggable="true" ondragstart={() => (dragItem = i)} ondragover={(e) => e.preventDefault()}
+						<li draggable="true" ondragstart={() => (dragItem = i)} ondragend={() => (dragItem = null)} ondragover={(e) => e.preventDefault()}
 							ondrop={() => { if (dragItem && dragItem !== i && (dragItem.aisle ?? 'Other') === aisle) move(dragItem, i); dragItem = null; }}>
 							<button class="tick hit" onclick={() => toggle(i)} aria-label={t('Got {food}', { food: i.food })}></button>
 							<button class="what serif plain" onclick={() => startEdit(i)} title={t('Edit')}>{foodFor(i.food, i.quantity, i.meta)}{#if i.note}<span class="muted small">, {i.note}</span>{/if}</button>

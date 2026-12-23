@@ -8,6 +8,9 @@ import { fetchImage } from '$lib/server/images';
 import { handleRecipeForm } from '$lib/server/recipe-form';
 import { startImport } from '$lib/server/importers';
 import { parseRecipeText } from '$lib/server/text-recipe';
+import { limitBody } from '$lib/server/body-limit';
+import { MAX_PDF_BYTES } from '$lib/limits';
+import { PdfError, pdfToText, type PdfProblem } from '$lib/server/pdf-text';
 import { localT } from '$lib/i18n/core';
 import { form } from '$lib/server/form';
 import { sharedImport } from '$lib/share-target';
@@ -124,6 +127,27 @@ export const actions = {
 			}
 		}
 		return { tab: 'manual', draft: fromPaste(text) };
+	},
+	pdf: async ({ request, locals }) => {
+		const t = localT(locals);
+		// Turned away before it is read into memory; the extra is the form around the file.
+		const limited = limitBody(request, MAX_PDF_BYTES + 64 * 1024);
+		if (!limited) return fail(413, { tab: 'text', error: t('That PDF is too long to be one recipe.') });
+		const f = await form(limited);
+		const file = f.files('pdf')[0];
+		if (!file?.size) return fail(400, { tab: 'text', error: t('Choose a file.') });
+		const why: Record<PdfProblem, string> = {
+			unreadable: t('That file couldn’t be read as a PDF.'),
+			locked: t('That PDF is locked with a password.'),
+			scan: t('That PDF is a picture of a page, with no text in it. Take a screenshot and use “From a photo” instead.'),
+			long: t('That PDF is too long to be one recipe.')
+		};
+		try {
+			const text = await pdfToText(new Uint8Array(await file.arrayBuffer()));
+			return { tab: 'manual', draft: f.text('ai') === '1' ? await recipeFromText(text) : parseRecipeText(text) };
+		} catch (e) {
+			return fail(400, { tab: 'text', error: e instanceof PdfError ? why[e.problem] : (e as Error).message });
+		}
 	},
 	photo: async ({ request, locals }) => {
 		const f = await form(request);

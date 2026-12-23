@@ -4,7 +4,10 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Plate from '$lib/components/Plate.svelte';
 	import TimerSheet from '$lib/components/TimerSheet.svelte';
-	import { formatClock, formatMinutes, ingredientColumns, substitutesOf } from '$lib/format';
+	import RecipeAssistant from '$lib/components/RecipeAssistant.svelte';
+	import { formatClock, formatMinutes, formatQuantity, ingredientColumns, substitutesOf, type UnitSystem } from '$lib/format';
+	import { convertText } from '$lib/convert-text';
+	import { scaleFromHash, withScale } from '$lib/scaling';
 	import { t, locale } from '$lib/i18n';
 	import { page } from '$app/state';
 	import { overlay } from '$lib/overlay';
@@ -15,7 +18,18 @@
 	const steps = $derived(r.steps.length ? r.steps : [{ text: t('This recipe has no written method yet.'), timerSeconds: null, section: null }]);
 
 	let step = $state(Math.min(data.startStep, steps.length - 1));
-	let panel = $state<'' | 'ingredients' | 'steps'>('');
+	// The amounts and units chosen on the recipe's page hold here too. Both live in the browser: the scale after
+	// the # in the address, so a copy of this page saved for offline serves any of them.
+	let factor = $state(1);
+	let units = $state<UnitSystem>('original');
+	const scale = $derived(r.settings.disableAmounts ? 1 : factor);
+	const SIZES = [1, 1.25, 1.55];
+	let size = $state(0);
+	function nextSize() {
+		size = (size + 1) % SIZES.length;
+		try { localStorage.setItem('cookText', String(size)); } catch { /* private mode: it holds until you leave */ }
+	}
+	let panel = $state<'' | 'ingredients' | 'ask'>('');
 	let sheet = $state(false);
 	let now = $state(Date.now());
 
@@ -100,7 +114,7 @@
 	 */
 	async function notify(body: string) {
 		if (!('Notification' in window) || Notification.permission !== 'granted') return;
-		const opts: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = { body, icon: page.data.icons?.i192 ?? '/icons/icon-192.png', tag: `${r.slug}:${body}`, renotify: true, data: { url: location.pathname + location.search }, vibrate: [200, 100, 200] };
+		const opts: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = { body, icon: page.data.icons?.i192 ?? '/icons/icon-192.png', tag: `${r.slug}:${body}`, renotify: true, data: { url: location.pathname + location.search + location.hash }, vibrate: [200, 100, 200] };
 		try {
 			const reg = await navigator.serviceWorker?.getRegistration();
 			if (reg) return await reg.showNotification(r.name, opts);
@@ -166,6 +180,11 @@
 	/** Read out by a screen reader when a timer ends, alongside the chime. */
 	let announce = $state('');
 	onMount(() => {
+		factor = scaleFromHash(location.hash);
+		try {
+			units = (localStorage.getItem('units') as UnitSystem) || 'original';
+			size = Math.min(SIZES.length - 1, Math.max(0, Number(localStorage.getItem('cookText')) || 0));
+		} catch { /* private mode: as written */ }
 		restoreTimers();
 		// A timer that was already running needs a tap before its chime can sound; the first one anywhere will do.
 		const wakeSound = () => { if (timers.length) readySound(); };
@@ -213,10 +232,11 @@
 
 <svelte:head><title>{t('Cooking')} · {r.name}</title></svelte:head>
 
-<main id="main" class="cook" ontouchstart={touchStart} ontouchend={touchEnd}>
+<main id="main" class="cook" style:--text-scale={SIZES[size]} ontouchstart={touchStart} ontouchend={touchEnd}>
 	<header class="bar">
-		<a class="icon-btn" href="/r/{r.slug}" onclick={goBack} aria-label={t('Leave cook mode')}><Icon name="back" size={22} /></a>
+		<a class="icon-btn" href={withScale(`/r/${r.slug}`, scale)} onclick={goBack} aria-label={t('Leave cook mode')}><Icon name="back" size={22} /></a>
 		<h1 class="serif">{r.name}</h1>
+		<button class="icon-btn aa serif" onclick={nextSize} aria-label={t('Text size: {n} of {total}', { n: size + 1, total: SIZES.length })}>Aa</button>
 		<button class="icon-btn" onclick={() => (panel = panel === 'ingredients' ? '' : 'ingredients')} aria-label={t('Ingredients')}><Icon name="list" size={22} /></button>
 	</header>
 
@@ -238,8 +258,10 @@
 
 	<div class="chips">
 		{#if steps[step].timerSeconds}<span class="chip"><Icon name="clock" size={17} />{formatMinutes(Math.round(steps[step].timerSeconds! / 60), locale()) || `${steps[step].timerSeconds}s`}</span>{/if}
-		{#if r.cookTemp}<span class="chip"><Icon name="thermo" size={17} />{r.cookTemp}</span>{/if}
+		{#if r.cookTemp}<span class="chip"><Icon name="thermo" size={17} />{convertText(r.cookTemp, units)}</span>{/if}
 		{#if !steps[step].timerSeconds}<button class="chip" onclick={() => (sheet = true)}><Icon name="plus" size={16} /> {t('Timer')}</button>{/if}
+		{#if scale !== 1}<span class="chip">{r.servings ? t('For {n}', { n: formatQuantity(r.servings * scale) }) : `${formatQuantity(scale)}×`}</span>{/if}
+		{#if data.ai}<button class="chip" onclick={() => (panel = 'ask')} aria-haspopup="dialog"><Icon name="sparkle" size={15} /> {t('Ask')}</button>{/if}
 	</div>
 
 	<p class="visually-hidden" role="status">{announce}</p>
@@ -247,9 +269,9 @@
 
 	<section class="step" aria-live="polite">
 		<p class="eyebrow">{t('Step {n} of {total}', { n: step + 1, total: steps.length })}{#if steps[step].section} · {steps[step].section}{/if}</p>
-		<p class="text">{steps[step].text}</p>
+		<p class="text">{convertText(steps[step].text, units)}</p>
 		{#if stepIngredients.length}
-			<ul class="uses">{#each stepIngredients as i}{@const c = ingredientColumns(i)}{@const subs = substitutesOf(i)}<li><span>{c.what}</span>{#if c.amount}<b>{c.amount}</b>{/if}{#if subs.length}<small class="subs">{t('or {list}', { list: subs.join(', ') })}</small>{/if}</li>{/each}</ul>
+			<ul class="uses">{#each stepIngredients as i}{@const c = ingredientColumns(i, scale, units)}{@const subs = substitutesOf(i)}<li><span>{c.what}</span>{#if c.amount}<b>{c.amount}</b>{/if}{#if subs.length}<small class="subs">{t('or {list}', { list: subs.join(', ') })}</small>{/if}</li>{/each}</ul>
 		{/if}
 	</section>
 
@@ -293,18 +315,19 @@
 			<ul>
 				{#each r.ingredients as i, n}
 					{#if i.section && i.section !== r.ingredients[n - 1]?.section}<li class="sec eyebrow">{i.section}</li>{/if}
-					{@const c = ingredientColumns(i)}
+					{@const c = ingredientColumns(i, scale, units)}
 					{@const subs = substitutesOf(i)}
 					<li class="leader" class:hl={stepIngredients.includes(i)}><span>{c.what}{#if subs.length}<small class="subs">{t('or {list}', { list: subs.join(', ') })}</small>{/if}</span>{#if c.amount}<span class="dots"></span><span class="amt">{c.amount}</span>{/if}</li>
 				{/each}
 			</ul>
 			<h2 style="margin-top:22px">{t('Steps')}</h2>
-			<ol class="steplist">{#each steps as s, n}<li><button class:on={n === step} onclick={() => { go(n); panel = ''; }}>{s.text}</button></li>{/each}</ol>
+			<ol class="steplist">{#each steps as s, n}<li><button class:on={n === step} onclick={() => { go(n); panel = ''; }}>{convertText(s.text, units)}</button></li>{/each}</ol>
 		</div>
 	{/if}
 
+	{#if panel === 'ask'}<RecipeAssistant slug={r.slug} name={r.name} {scale} step={step + 1} onclose={() => (panel = '')} />{/if}
 	{#if sheet}
-		<TimerSheet onclose={() => (sheet = false)} onstart={(s) => { sheet = false; start(s, steps[step].timerSeconds ? -1 : step, steps[step].timerSeconds ? t('Timer') : t('Step {n}', { n: step + 1 })); }} temp={r.cookTemp} />
+		<TimerSheet onclose={() => (sheet = false)} onstart={(s) => { sheet = false; start(s, steps[step].timerSeconds ? -1 : step, steps[step].timerSeconds ? t('Timer') : t('Step {n}', { n: step + 1 })); }} temp={r.cookTemp && convertText(r.cookTemp, units)} />
 	{/if}
 </main>
 
@@ -315,7 +338,8 @@
 		padding: calc(env(safe-area-inset-top) + 8px) 20px calc(env(safe-area-inset-bottom) + 16px);
 		background: radial-gradient(ellipse at 50% 0%, var(--cream), var(--blush) 75%); gap: 14px; overflow-x: hidden;
 	}
-	.bar { width: min(720px, 100%); display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; }
+	.bar { width: min(720px, 100%); display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px 44px; align-items: center; }
+	.aa { font-size: 19px; }
 	.bar h1 { font-size: 20px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.dial { position: relative; width: min(68vw, 46vh, 380px); aspect-ratio: 1; margin-top: 8px; }
 	.ring { position: absolute; inset: -9%; width: 118%; height: 118%; overflow: visible; }
@@ -327,14 +351,14 @@
 	/* It turns only while a timer runs, so Pause stops everything that moves. */
 	.plate-in.turning :global(.plate) { animation-play-state: running; }
 	@keyframes turn { to { transform: rotate(360deg); } }
-	.chips { display: flex; gap: 10px; margin-top: 10px; }
+	.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
 	.clock { font-size: clamp(54px, 13vw, 96px); line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 	.clock.done { color: var(--ember-text); animation: pulse 1s ease-in-out 4; }
 	@keyframes pulse { 50% { opacity: 0.45; } }
 	.step { width: min(640px, 100%); text-align: center; display: grid; gap: 10px; align-content: start; }
-	.text { font-family: var(--serif); font-size: clamp(21px, 2.6vw, 24px); line-height: 1.5; }
+	.text { font-family: var(--serif); font-size: calc(clamp(21px, 2.6vw, 24px) * var(--text-scale, 1)); line-height: 1.5; }
 	.uses { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-	.uses li { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 80%, transparent); border: 1px solid var(--line); display: flex; gap: 6px; }
+	.uses li { font-size: calc(13px * var(--text-scale, 1)); padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 80%, transparent); border: 1px solid var(--line); display: flex; gap: 6px; }
 	.others { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 	.ring-done { border-color: var(--ember-text); color: var(--ember-text); font-weight: 600; }
 	.controls { width: min(640px, 100%); display: grid; grid-template-columns: 52px 1fr 52px; gap: 10px; align-items: start; }
@@ -365,7 +389,7 @@
 	.veil { position: fixed; inset: 0; background: rgba(30, 18, 10, 0.3); z-index: 30; }
 	.drawer { position: fixed; z-index: 31; right: 0; top: 0; bottom: 0; width: min(420px, 92vw); background: var(--cream); padding: calc(var(--safe-t) + 16px) 20px calc(var(--safe-b) + 24px); overflow: auto; overscroll-behavior: contain; outline: none; box-shadow: var(--shadow); animation: slide 0.3s var(--ease); }
 	@keyframes slide { from { transform: translateX(30px); opacity: 0; } }
-	.drawer ul { list-style: none; padding: 0; margin: 10px 0 0; font-family: var(--serif); }
+	.drawer ul { list-style: none; padding: 0; margin: 10px 0 0; font-family: var(--serif); font-size: calc(16px * var(--text-scale, 1)); }
 	.drawer .hl { background: color-mix(in srgb, var(--ember) 14%, transparent); border-radius: 6px; padding-inline: 6px; }
 	.sec { margin-top: 12px; }
 	.steplist { padding-left: 22px; display: grid; gap: 6px; }

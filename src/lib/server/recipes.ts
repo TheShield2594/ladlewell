@@ -10,6 +10,8 @@ import { removeImage, storeImage } from './images';
 import { removeAsset } from './assets';
 import { emit } from './webhooks';
 import { recipeWhere, type RecipeFilter } from './recipe-filter';
+import { closeWords } from './fuzzy';
+import { limitsFromParams } from '$lib/costing';
 import { ensureProfiles, refreshProfile, storedProfile } from './diet';
 import { isAllergen, isDiet, type Diet } from '$lib/diet';
 import type { Ingredient, Note, Recipe, RecipeDraft, RecipeSettings, RecipeSummary, RecipeSwitch, Step } from '$lib/types';
@@ -308,6 +310,8 @@ export interface ListQuery extends Omit<RecipeFilter, 'favoritedBy'> {
 	ratingsOf?: string | null;
 	/** A second filter the results must also match, such as a cookbook's around a search */
 	within?: RecipeFilter;
+	/** When nothing matches the search text as typed, look for close spellings and the words in any order */
+	fuzzy?: boolean;
 	sort?: Sort;
 	/** With sort "random": the same seed gives the same order, so "Show more" carries on without repeats */
 	seed?: number;
@@ -334,6 +338,8 @@ export function queryFromParams(p: URLSearchParams) {
 		diet: isDiet(p.get('diet')) ? (p.get('diet') as Diet) : undefined,
 		// Only allergens it knows, so an unknown one neither filters nor counts as a filter.
 		without: listParam(p, 'without').filter(isAllergen),
+		/** maxCalories=600, minProtein=20 …, per serving */
+		nutrition: limitsFromParams(p),
 		favorites: !!p.get('favorites') && p.get('favorites') !== '0',
 		/** favorites=<user name>: someone else's favorites (checked against who may see them by the caller) */
 		favoritesOf: p.get('favorites') && p.get('favorites') !== '1' && p.get('favorites') !== '0' ? p.get('favorites')!.trim() : '',
@@ -347,12 +353,26 @@ const normSeed = (n: number) => ((Math.floor(n) - 1) % 999_999) + 1;
 
 type ListRow = { id: string; slug: string; name: string; description: string; image: string | null; minutes: number | null; rating: number | null; favorite: number | null; tags: string | null };
 
-export function listRecipes(userId: string | null, query: ListQuery = {}): { items: RecipeSummary[]; total: number } {
+export function listRecipes(userId: string | null, query: ListQuery = {}): { items: RecipeSummary[]; total: number; close?: true } {
 	// A query is a filter too; "favorites" means the viewer's own unless it names someone (none without an account).
 	// Someone signed in sees only the recipes their household may see.
 	ensureProfiles();
 	const visibleTo = query.visibleTo !== undefined ? query.visibleTo : userId ? householdOf(userId) : null;
-	const { sql, params } = recipeWhere({ ...query, visibleTo, favoritedBy: query.favorites ? query.favoritesOf || userId : undefined }, query.within);
+	const filter: RecipeFilter = { ...query, visibleTo, favoritedBy: query.favorites ? query.favoritesOf || userId : undefined };
+	const count = (w: { sql: string; params: unknown[] }) => get<{ n: number }>(`SELECT count(*) AS n FROM recipes r WHERE ${w.sql}`, ...w.params)?.n ?? 0;
+	let where = recipeWhere(filter, query.within);
+	let total = count(where);
+	let close = false;
+	if (!total && query.fuzzy && query.q?.trim()) {
+		// Spellings come only from recipes the other filters allow, so none hint at a recipe that isn't theirs to see.
+		const words = closeWords(query.q, recipeWhere({ ...filter, q: null }, query.within));
+		if (words) {
+			where = recipeWhere({ ...filter, q: null, words }, query.within);
+			total = count(where);
+			close = total > 0;
+		}
+	}
+	const { sql, params } = where;
 	const w = `WHERE ${sql}`;
 	// A seeded shuffle: a fixed permutation of rowids per seed, so pages don't repeat.
 	const seed = normSeed(Math.max(1, query.seed ?? 1));
@@ -366,7 +386,6 @@ export function listRecipes(userId: string | null, query: ListQuery = {}): { ite
 			quick: 'coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes) IS NULL, coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes)',
 			random: query.seed ? `(r.rowid * ${seed * 2 + 1} + ${seed}) % 1000003, r.rowid` : 'random()'
 		}[query.sort ?? 'recent'] ?? 'r.created_at DESC';
-	const total = get<{ n: number }>(`SELECT count(*) AS n FROM recipes r ${w}`, ...params)?.n ?? 0;
 	const rows = all<ListRow>(
 		`SELECT r.id, r.slug, r.name, r.description, r.image,
 		   coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes, r.cook_minutes, r.prep_minutes) AS minutes,
@@ -381,6 +400,7 @@ export function listRecipes(userId: string | null, query: ListQuery = {}): { ite
 	);
 	return {
 		total,
+		...(close ? { close: true as const } : {}),
 		items: rows.map((r) => ({
 			id: r.id, slug: r.slug, name: r.name, description: r.description, image: r.image,
 			totalMinutes: r.minutes, rating: r.rating ? Math.round(r.rating * 2) / 2 : null,

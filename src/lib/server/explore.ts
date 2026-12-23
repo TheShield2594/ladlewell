@@ -31,10 +31,11 @@ export function exploreRecipes(params: URLSearchParams, page: { limit?: number; 
 	const res = listRecipes(null, {
 		q, tags, categories, tools, foods, tagsAll, categoriesAll, toolsAll, foodsAll, publicOnly: true,
 		within: within && { ...within, favoritedBy: undefined },
+		fuzzy: true,
 		sort: sort === 'rating' || sort === 'made' ? 'name' : sort, seed,
 		limit: Math.min(Math.max(1, page.limit ?? 48), 200), offset: Math.max(0, page.offset ?? 0)
 	});
-	return { total: res.total, items: res.items.map(strip) };
+	return { ...res, items: res.items.map(strip) };
 }
 
 /** The categories, tags and tools public recipes use (others stay hidden). */

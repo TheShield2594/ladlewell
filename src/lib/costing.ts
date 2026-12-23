@@ -130,3 +130,47 @@ export function positive(v: unknown): number | null {
 	const n = Number(s);
 	return Number.isFinite(n) && n >= 0 ? n : null;
 }
+
+/** "350 kcal", "1.2 g", "1 464 kJ" as a number in the nutrient's own unit, or null. */
+export function nutrientValue(k: Nutrient, v: unknown): number | null {
+	const m = String(v ?? '').replace(/(\d)[\s\u00a0](?=\d{3}(?!\d))/g, '$1').replace(/(\d),(?=\d{3}(?!\d))/g, '$1').match(/(\d+(?:[.,]\d+)?|[.,]\d+)\s*(kcal|kj|cal|mg|mcg|µg|g)?/i);
+	if (!m) return null;
+	const n = parseFloat(m[1].replace(',', '.'));
+	const unit = m[2]?.toLowerCase();
+	if (k === 'calories') return unit === 'kj' ? n / 4.184 : n;
+	const mg = unit === 'mg' ? n : unit === 'mcg' || unit === 'µg' ? n / 1000 : unit === 'g' ? n * 1000 : null;
+	return mg == null ? n : k === 'sodium' ? mg : mg / 1000;
+}
+
+/** An estimate that knows fewer of the ingredients than this says too little to filter by. */
+const ENOUGH = 0.8;
+
+/**
+ * A recipe's nutrition per serving as numbers, for the library's filter: what the recipe says, otherwise the
+ * estimate when it covers nearly every ingredient. Null when neither tells.
+ */
+export function nutrientsPerServing(given: Record<string, unknown> | null | undefined, estimated: () => Estimate): NutrientValues | null {
+	const out: NutrientValues = {};
+	for (const k of NUTRIENTS) {
+		const n = nutrientValue(k, given?.[k]);
+		if (n != null) out[k] = n;
+	}
+	if (Object.keys(out).length) return out;
+	const e = estimated();
+	return e.nutrition?.perServing && e.nutrition.covered >= e.lines * ENOUGH ? e.nutrition.values : null;
+}
+
+/** Limits on nutrition per serving, as the library filters by them. */
+export type NutrientLimits = Partial<Record<Nutrient, { min?: number; max?: number }>>;
+/** A limit's name in an address: maxCalories, minProtein. */
+export const limitParam = (side: 'min' | 'max', k: Nutrient) => `${side}${k[0].toUpperCase()}${k.slice(1)}`;
+
+export function limitsFromParams(p: URLSearchParams): NutrientLimits {
+	const out: NutrientLimits = {};
+	for (const k of NUTRIENTS)
+		for (const side of ['min', 'max'] as const) {
+			const n = positive(p.get(limitParam(side, k)));
+			if (n != null) out[k] = { ...out[k], [side]: n };
+		}
+	return out;
+}
