@@ -1,5 +1,5 @@
 // Feature: cook-mode (cook-timer, cook-made): timers across the whole app, and a last step that has one.
-export default async ({ page, url, step, shot, api, expect }) => {
+export default async ({ page, url, step, shot, expect }) => {
   // Counts chimes: each is three oscillators.
   await page.addInitScript(() => {
     window.__tones = 0;

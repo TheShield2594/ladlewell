@@ -1,5 +1,5 @@
 // Feature: recipe-create (recipe-edit): nothing typed is lost to a failed save, a wrong click or another editor.
-export default async ({ page, url, step, shot, api, expect }) => {
+export default async ({ page, step, shot, api, expect }) => {
   const asked = [];
   let answer = true;
   page.removeAllListeners('dialog');

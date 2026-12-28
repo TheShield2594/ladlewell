@@ -9,6 +9,7 @@ import { addRecipeAsset, recipeAssets, removeRecipeAsset } from '$lib/server/ass
 import { actionKey, fillUrl, recipeActions, runPostAction } from '$lib/server/recipe-actions';
 import { recipePdfLeavesOut } from '$lib/server/pdf';
 import { addRecipeToList, ensureList, lists } from '$lib/server/shopping';
+import { subRecipesOf } from '$lib/server/sub-recipes';
 import { pantryUsage, usePantry } from '$lib/server/pantry';
 import { isoDate } from '$lib/format';
 import { aiEnabled } from '$lib/server/ai';
@@ -30,6 +31,7 @@ export const load = ({ params, locals }) => {
 		canEdit: canEdit(recipe, locals.user!),
 		pantry: pantryUsage(recipe.id, locals.user!.householdId),
 		estimate: recipeEstimate(recipe),
+		subRecipes: subRecipesOf([{ id: recipe.id, scale: 1 }], locals.user!.householdId),
 		pdfGaps: recipePdfLeavesOut(recipe),
 		currency: currency(),
 		ai: aiEnabled()
@@ -103,7 +105,7 @@ export const actions = {
 	list: async ({ params, request, locals }) => {
 		const f = await request.formData();
 		const listId = ensureList(locals.user!.householdId, String(f.get('list') || ''));
-		const n = addRecipeToList(listId, recipeFor(locals, params.slug).id, Number(f.get('scale') ?? 1) || 1, { skipPantry: f.get('skipPantry') === '1' });
+		const n = addRecipeToList(listId, recipeFor(locals, params.slug).id, Number(f.get('scale') ?? 1) || 1, { skipPantry: f.get('skipPantry') === '1', readyMade: f.getAll('readyMade').map(String) });
 		return { listed: n, listId };
 	},
 	plan: async ({ params, request, locals }) => {

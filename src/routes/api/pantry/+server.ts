@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { addPantryItem, pantryItems } from '$lib/server/pantry';
+import { addPantryItem, pantryItems, pantryJson } from '$lib/server/pantry';
 
 const nocase = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -9,7 +9,7 @@ export const GET = ({ locals }) =>
 		pantryItems(locals.user!.householdId)
 			// By food, ASCII case ignored, as SQLite's NOCASE sorted it.
 			.sort((a, b) => cmp(nocase(a.food), nocase(b.food)))
-			.map((i) => ({ id: i.id, food: i.food, quantity: i.quantity, unit: i.unit, minimumQuantity: i.minimum_quantity, location: i.location, expiresOn: i.expires_on, note: i.note }))
+			.map(pantryJson)
 	);
 
 /** POST {"food": "rice", "quantity": 2, "unit": "kg", "location": "Cupboard", "expiresOn": "2027-01-01"} */

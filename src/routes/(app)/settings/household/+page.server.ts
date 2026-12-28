@@ -5,7 +5,7 @@ import { refused } from '$lib/server/guards';
 import { mailReady, trySend } from '$lib/server/mail';
 import { siteSettings } from '$lib/server/settings';
 import {
-	addHousehold, allHouseholds, deleteHousehold, householdExists, householdPreferences, householdSummaries, renameHousehold, setHouseholdPreferences
+	addHousehold, allHouseholds, deleteHousehold, householdExists, householdPreferences, householdSummaries, isWeekday, renameHousehold, setHouseholdPreferences
 } from '$lib/server/households';
 import { emailTaken } from '$lib/server/accounts';
 import { findMember, memberList, moveMember, openInvites, removeMember, revokeInvite, setAdmin, temporaryPassword } from '$lib/server/members';
@@ -138,7 +138,8 @@ export const actions = {
 			recipeDefaults: Object.fromEntries(RECIPE_SWITCHES.map((k) => [k, f.on(k)])) as Record<(typeof RECIPE_SWITCHES)[number], boolean>,
 			lockOtherHouseholds: f.on('lockOtherHouseholds'),
 			// Who shares the recipe library is the site's business: only admins change it.
-			separateLibrary: me.isAdmin ? f.on('separateLibrary') : householdPreferences(id).separateLibrary
+			separateLibrary: me.isAdmin ? f.on('separateLibrary') : householdPreferences(id).separateLibrary,
+			weekStart: f.get('weekStart') !== null && isWeekday(f.num('weekStart')) ? f.num('weekStart') : householdPreferences(id).weekStart
 		});
 		return { preferencesSaved: id };
 	},

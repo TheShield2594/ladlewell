@@ -117,16 +117,16 @@ describe('foods nobody has vouched for', () => {
 	});
 
 	it('keep a recipe out of the filters until a record says what they contain', () => {
-		save('Mystery stew', [['potatoes', '1 kg potatoes'], ['арахіс', '100 г арахіс']]);
-		expect(recipes.getRecipe('mystery-stew')!.unknownFoods).toEqual({ allergens: ['арахіс'], diet: ['арахіс'] });
+		save('Mystery stew', [['potatoes', '1 kg potatoes'], ['арахис', '100 г арахис']]);
+		expect(recipes.getRecipe('mystery-stew')!.unknownFoods).toEqual({ allergens: ['арахис'], diet: ['арахис'] });
 		expect(found({ diet: 'vegan' }, 'Mystery stew')).toBe(false);
 		expect(found({ without: ['milk'] }, 'Mystery stew')).toBe(false);
 		expect(found({}, 'Mystery stew')).toBe(true);
-		foods.saveFood('арахіс', { allergens: ['peanuts'] });
+		foods.saveFood('арахис', { allergens: ['peanuts'] });
 		expect(found({ without: ['milk'] }, 'Mystery stew')).toBe(true);
 		expect(found({ without: ['peanuts'] }, 'Mystery stew')).toBe(false);
 		expect(found({ diet: 'vegan' }, 'Mystery stew')).toBe(false);
-		foods.saveFood('арахіс', { diet: 'vegan' });
+		foods.saveFood('арахис', { diet: 'vegan' });
 		expect(found({ diet: 'vegan' }, 'Mystery stew')).toBe(true);
 	});
 
@@ -169,6 +169,6 @@ describe('foods nobody has vouched for', () => {
 
 	it('don’t include any starter food', () => {
 		for (const lang of SEED_LANGUAGES) seedDefaults(lang);
-		expect(all<{ name: string }>('SELECT name FROM foods').map((f) => f.name).filter((n) => !recognised(n) && !['арахіс', 'jordnötter', 'red lentils'].includes(n))).toEqual([]);
+		expect(all<{ name: string }>('SELECT name FROM foods').map((f) => f.name).filter((n) => !recognised(n) && !['арахис', 'jordnötter', 'red lentils'].includes(n))).toEqual([]);
 	});
 });

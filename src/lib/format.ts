@@ -55,7 +55,7 @@ export function formatClock(totalSeconds: number): string {
 	return `${pad(h)}:${pad(m)}:${pad(sec)}`;
 }
 
-const PLURAL_UNITS = new Set(['cup', 'teaspoon', 'tablespoon', 'clove', 'can', 'tin', 'package', 'stick', 'slice', 'bunch', 'sprig', 'handful', 'piece', 'head', 'jar', 'bottle', 'pinch', 'dash', 'pint', 'quart', 'gallon', 'pound', 'ounce', 'gram', 'kilogram', 'liter', 'litre', 'milliliter', 'millilitre', 'packet', 'bag', 'fillet', 'leaf', 'rasher']);
+const PLURAL_UNITS = new Set(['cup', 'teaspoon', 'tablespoon', 'clove', 'can', 'tin', 'package', 'stick', 'slice', 'bunch', 'sprig', 'handful', 'piece', 'head', 'jar', 'bottle', 'pinch', 'dash', 'pint', 'quart', 'gallon', 'pound', 'ounce', 'gram', 'kilogram', 'liter', 'litre', 'milliliter', 'millilitre', 'packet', 'bag', 'fillet', 'leaf', 'rasher', 'batch', 'portion']);
 
 /**
  * "2 tablespoon" → "2 tablespoons"; abbreviations (tbsp, g) are left alone.

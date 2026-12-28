@@ -143,7 +143,7 @@ export function nutrientValue(k: Nutrient, v: unknown): number | null {
 }
 
 /** An estimate that knows fewer of the ingredients than this says too little to filter by. */
-const ENOUGH = 0.8;
+export const ENOUGH = 0.8;
 
 /**
  * A recipe's nutrition per serving as numbers, for the library's filter: what the recipe says, otherwise the

@@ -8,6 +8,8 @@ export interface Ingredient {
 	/** Another recipe used as this ingredient (a sub-recipe). Resolved by slug or name when saving. */
 	refSlug?: string | null;
 	refName?: string | null;
+	/** How many batches of that recipe this line uses, where a person set it. Otherwise it's worked out from its yield. */
+	refShare?: number | null;
 	/** What can stand in for this line, e.g. ["Greek yogurt", "crème fraîche"]. */
 	substitutes?: string[] | null;
 	/** Import only: the food's own substitutes, stored on the food record if it has none yet. */
@@ -106,6 +108,8 @@ export interface HouseholdPreferences {
 	lockOtherHouseholds: boolean;
 	/** The household keeps its own recipe library: it sees only its recipes and cookbooks, and no one else sees them */
 	separateLibrary: boolean;
+	/** The day the meal plan's weeks start on: 0 is Sunday, 1 Monday */
+	weekStart: number;
 }
 
 export interface Asset {

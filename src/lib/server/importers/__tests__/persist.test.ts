@@ -316,13 +316,13 @@ describe('running an import again', () => {
 		run("UPDATE pantry_items SET quantity = 0.5 WHERE food = 'beans'");
 		const again = { ...extras, pantry: [...extras.pantry, stock('lentils', 1)], shoppingLists: [{ name: 'Weekly', items: [item('milk'), item('bread')] }] };
 		expect(await from('mealie-backup', [recipe(id.replaceAll('-', ''))], again)).toMatchObject({ created: 0, skipped: 1, pantry: 1, shoppingItems: 1, mealPlan: 0 });
-		expect(all("SELECT food, quantity FROM pantry_items ORDER BY food, quantity")).toEqual([{ food: 'beans', quantity: 0.5 }, { food: 'lentils', quantity: 1 }, { food: 'rice', quantity: 2 }, { food: 'rice', quantity: 5 }]);
+		expect(all('SELECT food, quantity FROM pantry_items ORDER BY food, quantity')).toEqual([{ food: 'beans', quantity: 0.5 }, { food: 'lentils', quantity: 1 }, { food: 'rice', quantity: 2 }, { food: 'rice', quantity: 5 }]);
 		expect(all("SELECT name FROM shopping_lists WHERE name LIKE 'Weekly%'")).toEqual([{ name: 'Weekly' }]);
 		expect(all('SELECT food FROM shopping_items ORDER BY position').map((r) => r.food)).toEqual(['milk', 'milk', 'eggs', 'milk', 'bread']);
 	});
 
 	it('knows a recipe that comes back in Ladlewell’s own export, and still knows it from Mealie', async () => {
-		const { id: ours } = get<{ id: string }>("SELECT id FROM recipes WHERE external_id = ?", id)!;
+		const { id: ours } = get<{ id: string }>('SELECT id FROM recipes WHERE external_id = ?', id)!;
 		expect(await from('ladlewell', [recipe(ours)])).toMatchObject({ created: 0, skipped: 1 });
 		expect(await from('ladlewell', [recipe(ours)], undefined, { duplicates: 'update' })).toMatchObject({ created: 0, updated: 1 });
 		expect(await from('mealie-json', [recipe(id)])).toMatchObject({ created: 0, skipped: 1 });

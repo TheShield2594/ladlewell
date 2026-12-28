@@ -11,7 +11,7 @@ import { removeAsset } from './assets';
 import { emitRecipe } from './webhooks';
 import { recipeWhere, type RecipeFilter } from './recipe-filter';
 import { closeWords } from './fuzzy';
-import { limitsFromParams } from '$lib/costing';
+import { limitsFromParams, positive } from '$lib/costing';
 import { keepVersion, recipeVersion } from './recipe-history';
 import { ensureProfiles, refreshProfile, storedProfile } from './diet';
 import { isAllergen, isDiet, type Diet } from '$lib/diet';
@@ -110,8 +110,9 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 			const ref = i.refSlug || i.refName ? resolveRef(i.refSlug ?? i.refName!, id, linked) : null;
 			const subs = cleanList(i.substitutes);
 			run(
-				'INSERT INTO recipe_ingredients (recipe_id, position, section, quantity, unit, food, note, original_text, ref_recipe_id, substitutes) VALUES (?,?,?,?,?,?,?,?,?,?)',
-				id, n, str(i.section), i.quantity, i.unit, i.food, str(i.note), str(i.originalText), ref, subs.length ? JSON.stringify(subs) : null
+				'INSERT INTO recipe_ingredients (recipe_id, position, section, quantity, unit, food, note, original_text, ref_recipe_id, substitutes, ref_share) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+				id, n, str(i.section), i.quantity, i.unit, i.food, str(i.note), str(i.originalText), ref, subs.length ? JSON.stringify(subs) : null,
+				i.refSlug || i.refName ? readShare(i.refShare) : null
 			);
 			if (i.food && i.foodSubstitutes?.length) importFoodSubstitutes(i.food, cleanList(i.foodSubstitutes));
 		});
@@ -145,6 +146,12 @@ const readExtras = (raw: unknown): Record<string, string> => {
 	} catch {
 		return {};
 	}
+};
+
+/** A number of batches worth keeping, or null for "work it out". */
+export const readShare = (v: unknown): number | null => {
+	const n = positive(v);
+	return n && n <= 1000 ? n : null;
 };
 
 const cleanList = (v: unknown): string[] =>
@@ -272,7 +279,7 @@ type RecipeRow = {
 	created_at: string; updated_at: string; import_source: string | null; created_by: string | null;
 	household_id: string | null;
 };
-type IngredientRow = { section: string | null; quantity: number | null; unit: string | null; food: string | null; note: string | null; original_text: string | null; ref_slug: string | null; ref_name: string | null; substitutes: string | null };
+type IngredientRow = { section: string | null; quantity: number | null; unit: string | null; food: string | null; note: string | null; original_text: string | null; ref_slug: string | null; ref_name: string | null; substitutes: string | null; ref_share: number | null };
 type StepRow = { section: string | null; text: string; timer_seconds: number | null; ingredient_refs: string | null };
 
 /** A recipe by slug or id, or null. A recipe in the trash is null too, unless asked for with `trashed`. */
@@ -302,7 +309,7 @@ export function getRecipe(slugOrId: string, userId?: string | null, opts: { tras
 		).map(
 			(i): Ingredient => ({
 				section: i.section, quantity: i.quantity, unit: i.unit, food: i.food, note: i.note, originalText: i.original_text,
-				...(i.ref_slug ? { refSlug: i.ref_slug, refName: i.ref_name } : {}),
+				...(i.ref_slug ? { refSlug: i.ref_slug, refName: i.ref_name, ...(i.ref_share ? { refShare: i.ref_share } : {}) } : {}),
 				...(i.substitutes ? { substitutes: jsonListStrict(i.substitutes) } : {}),
 				...withMeta(i.food, i.unit)
 			})
@@ -481,6 +488,8 @@ export function trashRecipe(id: string, userId: string | null): boolean {
 	const r = get<{ slug: string; name: string; owner: string | null }>('SELECT slug, name, household_id AS owner FROM recipes WHERE id = ? AND deleted_at IS NULL', id);
 	if (!r) return false;
 	run("UPDATE recipes SET deleted_at = datetime('now'), deleted_by = ? WHERE id = ?", userId, id);
+	// Recipes that use it no longer count what's in it.
+	refreshProfile(id);
 	emitRecipe('recipe.deleted', r.owner, { slug: r.slug, name: r.name });
 	return true;
 }
@@ -490,6 +499,7 @@ export function restoreRecipe(id: string): boolean {
 	const r = get<{ slug: string; name: string; owner: string | null }>('SELECT slug, name, household_id AS owner FROM recipes WHERE id = ? AND deleted_at IS NOT NULL', id);
 	if (!r) return false;
 	run('UPDATE recipes SET deleted_at = NULL, deleted_by = NULL WHERE id = ?', id);
+	refreshProfile(id);
 	emitRecipe('recipe.created', r.owner, { slug: r.slug, name: r.name });
 	return true;
 }

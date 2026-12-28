@@ -166,6 +166,10 @@ describe('Mealie live API', () => {
 		expect(b.warnings!.filter((w) => /^(Meal plans|Shopping lists)/.test(w))).toEqual([]);
 	});
 
+	it('goes through the outbound guard', async () => {
+		await expect(mealieApi({ baseUrl: 'http://169.254.169.254', token: 'tok' })).rejects.toThrow(/won’t send requests/);
+	});
+
 	it('gives a clear error for a bad token', async () => {
 		const fetchImpl = (async () => new Response('', { status: 401 })) as unknown as typeof fetch;
 		await expect(mealieApi({ baseUrl: 'https://m.test', token: 'tok', fetchImpl })).rejects.toThrow(/API token/);

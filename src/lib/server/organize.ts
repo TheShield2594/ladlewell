@@ -170,7 +170,7 @@ export function renameText(column: 'food' | 'unit', from: string, to: string) {
 	const same = (v: string) => v.toLowerCase() === from.toLowerCase() || (canon(v) ?? v).toLowerCase() === k;
 	tx(() => {
 		for (const t of FOOD_TABLES) {
-			const spellings = all<{ v: string }>(`SELECT DISTINCT ${column} AS v FROM ${t} WHERE ${column} IS NOT NULL`, )
+			const spellings = all<{ v: string }>(`SELECT DISTINCT ${column} AS v FROM ${t} WHERE ${column} IS NOT NULL`)
 				.map((r) => r.v)
 				.filter(same);
 			for (const v of spellings) n += Number(run(`UPDATE ${t} SET ${column} = ? WHERE ${column} = ?`, target, v).changes);
@@ -192,4 +192,4 @@ export function setAisle(food: string, aisle: string) {
 
 /** Aisle names: labels, plus any in use on a list. */
 export const aisleNames = () =>
-	all<{ aisle: string }>("SELECT name AS aisle FROM labels UNION SELECT DISTINCT aisle FROM shopping_items WHERE aisle IS NOT NULL ORDER BY 1 COLLATE NOCASE").map((r) => r.aisle);
+	all<{ aisle: string }>('SELECT name AS aisle FROM labels UNION SELECT DISTINCT aisle FROM shopping_items WHERE aisle IS NOT NULL ORDER BY 1 COLLATE NOCASE').map((r) => r.aisle);

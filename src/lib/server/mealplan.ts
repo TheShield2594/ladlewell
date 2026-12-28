@@ -1,10 +1,11 @@
 import { all, get, run, tx, uid } from './db';
 import { jsonList } from './json';
 import { recipeWhere, type RecipeFilter } from './recipe-filter';
-import { addRecipesToList } from './shopping';
+import { addRecipesToList, type ListOptions } from './shopping';
 import { keepRemoved, putBack } from './undo';
 import { emit } from './webhooks';
 import { isIsoDate, isRealDay, isoDate } from '$lib/format';
+import { cleanScale } from '$lib/scaling';
 import { isRepeat, repeatDates, type Repeat } from '$lib/repeat';
 import { MEALS, type Meal } from '$lib/types';
 
@@ -48,6 +49,8 @@ export interface PlannedMeal {
 	slug: string | null;
 	name: string | null;
 	image: string | null;
+	/** How many the recipe serves as written, if it says */
+	servings: number | null;
 	/** The recipe's total time, if it has one */
 	minutes: number | null;
 }
@@ -55,11 +58,19 @@ export interface PlannedMeal {
 /** Meals in the order of a day. */
 const MEAL_ORDER = `CASE m.meal ${MEALS.map((m, i) => `WHEN '${m}' THEN ${i}`).join(' ')} ELSE ${MEALS.length} END`;
 
+const PLANNED = `SELECT m.id, m.date, m.meal, m.title, m.note, m.scale, m.series_id, r.id AS recipe_id, r.slug, r.name, r.image, r.servings, coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes) AS minutes
+	FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.household_id = ?`;
+
+/** One planned meal, or null when it isn't the household's. */
+export const plannedMeal = (householdId: string, id: string) => get<PlannedMeal>(`${PLANNED} AND m.id = ?`, householdId, id) ?? null;
+
+/** A planned meal as the API answers it. */
+export const mealJson = (m: PlannedMeal) => ({ id: m.id, date: m.date, meal: m.meal, title: m.title, note: m.note, scale: m.scale, series: m.series_id, recipe: m.slug, recipeName: m.name });
+
 /** The household's plan from `start` to `end` (both YYYY-MM-DD, inclusive), day by day in the order planned. */
 export const planEntries = (householdId: string, start: string, end: string) =>
 	all<PlannedMeal>(
-		`SELECT m.id, m.date, m.meal, m.title, m.note, m.scale, m.series_id, r.id AS recipe_id, r.slug, r.name, r.image, coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes) AS minutes
-		 FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.household_id = ? AND m.date BETWEEN ? AND ? AND (m.recipe_id IS NULL OR r.deleted_at IS NULL) ORDER BY m.date, ${MEAL_ORDER}, m.rowid`,
+		`${PLANNED} AND m.date BETWEEN ? AND ? AND (m.recipe_id IS NULL OR r.deleted_at IS NULL) ORDER BY m.date, ${MEAL_ORDER}, m.rowid`,
 		householdId, start, end
 	);
 
@@ -134,6 +145,34 @@ export function fillWeek(householdId: string, userId: string, start: string): nu
 export const moveMeal = (householdId: string, id: string, date: string, meal?: Meal | null) =>
 	run('UPDATE meal_plan SET date = ?, meal = coalesce(?, meal) WHERE id = ? AND household_id = ?', date, meal ?? null, id, householdId).changes > 0;
 
+/** What can be changed about a planned meal. The title only shows on one without a recipe. */
+export type MealPatch = Partial<Pick<NewMeal, 'date' | 'meal' | 'scale' | 'note' | 'title'>>;
+
+/** Change a planned meal; what's left out stays. False when it isn't the household's. */
+export function updateMeal(householdId: string, id: string, p: MealPatch): boolean {
+	return run(
+		`UPDATE meal_plan SET date = coalesce(?, date), meal = coalesce(?, meal), scale = coalesce(?, scale), note = coalesce(?, note),
+		 title = CASE WHEN recipe_id IS NULL THEN coalesce(?, title) ELSE title END WHERE id = ? AND household_id = ?`,
+		p.date ?? null, p.meal ?? null, p.scale == null ? null : cleanScale(p.scale), p.note?.trim().slice(0, 1000) ?? null, p.title?.trim() || null, id, householdId
+	).changes > 0;
+}
+
+/**
+ * Plan the meals of one week again in another, each on the same day of it. What that day has already (the same meal
+ * with the same recipe or title) isn't planned twice. Returns how many were planned.
+ */
+export function copyWeek(householdId: string, userId: string, from: string, to: string): number {
+	const [source, target] = [weekDays(from), weekDays(to)];
+	const what = (m: PlannedMeal) => JSON.stringify([m.date, m.meal, m.recipe_id ?? m.title]);
+	const there = new Set(planEntries(householdId, target[0], target[6]).map(what));
+	const missing = planEntries(householdId, source[0], source[6])
+		.map((m) => ({ ...m, date: target[source.indexOf(m.date)] }))
+		.filter((m) => !there.has(what(m)));
+	tx(() => missing.forEach((m) => insertMeal(householdId, userId, { date: m.date, meal: m.meal, recipeId: m.recipe_id, title: m.title, note: m.note, scale: m.scale })));
+	if (missing.length) emit('mealplan.created', { week: to, copied: missing.length }, householdId);
+	return missing.length;
+}
+
 /** What the plan calls a meal: its recipe's name or its own title. */
 export const mealName = (householdId: string, id: string) =>
 	get<{ name: string }>('SELECT coalesce(r.name, m.title) AS name FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.id = ? AND m.household_id = ?', id, householdId)?.name ?? '';
@@ -150,6 +189,13 @@ export function removeMeal(householdId: string, id: string): boolean {
 /** Undo removeMeal and removeMealSeries. Returns how many meals came back. */
 export const restoreMeals = (householdId: string, ids: string[]) => tx(() => ids.filter((id) => putBack('meal_plan', householdId, id)).length);
 
+/** The first day of the week a date is in, where weeks start on `first` (0 is Sunday). */
+export function weekStart(date: string, first: number): string {
+	const d = new Date(date + 'T12:00:00');
+	d.setDate(d.getDate() - ((d.getDay() - first + 7) % 7));
+	return isoDate(d);
+}
+
 /** The seven days from `start`, as YYYY-MM-DD. */
 export function weekDays(start: string): string[] {
 	return Array.from({ length: 7 }, (_, i) => {
@@ -160,7 +206,7 @@ export function weekDays(start: string): string[] {
 }
 
 /** Put the recipes planned for the week from `start` on a list, each at its planned scale. */
-export function addWeekToList(householdId: string, listId: string, start: string, opts: { skipPantry?: boolean } = {}) {
+export function addWeekToList(householdId: string, listId: string, start: string, opts: ListOptions = {}) {
 	if (!isIsoDate(start)) return { items: 0, recipes: 0 };
 	const planned = all<{ id: string; scale: number }>(
 		'SELECT recipe_id AS id, scale FROM meal_plan WHERE household_id = ? AND recipe_id IS NOT NULL AND date BETWEEN ? AND ? ORDER BY date',

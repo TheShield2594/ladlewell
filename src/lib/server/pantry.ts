@@ -4,7 +4,8 @@ import { recipeWhere } from './recipe-filter';
 import { canonFood, canonUnit, foodKey, normalizeIngredient, physicalUnit, tidyAmount, unitFactor, unitKey } from './foods';
 import { addListItem, haveFoods, listChanged } from './shopping';
 import { keepRemoved, putBack } from './undo';
-import { convertible } from '$lib/format';
+import { convertible, isoDate } from '$lib/format';
+import { soonUntil } from '$lib/expiry';
 import { parseIngredient } from '$lib/parse';
 
 /** A row of a household's pantry. Food and unit are text, read through the food and unit records. */
@@ -27,6 +28,9 @@ export const pantryItems = (householdId: string) =>
 		"SELECT id, food, quantity, unit, minimum_quantity, location, expires_on, note, updated_at FROM pantry_items WHERE household_id = ? ORDER BY coalesce(location, 'zzz'), food COLLATE NOCASE",
 		householdId
 	);
+
+/** An item as the API answers it. */
+export const pantryJson = (i: PantryItem) => ({ id: i.id, food: i.food, quantity: i.quantity, unit: i.unit, minimumQuantity: i.minimum_quantity, location: i.location, expiresOn: i.expires_on, note: i.note });
 
 export const pantryLocations = (householdId: string) =>
 	all<{ l: string }>('SELECT DISTINCT location AS l FROM pantry_items WHERE household_id = ? AND location IS NOT NULL ORDER BY l', householdId).map((r) => r.l);
@@ -216,29 +220,45 @@ export function setKitchenTools(householdId: string, tools: Omit<KitchenTools, '
 /** Foods every kitchen is taken to have. */
 const STAPLES = ['salt', 'pepper', 'water', 'oil', 'olive oil', 'black pepper', 'sugar', 'ice'];
 
-export interface RecipeIdea { slug: string; name: string; image: string | null; have: string[]; missing: string[]; missingTools: string[] }
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+export interface RecipeIdea {
+	slug: string;
+	name: string;
+	image: string | null;
+	have: string[];
+	missing: string[];
+	missingTools: string[];
+	/** Pantry foods it uses whose use-by date is soon, soonest first */
+	useUp: { food: string; by: string }[];
+}
 
 /**
  * Recipes the household could make with what it has (plus `extra` foods someone typed): at least two of
- * their foods on hand and at most four missing. Recipes needing a tool they don't have come last, or not at all.
+ * their foods on hand and at most four missing. Recipes needing a tool they don't have come last, or not at all;
+ * otherwise what uses up the food that expires soonest comes first.
  */
-export function recipeIdeas(householdId: string, extra: string[], tools: KitchenTools): RecipeIdea[] {
+export function recipeIdeas(householdId: string, extra: string[], tools: KitchenTools, today = isoDate(new Date())): RecipeIdea[] {
 	const have = new Set([...haveFoods(householdId), ...extra.map(foodKey)]);
 	if (!have.size) return [];
 	const singular = (s: string) => s.replace(/(oes|ies|es|s)$/, (m) => (m === 'ies' ? 'y' : m === 'oes' ? 'o' : ''));
+	const same = (h: string, f: string) => h === f || f.includes(h) || h.includes(f);
 	const haveList = [...have].map(singular);
-	const matches = (food: string) => {
-		const f = singular(food.toLowerCase());
-		return STAPLES.includes(f) || haveList.some((h) => h === f || f.includes(h) || h.includes(f));
-	};
+	// Food past its date isn't suggested as something to use up.
+	const expiring = all<{ food: string; by: string }>(
+		'SELECT food, min(expires_on) AS by FROM pantry_items WHERE household_id = ? AND (quantity IS NULL OR quantity > 0) AND expires_on BETWEEN ? AND ? GROUP BY food ORDER BY by, food',
+		householdId, today, soonUntil(today)
+	).map((x) => ({ ...x, key: singular(foodKey(x.food)) }));
 	const v = recipeWhere({ visibleTo: householdId });
 	const rows = all<{ id: string; slug: string; name: string; image: string | null; food: string }>(
 		`SELECT r.id, r.slug, r.name, r.image, i.food FROM recipes r JOIN recipe_ingredients i ON i.recipe_id = r.id WHERE i.food IS NOT NULL AND ${v.sql}`, ...v.params
 	);
 	const by = new Map<string, RecipeIdea>();
 	for (const r of rows) {
-		const e = by.get(r.id) ?? { slug: r.slug, name: r.name, image: r.image, have: [], missing: [], missingTools: [] };
-		(matches(canonFood(r.food)!) ? e.have : e.missing).push(r.food);
+		const e = by.get(r.id) ?? { slug: r.slug, name: r.name, image: r.image, have: [], missing: [], missingTools: [], useUp: [] };
+		const f = singular(canonFood(r.food)!.toLowerCase());
+		(STAPLES.includes(f) || haveList.some((h) => same(h, f)) ? e.have : e.missing).push(r.food);
+		for (const x of expiring) if (same(x.key, f) && !e.useUp.some((u) => u.food === x.food)) e.useUp.push({ food: x.food, by: x.by });
 		by.set(r.id, e);
 	}
 	if (tools.picked) {
@@ -248,8 +268,11 @@ export function recipeIdeas(householdId: string, extra: string[], tools: Kitchen
 		);
 		for (const n of needs) if (!owned.has(n.slug)) by.get(n.id)?.missingTools.push(n.name);
 	}
+	for (const r of by.values()) r.useUp.sort((a, b) => cmp(a.by, b.by));
+	/** Sorts after every date. */
+	const NEVER = '~';
 	return [...by.values()]
 		.filter((r) => r.have.length >= 2 && r.missing.length <= 4 && !(tools.hideMissing && r.missingTools.length))
-		.sort((a, b) => a.missingTools.length - b.missingTools.length || a.missing.length - b.missing.length || b.have.length - a.have.length)
+		.sort((a, b) => a.missingTools.length - b.missingTools.length || cmp(a.useUp[0]?.by ?? NEVER, b.useUp[0]?.by ?? NEVER) || a.missing.length - b.missing.length || b.have.length - a.have.length)
 		.slice(0, 24);
 }

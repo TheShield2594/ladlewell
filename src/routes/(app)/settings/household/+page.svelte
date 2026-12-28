@@ -17,6 +17,8 @@
 		{ key: 'organize', label: t('Organize'), hint: t('Rename, merge and delete categories, tags and tools') },
 		{ key: 'manage', label: t('Manage data'), hint: t('Edit foods, units and aisles in Organize') }
 	] as const);
+	/** Monday first; 2024-01-01 was one. The number is the day as dates count it, 0 for Sunday. */
+	const WEEKDAYS = $derived(Array.from({ length: 7 }, (_, i) => [(i + 1) % 7, new Date(2024, 0, 1 + i, 12).toLocaleDateString(locale(), { weekday: 'long' })] as const));
 	let openPerms = $state<string | null>(null);
 	const hname = (id: string) => data.households.find((h) => h.id === id)?.name ?? id;
 </script>
@@ -171,6 +173,9 @@
 			<input type="hidden" name="household" value={h.id} />
 			{#if multi}<h3 class="serif">{h.name}</h3>{/if}
 			<RecipeSwitches values={prefs.recipeDefaults} />
+			<label class="row small">{t('The meal plan’s weeks start on')}
+				<select class="select" name="weekStart" style="width:auto">{#each WEEKDAYS as [n, name]}<option value={n} selected={n === prefs.weekStart}>{name}</option>{/each}</select>
+			</label>
 			<label class="row small lockx"><input type="checkbox" name="lockOtherHouseholds" checked={prefs.lockOtherHouseholds} /> {t('People in other households can’t edit or delete this household’s recipes')}</label>
 			<label class="row small lockx">
 				<input type="checkbox" name="separateLibrary" checked={prefs.separateLibrary} disabled={!data.admin} />

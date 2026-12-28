@@ -58,7 +58,8 @@ describe('recipeEstimate', () => {
 	});
 	it('reads a price in a unit record’s own spelling', () => {
 		foods.saveFood('sugar', { price: { amount: 2, quantity: 1000, unit: 'Gramm' } });
-		const e = recipeEstimate({ servings: 1, ingredients: [{ quantity: 500, unit: 'g', food: 'sugar' }] });
+		const { slug } = recipes.saveRecipe({ name: 'Syrup', servings: 1, steps: [], ingredients: [{ quantity: 500, unit: 'g', food: 'sugar' }] }, { userId: cook });
+		const e = recipeEstimate(recipes.getRecipe(slug)!);
 		expect(e.cost!.total).toBeCloseTo(1);
 	});
 });

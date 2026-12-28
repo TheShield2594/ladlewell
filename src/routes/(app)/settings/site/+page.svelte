@@ -25,7 +25,7 @@
 		img.src = url;
 		await img.decode();
 		// SVGs without a width/height have no natural size; give them one.
-		if (!img.naturalWidth) (img.width = 512), (img.height = 512);
+		if (!img.naturalWidth) img.width = img.height = 512;
 		return img;
 	}
 

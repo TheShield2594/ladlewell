@@ -9,6 +9,7 @@
 	import RecipeAttachments from '$lib/components/RecipeAttachments.svelte';
 	import RecipeJournal from '$lib/components/RecipeJournal.svelte';
 	import RecipeSwitches from '$lib/components/RecipeSwitches.svelte';
+	import SubRecipeChoices from '$lib/components/SubRecipeChoices.svelte';
 	import ScalePanel from '$lib/components/ScalePanel.svelte';
 	import RepeatFields from '$lib/components/RepeatFields.svelte';
 	import RecipeAssistant from '$lib/components/RecipeAssistant.svelte';
@@ -109,10 +110,14 @@
 	const pantryAmount = (q: number | null, unit: string | null) => (q == null ? '' : [formatQuantity(q), unit].filter(Boolean).join(' '));
 	const minutes = $derived(r.totalMinutes || (r.prepMinutes ?? 0) + (r.cookMinutes ?? 0) || null);
 	const nutritionLabel = nutrientLabel;
+	/** Recipes this one uses without saying how much of them. */
+	const wholeBatches = $derived(data.subRecipes.filter((s) => s.assumed).map((s) => s.name));
 	const givenNutrition = $derived(!!r.nutrition && Object.values(r.nutrition).some((v) => v));
 	const money = (v: number) => formatMoney(v, data.currency, locale());
 	const mealLabel = (m: string): string => ({ breakfast: t('Breakfast'), lunch: t('Lunch'), dinner: t('Dinner'), side: t('Side'), dessert: t('Dessert'), snack: t('Snack'), drink: t('Drink') } as Record<string, string>)[m] ?? m;
 </script>
+
+{#snippet batches()}{#if wholeBatches.length}{' '}{t('Counts a whole batch of {names}: its yield can’t be compared with the amount used.', { names: new Intl.ListFormat(locale()).format(wholeBatches) })}{#if data.canEdit}{' '}<a href="/r/{r.slug}/ingredients">{t('Set how much')}</a>{/if}{/if}{/snippet}
 
 <svelte:window onhashchange={readScale} />
 
@@ -211,6 +216,7 @@
 						<label class="field"><span>{t('List')}</span><select class="select" name="list">{#each data.lists as l}<option value={l.id}>{l.name}</option>{/each}</select></label>
 					{:else if data.lists.length === 1}<input type="hidden" name="list" value={data.lists[0].id} />{/if}
 					<label class="row small"><input type="checkbox" name="skipPantry" value="1" checked /> {t('Skip what’s in my pantry')}</label>
+					<SubRecipeChoices subs={data.subRecipes} {scale} />
 					<input type="hidden" name="scale" value={scale} />
 					<button class="btn solid">{servings ? t('Add for {n}', { n: formatQuantity(servings) }) : t('Add ingredients')}</button>
 				</form>
@@ -340,7 +346,7 @@
 				<section class="stack" style="gap:6px" aria-labelledby="cost-h">
 					<h2 id="cost-h">{t('Cost')}</h2>
 					<p>{#if c.perServing != null}<b>{t('{amount} a serving', { amount: money(c.perServing) })}</b>{' · '}{/if}{t('about {amount} in all', { amount: money(c.total * scale) })}</p>
-					<p class="small muted">{t('Estimated from food prices: {n} of {total} ingredients have one.', { n: c.covered, total: data.estimate.lines })}{#if c.covered < data.estimate.lines}{' '}<a href="/organize?tab=foods">{t('Add prices')}</a>{/if}</p>
+					<p class="small muted">{t('Estimated from food prices: {n} of {total} ingredients have one.', { n: c.covered, total: data.estimate.lines })}{#if c.covered < data.estimate.lines}{' '}<a href="/organize?tab=foods">{t('Add prices')}</a>{/if}{@render batches()}</p>
 				</section>
 			{/if}
 
@@ -358,7 +364,7 @@
 					<ul class="ings">
 						{#each NUTRIENTS as k (k)}{#if n.values[k] != null}<li class="leader"><span>{nutritionLabel(k)}</span><span class="dots"></span><span class="amt">{formatNutrient(k, n.values[k]!)}</span></li>{/if}{/each}
 					</ul>
-					<p class="small muted">{t('Worked out from {n} of {total} ingredients, using the nutrition saved for each food.', { n: n.covered, total: data.estimate.lines })}</p>
+					<p class="small muted">{t('Worked out from {n} of {total} ingredients, using the nutrition saved for each food.', { n: n.covered, total: data.estimate.lines })}{#if !data.estimate.cost}{@render batches()}{/if}</p>
 				</section>
 			{/if}
 

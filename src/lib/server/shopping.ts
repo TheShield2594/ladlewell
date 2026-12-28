@@ -4,6 +4,7 @@ import { jsonList } from './json';
 import { getRecipe } from './recipes';
 import { builtinAisle, foodKey, foodRecord, invalidate as invalidateFoods, metaFor, normalizeIngredient, tidyAmount, unitFactor, unitKey } from './foods';
 import { parseIngredient } from '$lib/parse';
+import { eachLine, type RecipeLine } from './sub-recipes';
 import { setAisle } from './organize';
 import { keepRemoved, putBack, takeKept } from './undo';
 import { emit } from './webhooks';
@@ -100,24 +101,32 @@ function pantryStock(householdId: string): StillNeeded {
 	};
 }
 
+export interface ListOptions {
+	skipPantry?: boolean;
+	/** Ids of sub-recipes to buy rather than make. */
+	readyMade?: Iterable<string>;
+}
+
 /**
  * Put recipes on a list, each at its scale, and tell the household's webhooks. With `skipPantry`, only what the
- * pantry doesn't cover. Returns how many ingredients went on, from how many recipes (one in the trash isn't added).
+ * pantry doesn't cover. A line that uses another recipe brings that recipe's ingredients, unless it's one of the
+ * `readyMade` ones: those go on as one item to buy. Returns how many ingredients went on, from how many recipes (one in the trash isn't added).
  */
-export function addRecipesToList(listId: string, recipes: { id: string; scale: number }[], opts: { skipPantry?: boolean } = {}) {
+export function addRecipesToList(listId: string, recipes: { id: string; scale: number }[], opts: ListOptions = {}) {
 	const hid = householdOfList(listId);
 	const needed = opts.skipPantry && hid ? pantryStock(hid) : undefined;
+	const readyMade = new Set(opts.readyMade);
 	const added = tx(() => {
 		// Once, before the first: a recipe the pantry covers has no rows yet when it's added a second time.
 		pruneRecipeRefs(listId);
-		return recipes.map((r) => addRecipe(listId, r.id, r.scale, needed)).filter((n) => n !== null);
+		return recipes.map((r) => addRecipe(listId, r.id, r.scale, hid ?? null, readyMade, needed)).filter((n) => n !== null);
 	});
 	const items = added.reduce((a, b) => a + b, 0);
 	listChanged(listId, items);
 	return { items, recipes: added.length };
 }
 
-export const addRecipeToList = (listId: string, recipeId: string, scale = 1, opts: { skipPantry?: boolean } = {}) =>
+export const addRecipeToList = (listId: string, recipeId: string, scale = 1, opts: ListOptions = {}) =>
 	addRecipesToList(listId, [{ id: recipeId, scale }], opts).items;
 
 /**
@@ -125,7 +134,7 @@ export const addRecipeToList = (listId: string, recipeId: string, scale = 1, opt
  * count as the same) or convert into each other. The list remembers the recipe, its scale and how much of each row
  * it added, so the recipe can be taken back off. Null when there's no such recipe.
  */
-function addRecipe(listId: string, recipeId: string, scale: number, needed: StillNeeded = (_food, quantity) => quantity): number | null {
+function addRecipe(listId: string, recipeId: string, scale: number, householdId: string | null, readyMade: ReadonlySet<string>, needed: StillNeeded = (_food, quantity) => quantity): number | null {
 	const r = getRecipe(recipeId);
 	if (!r) return null;
 	let added = 0;
@@ -137,13 +146,13 @@ function addRecipe(listId: string, recipeId: string, scale: number, needed: Stil
 		const contributed = (itemId: string, qty: number | null) =>
 			run('INSERT INTO shopping_item_sources (item_id, recipe_id, quantity) VALUES (?,?,?) ON CONFLICT(item_id, recipe_id) DO UPDATE SET quantity = CASE WHEN excluded.quantity IS NULL THEN quantity ELSE coalesce(quantity, 0) + excluded.quantity END',
 				itemId, r.id, qty);
-		for (const i of r.ingredients) {
+		const addLine = (i: RecipeLine, scale: number) => {
 			const food = i.food?.trim() || null;
 			const text = food ?? (i.note || i.originalText || '').trim();
-			if (!text) continue;
+			if (!text) return;
 			const wanted = i.quantity ? i.quantity * scale : null;
 			const qty = food ? needed(food, wanted, i.unit ?? null) : wanted;
-			if (qty === 0) continue;
+			if (qty === 0) return;
 			if (food) {
 				const rows = open.filter((o) => o.food && foodKey(o.food) === foodKey(food));
 				const same = rows.find((o) => unitKey(o.unit) === unitKey(i.unit)) ?? rows.find((o) => o.quantity != null && qty != null && unitFactor(i.unit, o.unit) != null);
@@ -160,7 +169,7 @@ function addRecipe(listId: string, recipeId: string, scale: number, needed: Stil
 					run('UPDATE shopping_items SET quantity = ?, unit = ? WHERE id = ?', same.quantity, same.unit, same.id);
 					contributed(same.id, more);
 					added++;
-					continue;
+					return;
 				}
 			}
 			const id = uid();
@@ -169,7 +178,14 @@ function addRecipe(listId: string, recipeId: string, scale: number, needed: Stil
 			contributed(id, food ? qty : null);
 			if (food) open.push({ id, food, unit: i.unit ?? null, quantity: qty });
 			added++;
-		}
+		};
+		eachLine(r.id, householdId, scale, addLine, (l, scale) => {
+			if (readyMade.has(l.sub!.id)) return null;
+			// Pesto in the pantry is pesto that needn't be made; half of what's needed leaves half to make.
+			const wanted = l.quantity ? l.quantity * scale : null;
+			const left = l.food?.trim() ? needed(l.food.trim(), wanted, l.unit) : wanted;
+			return left === 0 ? 0 : wanted && left ? left / wanted : 1;
+		});
 		run('INSERT INTO shopping_list_recipes (list_id, recipe_id, scale) VALUES (?,?,?) ON CONFLICT(list_id, recipe_id) DO UPDATE SET scale = scale + excluded.scale',
 			listId, r.id, scale);
 	});
@@ -316,16 +332,17 @@ function readItemText(text: string) {
 }
 
 /**
- * Apply a batch of item changes in order. Returns how many were applied (a replayed add is skipped), and the items
+ * Apply a batch of item changes in order. Without `remember` (the manage permission, as on the Organize page), an
+ * aisle to remember only moves the item: a food's aisle is the same for everyone on the server. Returns how many were applied (a replayed add is skipped), and the items
  * whose delete can't be undone any more.
  */
-export function applyListOps(listId: string, ops: ListOp[]): { applied: number; gone: string[] } {
+export function applyListOps(listId: string, ops: ListOp[], may: { remember: boolean }): { applied: number; gone: string[] } {
 	let applied = 0;
 	const gone: string[] = [];
 	try {
 		tx(() => {
 			for (const o of ops) {
-				if (applyOp(listId, o)) applied++;
+				if (applyOp(listId, o, may.remember)) applied++;
 				// Sent twice, the first one brought it back: then it's there.
 				else if (o.op === 'restore' && !get('SELECT 1 FROM shopping_items WHERE id = ? AND list_id = ?', o.id, listId)) gone.push(o.id);
 			}
@@ -381,7 +398,7 @@ function restoreItem(listId: string, id: string): boolean {
 	return true;
 }
 
-function applyOp(listId: string, o: ListOp): boolean {
+function applyOp(listId: string, o: ListOp, mayRemember: boolean): boolean {
 	switch (o.op) {
 		case 'add': {
 			const item = readItemText(o.text);
@@ -406,7 +423,7 @@ function applyOp(listId: string, o: ListOp): boolean {
 		case 'aisle': {
 			const aisle = o.aisle?.trim() || null;
 			const item = get<{ food: string | null }>('SELECT food FROM shopping_items WHERE id = ? AND list_id = ?', o.id, listId);
-			if (o.remember && item?.food) setAisle(item.food, aisle ?? '');
+			if (o.remember && mayRemember && item?.food) setAisle(item.food, aisle ?? '');
 			return run('UPDATE shopping_items SET aisle = ? WHERE id = ? AND list_id = ?', aisle, o.id, listId).changes > 0;
 		}
 		case 'removeRecipe':

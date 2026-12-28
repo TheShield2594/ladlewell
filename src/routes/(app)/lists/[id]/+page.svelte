@@ -170,7 +170,7 @@
 			change({ op: 'edit', id: i.id, text: txt });
 		}
 		const aisle = editAisle.trim() || null;
-		if (aisle !== (i.aisle ?? null)) change({ op: 'aisle', id: i.id, aisle, remember });
+		if (aisle !== (i.aisle ?? null)) change({ op: 'aisle', id: i.id, aisle, remember: remember && data.mayRemember });
 		editing = null;
 	}
 	/** Reorder within an aisle: by drag on desktop, by the arrows while editing on phones. */
@@ -251,7 +251,7 @@
 								<input class="input" bind:value={editText} aria-label={t('Item')} />
 								<div class="row" style="gap:8px">
 									<input class="input aisle-in" list="aisle-list" bind:value={editAisle} placeholder={t('Aisle')} aria-label={t('Aisle')} />
-									<label class="row small"><input type="checkbox" bind:checked={remember} /> {t('Always put {food} here', { food: i.food })}</label>
+									{#if data.mayRemember}<label class="row small"><input type="checkbox" bind:checked={remember} /> {t('Always put {food} here', { food: i.food })}</label>{/if}
 								</div>
 								<div class="row" style="gap:6px">
 									<button class="btn sm solid">{t('Save')}</button>

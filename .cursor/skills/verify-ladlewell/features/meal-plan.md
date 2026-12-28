@@ -9,6 +9,8 @@ A household plans the week (breakfast through dessert) from a recipe page or the
 - `plan-note` adds a note-only entry ("eating out").
 - `plan-random` picks a random dinner for a day.
 - `plan-shop` builds the shopping list for the week.
+- `plan-copy` plans last week's meals again; `plan-edit` changes a planned meal's meal, servings and note.
+- `plan-numbers` shows the week's cost and nutrition; `plan-week-start` is the household's first day of the week.
 
 ## How to get to it (user POV)
 
@@ -27,7 +29,7 @@ Preconditions:
 - **Note entry.** In a day's region (named by its weekday, e.g. `Thu`) click `Add`; a dialog `Add to <Weekday>` opens; fill the input with placeholder `Or just a note: leftovers, eating out…` and click `Add` (exact). The day shows `Eating out`; read back has an entry with `title: 'Eating out'` and no `recipe`.
 - **Random dinner.** Click `Random dinner for <weekday>` (e.g. `Random dinner for Tue`); with one recipe it picks the seed recipe, and the region gets a `Cook Verify Tomato Soup` link.
 - **Shop for the week.** Click `Shop for the week` (it always skips pantry items); the list `Groceries` then holds the soup's ingredients (read back as in shopping-list.md).
-- **Journey:** `../journeys/meal-plan.mjs` covers all five sub-features. It reads `/api/mealplans?start=2000-01-01&end=2100-01-01` because the default window (today..+6) can miss the plan week's earlier days.
+- **Journey:** `../journeys/meal-plan.mjs` covers the first five sub-features; `../journeys/sub-recipes-week.mjs` covers copying, editing, the week's first day and buying a sub-recipe ready-made. It reads `/api/mealplans?start=2000-01-01&end=2100-01-01` because the default window (today..+6) can miss the plan week's earlier days.
 
 ## Gotchas
 

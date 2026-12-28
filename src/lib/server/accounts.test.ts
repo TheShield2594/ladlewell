@@ -20,7 +20,7 @@ describe('accounts', () => {
 		expect(accounts.emailTaken('owner@X.test')).toBe(true);
 		expect(accounts.emailTaken('owner@x.test', owner)).toBe(false);
 		expect(accounts.resettableAccount('OWNER@x.test')?.id).toBe(owner);
-		const sso = auth.createUser('sso@x.test', 'Sso', null);
+		auth.createUser('sso@x.test', 'Sso', null);
 		expect(accounts.resettableAccount('sso@x.test')).toBeUndefined();
 		expect(accounts.emailTaken('sso@x.test')).toBe(true);
 	});

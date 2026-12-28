@@ -9,6 +9,7 @@ A household's shopping lists collect ingredients from recipes (merged and groupe
 - `shop-tick` ticks an item into "In the basket" and back.
 - `shop-manual` adds a typed item such as `2 lemons`.
 - `shop-offline` keeps changes made without a connection on screen, also after leaving the list or reloading, and sends them from any page once it's back; changes to a list deleted meanwhile are given up with a message.
+- `shop-sub-recipes` puts the ingredients of a recipe used in another on the list, or that recipe as one item to buy ready-made (`sub-recipes-week.mjs`).
 - `shop-remove-recipe` takes a recipe off the list, removing only its amounts.
 
 ## How to get to it (user POV)

@@ -32,7 +32,7 @@ export interface Cookbook {
 	public: boolean;
 }
 
-type Viewer = { isAdmin: boolean; householdId: string };
+export type Viewer = { isAdmin: boolean; householdId: string };
 
 type Row = { id: string; slug: string; name: string; description: string; position: number; filter: string; household_id: string | null; public: number };
 
@@ -87,15 +87,18 @@ export function reorderCookbooks(viewer: Viewer, ids: string[]) {
 }
 
 /**
- * Who sees a cookbook, from the form: "" is everyone (but a household with a separate library keeps its own); a household only by someone in it, or an admin.
+ * Who sees a cookbook, from what was chosen: "" is everyone (but a household with a separate library keeps its own); a household only by someone in it, or an admin.
  * False when the chosen household no longer exists, so the cookbook isn't quietly shared with everyone.
  */
-export function readHousehold(f: FormData, viewer: Viewer): string | null | false {
-	const h = String(f.get('household') ?? '') || (householdPreferences(viewer.householdId).separateLibrary ? viewer.householdId : '');
+export function householdFor(chosen: string, viewer: Viewer): string | null | false {
+	const h = chosen || (householdPreferences(viewer.householdId).separateLibrary ? viewer.householdId : '');
 	if (!h) return null;
 	const id = viewer.isAdmin || h === viewer.householdId ? h : viewer.householdId;
 	return householdExists(id) ? id : false;
 }
+
+/** The same, from the form. */
+export const readHousehold = (f: FormData, viewer: Viewer) => householdFor(String(f.get('household') ?? ''), viewer);
 
 /** The households someone may give a cookbook to: all for admins, otherwise their own. */
 export const cookbookHouseholds = (viewer: Viewer) =>

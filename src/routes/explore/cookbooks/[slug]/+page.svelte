@@ -20,6 +20,7 @@
 		{#if data.book.description}<p class="muted serif">{data.book.description}</p>{/if}
 	</div>
 	{#if data.results.total}
+		<h2 class="visually-hidden">{t('Recipes')}</h2>
 		<div class="grid">{#each data.results.items as r (r.id)}<RecipeCard {r} href="/explore/r/{r.slug}" />{/each}</div>
 		{#if pages > 1}
 			<nav class="row pager" aria-label={t('Pages')}>

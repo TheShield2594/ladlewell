@@ -1,5 +1,5 @@
 // Feature: cook-mode (cook-open, cook-steps, cook-timer, cook-ingredients, cook-made).
-export default async ({ page, step, shot, aria, api, save, expect }) => {
+export default async ({ page, step, shot, aria, save, expect }) => {
   step('recipe page -> Cook mode');
   await page.goto('/r/verify-tomato-soup');
   await shot('recipe-page');

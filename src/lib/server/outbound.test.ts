@@ -26,6 +26,21 @@ describe('isBlockedAddress', () => {
 	});
 });
 
+describe('with loopback allowed', () => {
+	it('reaches this machine, and nothing else the guard refuses', () => {
+		for (const ip of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) expect(isBlockedAddress(ip, false, true), ip).toBe(false);
+		for (const ip of ['0.0.0.0', '::', '169.254.169.254', 'fe80::1', '::ffff:169.254.169.254', 'fd00:ec2::254']) expect(isBlockedAddress(ip, false, true), ip).toBe(true);
+		expect(checkOutboundUrl('http://localhost:9000', true).port).toBe('9000');
+		expect(() => checkOutboundUrl('http://169.254.169.254/latest', true)).toThrow();
+	});
+	it('doesn’t when home networks are blocked too', () => {
+		expect(isBlockedAddress('127.0.0.1', true, true)).toBe(true);
+		process.env.LADLEWELL_BLOCK_PRIVATE_NETWORKS = '1';
+		expect(() => checkOutboundUrl('http://localhost:9000', true)).toThrow(/itself/);
+		delete process.env.LADLEWELL_BLOCK_PRIVATE_NETWORKS;
+	});
+});
+
 describe('checkOutboundUrl', () => {
 	it('takes http(s) addresses', () => {
 		expect(checkOutboundUrl('https://example.com/hook').hostname).toBe('example.com');
@@ -110,6 +125,30 @@ describe('download', async () => {
 		const s = await serve((_req, res) => res.writeHead(301, { location: 'http://169.254.169.254/latest/meta-data/' }).end());
 		await expect(download(s.url)).rejects.toThrow(/won’t send requests/);
 		s.close();
+	});
+
+	it('may be allowed to reach this machine by name, but not to be sent on to cloud metadata', async () => {
+		const s = await serve((req, res) => (req.url === '/' ? res.writeHead(200).end('here') : res.writeHead(302, { location: 'http://169.254.169.254/' }).end()));
+		const local = s.url.replace(/\/\/[^:]+/, '//localhost');
+		await expect(download(local, { loopback: true }).then((r) => r.body.toString())).resolves.toBe('here');
+		await expect(download(`${local}away`, { loopback: true })).rejects.toThrow(/won’t send requests/);
+		s.close();
+	});
+
+	it('keeps a token from the servers it’s redirected to', async () => {
+		const seen: [string, string | undefined][] = [];
+		const note = (name: string): Parameters<typeof createServer>[1] => (req, res) => {
+			seen.push([name + req.url, req.headers.authorization]);
+			if (req.url === '/') res.writeHead(302, { location: '/again' }).end();
+			else if (req.url === '/again') res.writeHead(302, { location: `${local(b)}end` }).end();
+			else res.writeHead(200).end();
+		};
+		const local = (s: { url: string }) => s.url.replace(/\/\/[^:]+/, '//127.0.0.1');
+		const a = await serve(note('a')), b = await serve(note('b'));
+		await download(local(a), { headers: { Authorization: 'Bearer tok' }, loopback: true });
+		expect(seen).toEqual([['a/', 'Bearer tok'], ['a/again', 'Bearer tok'], ['b/end', undefined]]);
+		a.close();
+		b.close();
 	});
 
 	it.skipIf(!host)('keeps the page of a redirect that leads nowhere', async () => {

@@ -153,6 +153,7 @@
 		<WeekStrip plan={data.plan} today={data.today} />
 	{/if}
 
+	{#if data.filtered}<h1 class="visually-hidden">{t('Recipes')}</h1>{/if}
 	<section class="stack" style="gap:16px">
 		<div class="spread wrap">
 			<h2 aria-live="polite" aria-atomic="true">{data.filtered ? t('Results') : t('Your recipes')} <span class="muted small sans">{data.results.total}</span></h2>

@@ -13,6 +13,7 @@ import { parseDuration, parseIngredient, parseServings, findTimer, cleanText } f
 import type { Ingredient, Meal, Nutrition, RecipeDraft, RecipeSettings, Step } from '$lib/types';
 import { MEALS } from '$lib/types';
 import { cleanExtras } from '$lib/extras';
+import { download } from '../outbound';
 import type {
 	ImportBundle, ImportItem, ImportedMealPlanEntry, ImportedPantryItem, ImportedRecipe, ImportedShoppingList
 } from './types';
@@ -235,18 +236,26 @@ function journalFromTimeline(e: O) {
 export interface MealieApiOptions {
 	baseUrl: string;
 	token: string;
-	fetchImpl?: typeof fetch;
+	/** For tests; otherwise requests go through the outbound guard. */
+	fetchImpl?: Get;
 }
+type Get = (url: string, init: { headers: Record<string, string> }) => Promise<Response>;
+
+/** fetch() through the outbound guard. Mealie often runs on the same machine, so localhost is allowed. */
+const guarded: Get = async (url, { headers }) => {
+	const { status, body } = await download(url, { headers, timeoutMs: 60_000, maxBytes: 100 * 1024 * 1024, loopback: true });
+	return new Response([204, 205, 304].includes(status) ? null : new Uint8Array(body), { status });
+};
 
 export async function mealieApi(opts: MealieApiOptions): Promise<ImportBundle> {
 	const base = opts.baseUrl.trim().replace(/\/+$/, '').replace(/\/api$/, '');
 	if (!/^https?:\/\//i.test(base)) throw new Error('Mealie URL must start with http:// or https://');
-	const f = opts.fetchImpl ?? fetch;
+	const f = opts.fetchImpl ?? guarded;
 	const headers = { Authorization: `Bearer ${opts.token.trim()}`, Accept: 'application/json' };
 	const warnings: string[] = [];
 
 	async function getJson(path: string): Promise<any> {
-		const res = await f(`${base}/api${path}`, { headers, signal: AbortSignal.timeout(60000) });
+		const res = await f(`${base}/api${path}`, { headers });
 		if (res.status === 401 || res.status === 403) throw new Error('Mealie rejected the API token (401/403). Create one under Profile → API Tokens.');
 		if (!res.ok) throw new Error(`Mealie ${path} answered ${res.status}`);
 		// An address the server doesn't know gets Mealie's own web page, with a 200.
@@ -328,7 +337,7 @@ export async function mealieApi(opts: MealieApiOptions): Promise<ImportBundle> {
 				draft: normalizeMealieRecipe(full),
 				image: full.image
 					? async () => {
-							const res = await f(`${base}/api/media/recipes/${id}/images/original.webp`, { headers, signal: AbortSignal.timeout(60000) }).catch(() => null);
+							const res = await f(`${base}/api/media/recipes/${id}/images/original.webp`, { headers }).catch(() => null);
 							return res?.ok ? new Uint8Array(await res.arrayBuffer()) : null;
 						}
 					: null,

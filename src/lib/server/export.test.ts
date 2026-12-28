@@ -13,6 +13,7 @@ const journal = await import('./journal');
 const assets = await import('./assets');
 const plan = await import('./mealplan');
 const shopping = await import('./shopping');
+const applyOps = (list: string, ops: Parameters<typeof shopping.applyListOps>[1]) => shopping.applyListOps(list, ops, { remember: true });
 const pantry = await import('./pantry');
 const cookbooks = await import('./cookbooks');
 const households = await import('./households');
@@ -53,7 +54,7 @@ describe('moving to another server with the export', () => {
 	recipes.trashRecipe(gone, cook);
 	const list = shopping.createList('home', 'Market');
 	shopping.setLabelOrder(list, ['Dairy & eggs', 'Produce']);
-	shopping.applyListOps(list, [{ op: 'add', id: 'i1', text: '2 l milk' }, { op: 'add', id: 'i2', text: 'bread' }, { op: 'check', id: 'i2', checked: true }]);
+	applyOps(list, [{ op: 'add', id: 'i1', text: '2 l milk' }, { op: 'add', id: 'i2', text: 'bread' }, { op: 'check', id: 'i2', checked: true }]);
 	pantry.addPantryItem('home', { food: 'rice', quantity: 1, unit: 'kg', minimum_quantity: 2, location: 'Shelf', expires_on: '2031-02-03', note: 'brown' });
 	cookbooks.saveCookbook({ name: 'Weeknights', description: 'Fast', filter: { tags: ['quick'], maxMinutes: 30 }, householdId: null });
 	cookbooks.saveCookbook({ name: 'Ours', description: '', filter: {}, householdId: 'home', public: true });
@@ -88,7 +89,7 @@ describe('moving to another server with the export', () => {
 		await load(bytes, 'update');
 		expect(kitchen()).toEqual(before);
 		await load(bytes, 'copy');
-		expect(get<{ n: number }>("SELECT count(*) AS n FROM journal")!.n).toBe(4);
+		expect(get<{ n: number }>('SELECT count(*) AS n FROM journal')!.n).toBe(4);
 	});
 
 	it('leaves the journal and the household out of some recipes sent on', async () => {
@@ -111,7 +112,7 @@ describe('things that look alike', () => {
 		for (const [food, aisle] of [['milk', 'Dairy'], ['nails', 'Tools']]) {
 			const l = shopping.createList('home', 'Market');
 			shopping.setLabelOrder(l, [aisle]);
-			shopping.applyListOps(l, [{ op: 'add', id: food, text: food }]);
+			applyOps(l, [{ op: 'add', id: food, text: food }]);
 		}
 		cookbooks.saveCookbook({ name: 'Quick', description: '', filter: { maxMinutes: 10 }, householdId: null });
 		cookbooks.saveCookbook({ name: 'Quick', description: '', filter: { maxMinutes: 20 }, householdId: 'home' });
@@ -134,7 +135,7 @@ describe('things that look alike', () => {
 
 	it('stay apart next to a list an earlier version imported', async () => {
 		wipe();
-		for (const food of ['milk', 'nails']) shopping.applyListOps(shopping.createList('home', 'Market'), [{ op: 'add', id: food, text: food }]);
+		for (const food of ['milk', 'nails']) applyOps(shopping.createList('home', 'Market'), [{ op: 'add', id: food, text: food }]);
 		const bytes = await zip();
 		wipe();
 		shopping.createList('home', 'Market (imported)');

@@ -115,6 +115,9 @@ export interface RecipeJournalEntry {
 	canChange: boolean;
 }
 
+/** An entry as the API answers it. */
+export const journalJson = ({ id, kind, subject, body, at, who, canChange }: RecipeJournalEntry) => ({ id, kind, subject, body, at: at.replace(' ', 'T') + 'Z', who, canChange });
+
 /** A recipe's latest 50 entries, newest first; with `madeOnly` (comments turned off), only "I made this". */
 export function recipeJournal(recipeId: string, user: Who, opts: { madeOnly?: boolean } = {}): RecipeJournalEntry[] {
 	return all<Omit<RecipeJournalEntry, 'canChange'> & { user_id: string | null }>(

@@ -109,7 +109,7 @@
 
 <div class="shell">
 	<aside class="side">
-		<a href="/" class="brand" aria-label={t('Ladlewell home')}><Logo size={30} /></a>
+		<a href="/" class="brand" aria-label={t('{site} home', { site: page.data.siteName })}><Logo size={30} /></a>
 		<button class="search-btn" onclick={() => (searchOpen = true)}>
 			<Icon name="search" size={17} /> <span>{t('Search')}</span> <kbd>⌘K</kbd>
 		</button>
@@ -151,7 +151,7 @@
 			{#if parent}
 				<a class="icon-btn" href={parent} onclick={goBack} aria-label={t('Back')}><Icon name="back" size={24} /></a>
 			{:else}
-				<a href="/" class="home" aria-label={t('Ladlewell home')}><Logo size={26} /></a>
+				<a href="/" class="home" aria-label={t('{site} home', { site: page.data.siteName })}><Logo size={26} /></a>
 			{/if}
 			<div class="row" style="gap:0">
 				<button class="icon-btn" onclick={() => (searchOpen = true)} aria-label={t('Search')}><Icon name="search" size={22} /></button>
