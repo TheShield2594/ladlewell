@@ -1,9 +1,13 @@
 import { fail } from '@sveltejs/kit';
 import { translate } from '$lib/i18n/core';
+import { requireAdmin } from '$lib/server/guards';
 import { createBackup, deleteBackup, listBackups, restorePending, stageRestore } from '$lib/server/backups';
 import { setSetting, siteSettings } from '$lib/server/settings';
 
-export const load = () => ({ backups: listBackups(), site: siteSettings(), pending: restorePending() });
+export const load = ({ locals }) => {
+	requireAdmin(locals);
+	return { backups: listBackups(), site: siteSettings(), pending: restorePending() };
+};
 
 export const actions = {
 	now: async () => ({ made: createBackup() }),

@@ -1,14 +1,14 @@
 import { fail } from '@sveltejs/kit';
 import { translate } from '$lib/i18n/core';
+import { requireAdmin } from '$lib/server/guards';
 import { allHouseholds } from '$lib/server/households';
 import { EVENTS, removeWebhook, saveWebhook, testHook, webhookList, type WebhookInput } from '$lib/server/webhooks';
 import { checkOutboundUrl } from '$lib/server/outbound';
 
-export const load = () => ({
-	hooks: webhookList(),
-	events: EVENTS,
-	households: allHouseholds()
-});
+export const load = ({ locals }) => {
+	requireAdmin(locals);
+	return { hooks: webhookList(), events: EVENTS, households: allHouseholds() };
+};
 
 function read(f: FormData): WebhookInput | null {
 	const url = String(f.get('url') ?? '').trim();

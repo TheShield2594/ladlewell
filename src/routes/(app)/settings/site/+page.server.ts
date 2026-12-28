@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { translate } from '$lib/i18n/core';
+import { requireAdmin } from '$lib/server/guards';
 import { getSetting, setSetting, siteSettings } from '$lib/server/settings';
 import { recipeActions } from '$lib/server/recipe-actions';
 import { checkOutboundUrl } from '$lib/server/outbound';
@@ -7,7 +8,8 @@ import { brand, clearBrand, saveBrand, ICONS } from '$lib/server/brand';
 import { ldapConfig, oidcConfig } from '$lib/server/sso';
 import { mailConfig, mailFromEnv, sendMail, type MailConfig } from '$lib/server/mail';
 
-export const load = () => {
+export const load = ({ locals }) => {
+	requireAdmin(locals);
 	const saved = getSetting<Partial<MailConfig>>('smtp', {});
 	return {
 		site: siteSettings(),

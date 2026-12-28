@@ -34,9 +34,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 		// The bare front door shows what Ladlewell is; any deeper link goes straight to sign-in.
 		throw redirect(303, path === '/' && !event.url.search ? '/welcome' : `/login?next=${encodeURIComponent(path + event.url.search)}`);
 	}
-	// Admin settings: the settings layout's check runs for page loads but not for form actions, so changes are refused here.
-	// Household is open to people who may invite or manage their household; its actions check which.
-	if (path.startsWith('/settings/') && event.request.method !== 'GET' && event.request.method !== 'HEAD' && !mayOpenSettings(event.locals.user, path)) return new Response('Only admins can change this.', { status: 403, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+	// Admin settings: the settings layout's check runs neither for form actions nor for data requests that say they
+	// already have the layout, so both are refused here. This goes by the matched route, not the address as typed:
+	// "/%73ettings/site" is the same page. Household is open to people who may invite or manage; its actions check which.
+	const route = event.route.id?.replace(/\/\([^)]*\)/g, '') ?? '';
+	const guarded = event.isDataRequest || (event.request.method !== 'GET' && event.request.method !== 'HEAD');
+	if (route.startsWith('/settings/') && guarded && !mayOpenSettings(event.locals.user, route)) return new Response(JSON.stringify({ message: 'Only admins can change this.' }), { status: 403, headers: { 'content-type': 'application/json' } });
 	const lang = isLocale(event.locals.user?.locale) ? event.locals.user!.locale! : fromAcceptLanguage(event.request.headers.get('accept-language'));
 	event.locals.locale = lang;
 	const res = await resolve(event, { transformPageChunk: ({ html }) => html.replace('<html lang="en">', `<html lang="${lang}">`) });
