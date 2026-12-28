@@ -1,23 +1,32 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/Icon.svelte';
 	import Plate from '$lib/components/Plate.svelte';
 	import TimerSheet from '$lib/components/TimerSheet.svelte';
 	import RecipeAssistant from '$lib/components/RecipeAssistant.svelte';
-	import { formatClock, formatMinutes, formatQuantity, ingredientColumns, substitutesOf, type UnitSystem } from '$lib/format';
+	import { formatClock, formatQuantity, formatSeconds, ingredientColumns, substitutesOf, type UnitSystem } from '$lib/format';
 	import { convertText } from '$lib/convert-text';
 	import { scaleFromHash, withScale } from '$lib/scaling';
 	import { t, locale } from '$lib/i18n';
-	import { page } from '$app/state';
+	import { afterNavigate } from '$app/navigation';
+	import { timerHref, timers as store } from '$lib/timers.svelte';
+	import { mentions } from '$lib/step-ingredients';
 	import { overlay } from '$lib/overlay';
 	import { goBack } from '$lib/back';
 
 	let { data, form } = $props();
-	const r = data.recipe;
+	const r = $derived(data.recipe);
 	const steps = $derived(r.steps.length ? r.steps : [{ text: t('This recipe has no written method yet.'), timerSeconds: null, section: null }]);
 
-	let step = $state(Math.min(data.startStep, steps.length - 1));
+	let wanted = $state(untrack(() => data.startStep));
+	const step = $derived(Math.max(0, Math.min(steps.length - 1, wanted)));
+	// The address decides the step here too: a copy saved for offline serves every one of them. It's also how one
+	// recipe's timer opens another's page, which is this same page with other data.
+	afterNavigate(() => {
+		wanted = Math.floor(Number(new URLSearchParams(location.search).get('step'))) || 0;
+		factor = scaleFromHash(location.hash);
+	});
 	// The amounts and units chosen on the recipe's page hold here too. Both live in the browser: the scale after
 	// the # in the address, so a copy of this page saved for offline serves any of them.
 	let factor = $state(1);
@@ -31,136 +40,40 @@
 	}
 	let panel = $state<'' | 'ingredients' | 'ask'>('');
 	let sheet = $state(false);
-	let now = $state(Date.now());
 
-	/** Timers keep running while you move between steps. key = step index, or -1 for a custom timer. */
-	type Timer = { key: number; label: string; total: number; endsAt: number | null; left: number; done: boolean; pausedAt?: number };
-	let timers = $state<Timer[]>([]);
-	/**
-	 * Timers outlive this page: a phone may drop an app in the background, and it's easy to step out to look
-	 * at the recipe. They're kept on the device, per person, until they've been done for an hour, or paused
-	 * and forgotten for half a day.
-	 */
-	const SAVED = `ladlewell:timers:${page.data.user?.id ?? ''}:${r.slug}`;
-	const HOUR = 3_600_000;
-	let restored = $state(false);
-	$effect(() => {
-		if (!restored) return;
-		const json = JSON.stringify({ timers });
-		try {
-			if (timers.length) localStorage.setItem(SAVED, json); else localStorage.removeItem(SAVED);
-		} catch { /* private mode: the timers still run on this page */ }
-	});
-	const savedTimers = (): Timer[] => JSON.parse(localStorage.getItem(SAVED) ?? 'null')?.timers ?? [];
-	/** The same recipe open in another tab: what was last done there holds here too, instead of being written over. */
-	function syncTimers() {
-		try {
-			const saved = savedTimers();
-			if (JSON.stringify(saved) !== JSON.stringify(timers)) timers = saved;
-		} catch { /* private mode: nothing is shared */ }
-	}
-	function restoreTimers() {
-		try {
-			timers = savedTimers().filter((tm) => !tm.done && tm.key < steps.length && (tm.endsAt ? tm.endsAt > Date.now() - HOUR : (tm.pausedAt ?? 0) > Date.now() - 12 * HOUR));
-		} catch { /* nothing usable was saved */ }
-		restored = true;
-	}
+	/** They run for the whole app (see timers.svelte.ts): between steps, and when you step out to look at the recipe. */
+	const timers = $derived(store.of(r.slug));
+	const elsewhere = $derived(store.elsewhere(r.slug));
+	const remaining = store.remaining;
 	const current = $derived(timers.find((t) => t.key === step) ?? (steps[step].timerSeconds ? null : timers.find((t) => t.key === -1)) ?? null);
-	const remaining = (t: Timer) => (t.endsAt ? Math.max(0, (t.endsAt - now) / 1000) : t.left);
 	const shown = $derived(current ? remaining(current) : steps[step].timerSeconds ?? 0);
 	const total = $derived(current?.total ?? steps[step].timerSeconds ?? 0);
 	const progress = $derived(total ? 1 - shown / total : (step + 1) / steps.length);
 	const running = $derived(!!current?.endsAt);
 
-	let ctx: AudioContext | null = null;
-	/** Phones only let sound start from a tap, so it's made ready when a timer starts, not when it ends. */
-	function readySound() {
-		try {
-			ctx ??= new AudioContext();
-			if (ctx.state !== 'running') void ctx.resume();
-		} catch { /* no sound here: it still vibrates and shows */ }
-	}
 	function start(seconds: number, key = step, label = t('Step {n}', { n: step + 1 })) {
-		readySound();
-		// Setting a timer where there is one already replaces it.
-		timers = timers.filter((t) => t.key !== key);
-		timers.push({ key, label, total: seconds, endsAt: Date.now() + seconds * 1000, left: seconds, done: false });
-		if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission?.().catch(() => {});
+		store.start({ slug: r.slug, name: r.name, hash: location.hash }, key, label, seconds);
 	}
 	function toggle() {
-		readySound();
 		if (!current) {
 			if (steps[step].timerSeconds) start(steps[step].timerSeconds!);
 			else sheet = true;
-			return;
-		}
-		if (current.done) return reset(current);
-		if (current.endsAt) {
-			current.left = remaining(current);
-			current.endsAt = null;
-			current.pausedAt = Date.now();
-		} else current.endsAt = Date.now() + current.left * 1000;
+		} else if (current.done) reset();
+		else store.toggle(r.slug, current.key);
 	}
-	function reset(t: Timer) { timers = timers.filter((x) => x !== t); }
-	function addTime(t: Timer, s: number) {
-		t.total += s;
-		if (t.endsAt) t.endsAt += s * 1000; else t.left += s;
-		t.done = false;
-	}
-
-	/**
-	 * Phones only show notifications through the service worker (`new Notification` throws on Android), and
-	 * want a PNG icon; tapping it brings this page back.
-	 */
-	async function notify(body: string) {
-		if (!('Notification' in window) || Notification.permission !== 'granted') return;
-		const opts: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = { body, icon: page.data.icons?.i192 ?? '/icons/icon-192.png', tag: `${r.slug}:${body}`, renotify: true, data: { url: location.pathname + location.search + location.hash }, vibrate: [200, 100, 200] };
-		try {
-			const reg = await navigator.serviceWorker?.getRegistration();
-			if (reg) return await reg.showNotification(r.name, opts);
-			new Notification(r.name, opts);
-		} catch {
-			/* the chime already played */
-		}
-	}
-
-	function chime() {
-		try {
-			readySound();
-			[0, 0.35, 0.7].forEach((d, i) => {
-				const o = ctx!.createOscillator();
-				const g = ctx!.createGain();
-				o.frequency.value = [880, 1175, 1568][i];
-				g.gain.setValueAtTime(0.0001, ctx!.currentTime + d);
-				g.gain.exponentialRampToValueAtTime(0.3, ctx!.currentTime + d + 0.02);
-				g.gain.exponentialRampToValueAtTime(0.0001, ctx!.currentTime + d + 0.9);
-				o.connect(g).connect(ctx!.destination);
-				o.start(ctx!.currentTime + d);
-				o.stop(ctx!.currentTime + d + 1);
-			});
-		} catch {}
-		navigator.vibrate?.([300, 120, 300, 120, 600]);
-	}
+	const reset = () => { if (current) store.remove(r.slug, current.key); };
 
 	function go(n: number) {
-		step = Math.max(0, Math.min(steps.length - 1, n));
+		wanted = Math.max(0, Math.min(steps.length - 1, n));
 		const u = new URL(location.href);
 		u.searchParams.set('step', String(step));
 		history.replaceState(history.state, '', u);
 	}
 
 	// Which ingredients does this step mention?
-	const words = (s: string) => s.toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter((w) => w.length > 2);
 	const stepIngredients = $derived.by(() => {
-		const linked = steps[step].ingredients;
-		if (linked) return linked.map((k) => r.ingredients[k]).filter(Boolean);
-		const text = ' ' + words(steps[step].text).join(' ') + ' ';
-		return r.ingredients.filter((i) => {
-			const f = (i.food ?? '').toLowerCase().replace(/[^a-z\s]/g, ' ').trim();
-			if (!f) return false;
-			const key = f.split(/\s+/).filter((w) => w.length > 2);
-			return key.length > 0 && key.some((w) => text.includes(' ' + w.replace(/(es|s)$/, '')));
-		});
+		const { ingredients: linked, text } = steps[step];
+		return linked ? linked.map((k) => r.ingredients[k]).filter(Boolean) : r.ingredients.filter((i) => mentions(text, i.food ?? ''));
 	});
 
 	/** A sideways swipe turns the page; not a scroll that drifts, panning a zoomed page, the phone's own edge swipe, or anything inside a sheet. */
@@ -177,47 +90,25 @@
 		if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) go(step + (dx < 0 ? 1 : -1));
 	}
 	let wake: any = null;
-	/** Read out by a screen reader when a timer ends, alongside the chime. */
-	let announce = $state('');
 	onMount(() => {
-		factor = scaleFromHash(location.hash);
 		try {
 			units = (localStorage.getItem('units') as UnitSystem) || 'original';
 			size = Math.min(SIZES.length - 1, Math.max(0, Number(localStorage.getItem('cookText')) || 0));
 		} catch { /* private mode: as written */ }
-		restoreTimers();
-		// A timer that was already running needs a tap before its chime can sound; the first one anywhere will do.
-		const wakeSound = () => { if (timers.length) readySound(); };
-		addEventListener('pointerup', wakeSound, { once: true });
-		addEventListener('keydown', wakeSound, { once: true });
-		const tick = setInterval(() => {
-			now = Date.now();
-			for (const tm of timers) {
-				if (tm.endsAt && !tm.done && tm.endsAt <= now) {
-					tm.done = true;
-					tm.left = 0;
-					tm.endsAt = null;
-					chime();
-					announce = t('{label} timer is done', { label: tm.label });
-					if (document.hidden) notify(t('{label} timer is done', { label: tm.label }));
-				}
-			}
-		}, 250);
 		const lock = async () => { try { wake = await (navigator as any).wakeLock?.request('screen'); } catch {} };
 		lock();
-		const vis = () => { if (document.visibilityState === 'visible') { syncTimers(); lock(); } };
-		const stored = (e: StorageEvent) => { if (e.key === SAVED || e.key === null) syncTimers(); };
-		addEventListener('storage', stored);
+		const vis = () => { if (document.visibilityState === 'visible') lock(); };
 		document.addEventListener('visibilitychange', vis);
 		const key = (e: KeyboardEvent) => {
 			if (panel || sheet || (e.target as HTMLElement).closest('input, textarea, select')) return;
-			if (e.key === 'ArrowRight' || e.key === 'ArrowDown') go(step + 1);
-			else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') go(step - 1);
+			// Up and down scroll a long step, as everywhere else.
+			if (e.key === 'ArrowRight') go(step + 1);
+			else if (e.key === 'ArrowLeft') go(step - 1);
 			// Space presses whatever button has focus; anywhere else it starts and pauses the timer.
 			else if (e.key === ' ' && !(e.target as HTMLElement).closest('button, a, summary')) { e.preventDefault(); toggle(); }
 		};
 		addEventListener('keydown', key);
-		return () => { clearInterval(tick); wake?.release?.(); document.removeEventListener('visibilitychange', vis); removeEventListener('keydown', key); removeEventListener('storage', stored); removeEventListener('pointerup', wakeSound); removeEventListener('keydown', wakeSound); };
+		return () => { wake?.release?.(); document.removeEventListener('visibilitychange', vis); removeEventListener('keydown', key); };
 	});
 
 	// ring geometry
@@ -231,6 +122,11 @@
 </script>
 
 <svelte:head><title>{t('Cooking')} · {r.name}</title></svelte:head>
+
+{#snippet made(main: boolean)}
+	{#if form?.made}<p class="serif">{t('Enjoy it. Logged in your journal.')}</p>
+	{:else}<form method="POST" action="?/made" use:enhance style="display:contents"><button class="btn caps big" class:solid={main}>{t('Done · I made this')}</button></form>{/if}
+{/snippet}
 
 <main id="main" class="cook" style:--text-scale={SIZES[size]} ontouchstart={touchStart} ontouchend={touchEnd}>
 	<header class="bar">
@@ -257,14 +153,13 @@
 	</section>
 
 	<div class="chips">
-		{#if steps[step].timerSeconds}<span class="chip"><Icon name="clock" size={17} />{formatMinutes(Math.round(steps[step].timerSeconds! / 60), locale()) || `${steps[step].timerSeconds}s`}</span>{/if}
+		{#if steps[step].timerSeconds}<span class="chip"><Icon name="clock" size={17} />{formatSeconds(steps[step].timerSeconds!, locale())}</span>{/if}
 		{#if r.cookTemp}<span class="chip"><Icon name="thermo" size={17} />{convertText(r.cookTemp, units)}</span>{/if}
 		{#if !steps[step].timerSeconds}<button class="chip" onclick={() => (sheet = true)}><Icon name="plus" size={16} /> {t('Timer')}</button>{/if}
 		{#if scale !== 1}<span class="chip">{r.servings ? t('For {n}', { n: formatQuantity(r.servings * scale) }) : `${formatQuantity(scale)}×`}</span>{/if}
 		{#if data.ai}<button class="chip" onclick={() => (panel = 'ask')} aria-haspopup="dialog"><Icon name="sparkle" size={15} /> {t('Ask')}</button>{/if}
 	</div>
 
-	<p class="visually-hidden" role="status">{announce}</p>
 	<div class="clock display" class:done={current?.done} aria-live="off">{formatClock(shown)}</div>
 
 	<section class="step" aria-live="polite">
@@ -275,10 +170,13 @@
 		{/if}
 	</section>
 
-	{#if timers.filter((tm) => tm !== current).length}
+	{#if elsewhere.length || timers.some((tm) => tm !== current)}
 		<div class="others">
 			{#each timers.filter((tm) => tm !== current) as tm}
 				<button class="chip" class:ring-done={tm.done} onclick={() => tm.key >= 0 && go(tm.key)}><Icon name="clock" size={14} /> {tm.label} · {formatClock(remaining(tm))}</button>
+			{/each}
+			{#each elsewhere as { recipe, timer } (`${recipe.slug}:${timer.key}`)}
+				<a class="chip" class:ring-done={timer.done} href={timerHref(recipe, timer)}><Icon name="clock" size={14} /> {recipe.name} · {timer.label} · {formatClock(remaining(timer))}</a>
 			{/each}
 		</div>
 	{/if}
@@ -290,13 +188,13 @@
 				<button class="btn caps big" onclick={toggle}>{current?.done ? t('Reset') : running ? t('Pause') : current ? t('Resume') : t('Start')}</button>
 				{#if current}
 					<div class="tweak">
-						<button class="btn sm ghost" onclick={() => addTime(current!, 60)}>{t('+1 min')}</button>
-						{#if !current.done}<button class="btn sm ghost" onclick={() => reset(current!)}>{t('Reset')}</button>{/if}
+						<button class="btn sm ghost" onclick={() => store.add(r.slug, current!.key, 60)}>{t('+1 min')}</button>
+						{#if !current.done}<button class="btn sm ghost" onclick={reset}>{t('Reset')}</button>{/if}
 					</div>
 				{/if}
+				{#if step === steps.length - 1}{@render made(!!current?.done)}{/if}
 			{:else if step === steps.length - 1}
-				{#if form?.made}<p class="serif">{t('Enjoy it. Logged in your journal.')}</p>
-				{:else}<form method="POST" action="?/made" use:enhance style="display:contents"><button class="btn solid caps big">{t('Done · I made this')}</button></form>{/if}
+				{@render made(true)}
 			{:else}
 				<button class="btn caps big" onclick={() => go(step + 1)}>{t('Next step')}</button>
 			{/if}

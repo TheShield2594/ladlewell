@@ -12,10 +12,10 @@
 	import { photoSources } from '$lib/photo';
 	import { convertText } from '$lib/convert-text';
 	import { cleanScale, nextScale, scaleFromHash, withScale } from '$lib/scaling';
-	import { formatMinutes, ingredientColumns, formatQuantity, convertible, physicalOf, isoDate, substitutesOf, webUrl, type UnitSystem } from '$lib/format';
+	import { formatMinutes, formatSeconds, ingredientColumns, formatQuantity, convertible, physicalOf, isoDate, substitutesOf, webUrl, type UnitSystem } from '$lib/format';
 	import { onMount, untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
-	import { rememberRecipe } from '$lib/pwa.svelte';
+	import { keepCookMode, rememberRecipe } from '$lib/pwa.svelte';
 	import { overlay } from '$lib/overlay';
 	import { goBack } from '$lib/back';
 	import { MEALS } from '$lib/types';
@@ -47,6 +47,7 @@
 	onMount(() => { units = (localStorage.getItem('units') as UnitSystem) || 'original'; });
 	// Listed on the offline page while this recipe's copy is saved on the device.
 	$effect(() => rememberRecipe(r.slug, r.name));
+	$effect(() => keepCookMode(r.slug, r.updatedAt));
 	function setUnits(u: UnitSystem) { units = u; localStorage.setItem('units', u); }
 	const unknownFoods = $derived([...new Set([...(r.unknownFoods?.allergens ?? []), ...(r.unknownFoods?.diet ?? [])])]);
 	const hasConvertible = $derived(r.ingredients.some((i) => convertible(i.unit, physicalOf(i.meta))) || [r.cookTemp ?? '', ...r.steps.map((s) => s.text)].some((s) => convertText(s, 'metric') !== s || convertText(s, 'us') !== s));
@@ -285,7 +286,7 @@
 									{#if s.ingredients?.length}
 										<ul class="uses">{#each s.ingredients as k}{@const ing = r.ingredients[k]}{#if ing}{@const c = ingredientColumns(ing, scale, units)}<li>{c.amount ? `${c.amount} ` : ''}{c.what}</li>{/if}{/each}</ul>
 									{/if}
-									{#if s.timerSeconds}<a class="chip soft timer" href={withScale(`/r/${r.slug}/cook?step=${n}`, scale)}><Icon name="clock" size={15} /> {t('{time} timer', { time: formatMinutes(Math.round(s.timerSeconds / 60), locale()) || `${s.timerSeconds}s` })}</a>{/if}
+									{#if s.timerSeconds}<a class="chip soft timer" href={withScale(`/r/${r.slug}/cook?step=${n}`, scale)}><Icon name="clock" size={15} /> {t('{time} timer', { time: formatSeconds(s.timerSeconds, locale()) })}</a>{/if}
 								</div>
 							</li>
 						{/each}

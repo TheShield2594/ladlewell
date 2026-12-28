@@ -26,6 +26,13 @@ export default async ({ page, step, shot, save, expect }) => {
   step('open the seed recipe online, then go elsewhere');
   await page.getByRole('link', { name: /Verify Tomato Soup/ }).first().click();
   await page.getByRole('heading', { level: 1, name: 'Verify Tomato Soup' }).waitFor();
+  // Its cook mode is saved along with it a moment later, without having been opened.
+  const cookSaved = () => page.evaluate(async () => {
+    const keys = (await (await caches.open('pages')).keys()).map((k) => new URL(k.url));
+    return ['/r/verify-tomato-soup/cook', '/r/verify-tomato-soup/cook/__data.json'].every((p) => keys.some((k) => k.pathname === p));
+  });
+  for (let i = 0; i < 50 && !(await cookSaved()); i++) await page.waitForTimeout(100);
+  expect(await cookSaved(), 'cook mode saved without being opened');
   await page.getByRole('link', { name: 'Plan' }).first().click();
   await page.waitForURL('**/plan');
   await page.waitForLoadState('networkidle');
@@ -37,7 +44,21 @@ export default async ({ page, step, shot, save, expect }) => {
   await page.goBack();
   await page.getByRole('heading', { level: 1, name: 'Verify Tomato Soup' }).waitFor();
 
+  step('offline: its cook mode opens at a step, and survives a reload');
+  await page.getByRole('link', { name: '20m timer' }).click();
+  await page.waitForURL('**/cook?step=1');
+  await page.getByText('Add the tomatoes and stock').waitFor();
+  await page.reload();
+  await page.getByText('Add the tomatoes and stock').waitFor();
+  await page.keyboard.press('ArrowRight');
+  await page.getByText('Season with the salt and serve.').waitFor();
+  await shot('offline-cook');
+
   step('a page never opened shows the offline page, listing the saved recipe');
+  await page.goto('/pantry');
+  await page.getByRole('heading', { level: 1, name: 'You’re offline' }).waitFor();
+  const nested = await page.goto('/r/never-opened/cook').then(() => page.evaluate(async () => (await Promise.all([...document.querySelectorAll('link[rel="modulepreload"]')].map((l) => fetch(l.href).then((r) => r.ok, () => false)))).every(Boolean)));
+  expect(nested, 'the offline page finds its scripts at a longer address too');
   await page.goto('/pantry');
   await page.getByRole('heading', { level: 1, name: 'You’re offline' }).waitFor();
   const saved = page.getByRole('link', { name: 'Verify Tomato Soup' });

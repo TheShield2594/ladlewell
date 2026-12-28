@@ -2,6 +2,7 @@
  * The installed-app side of Ladlewell in the browser: the install prompt, whether we're online, update
  * checks for the service worker, and which recipes this device can open offline.
  */
+import { preloadData } from '$app/navigation';
 import { CACHES, OFFLINE_PAGE, pagePath, servesPlainLink } from '$lib/sw-cache';
 
 interface InstallPrompt extends Event {
@@ -97,6 +98,28 @@ export function onReturn(refresh: () => void) {
 	};
 	document.addEventListener('visibilitychange', seen);
 	return () => { stopped = true; document.removeEventListener('visibilitychange', seen); };
+}
+
+const cookModeKept = new Set<string>();
+/**
+ * Save a recipe's cook mode for offline along with its page: it's in the kitchen that the signal goes. The page's
+ * data serves getting there from the recipe, the page itself a reload. Both go through the service worker, which
+ * keeps them. Once per version of a recipe, when it has been open for a moment. Returns the function that calls it off.
+ */
+export function keepCookMode(slug: string, version: string) {
+	const key = `${slug} ${version}`;
+	if (cookModeKept.has(key) || !navigator.serviceWorker?.controller) return;
+	const timer = setTimeout(async () => {
+		if (!navigator.onLine) return;
+		cookModeKept.add(key);
+		try {
+			await preloadData(`/r/${slug}/cook`);
+			await (await fetch(`/r/${slug}/cook`)).text();
+		} catch {
+			cookModeKept.delete(key);
+		}
+	}, 1000);
+	return () => clearTimeout(timer);
 }
 
 /** Remember a recipe that was opened here, for the offline page's list. */

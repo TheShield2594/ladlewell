@@ -33,7 +33,7 @@ Each feature file: H1 title, one paragraph, then exactly `Sub-features`, `How to
 
 - [Shopping list](./shopping-list.md): recipe → list, merged aisles, ticking, manual items. Journey: `../journeys/shopping-from-recipe.mjs`.
 - [Create a recipe](./recipe-create.md): paste text, save, scale; import from a link. Journey: `../journeys/recipe-create.mjs`.
-- [Cook mode](./cook-mode.md): step-by-step full screen, timers, "Done · I made this". Journey: `../journeys/cook-mode.mjs`.
+- [Cook mode](./cook-mode.md): step-by-step full screen, timers, "Done · I made this". Journeys: `../journeys/cook-mode.mjs`, `../journeys/cook-timers.mjs`.
 - [Meal plan](./meal-plan.md): plan from a recipe, week view, notes, random dinner, shop for the week. Journey: `../journeys/meal-plan.mjs`.
 - [Pantry](./pantry.md): add, use one, skip pantry items when shopping, remove. Journey: `../journeys/pantry.mjs`.
 - [Trash](./trash.md): delete, Undo, Trash page restore, delete for good. Journey: `../journeys/trash.mjs`.

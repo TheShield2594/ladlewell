@@ -30,6 +30,13 @@ export function formatMinutes(min: number | null | undefined, lang?: string | nu
 	return m ? t('{h}h {m}m', { h, m }) : t('{h}h', { h });
 }
 
+/** A timer's length: "45s", "1m 30s", "20m". */
+export function formatSeconds(seconds: number, lang?: string | null): string {
+	const s = Math.max(0, Math.round(seconds));
+	const rest = s % 60;
+	return [formatMinutes((s - rest) / 60, lang), rest || !s ? `${rest}s` : ''].filter(Boolean).join(' ');
+}
+
 export function formatClock(totalSeconds: number): string {
 	const s = Math.max(0, Math.round(totalSeconds));
 	const h = Math.floor(s / 3600);

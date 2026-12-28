@@ -60,8 +60,7 @@ code=$(curl -s --max-time 15 -o /dev/null -w '%{http_code} %{redirect_url}' -c "
   --data-urlencode 'name=Verify Cook' --data-urlencode 'email=cook@verify.test' --data-urlencode 'username=cook' --data-urlencode 'password=verify-pass-123' \
   "$URL/setup")
 grep -q ladlewell_session "$C" || { echo "setup failed: $code"; false; }
-# Seed recipe: ingredients that parse; steps 1-2 carry timers, step 3 has none (cook mode only offers
-# "Done · I made this" on a last step without a timer).
+# Seed recipe: ingredients that parse; steps 1-2 carry timers, step 3 has none.
 curl -sf --max-time 15 -b "$C" -H 'content-type: application/json' "$URL/api/recipes" -d '{
   "name":"Verify Tomato Soup","description":"Seed recipe for verification runs.","servings":4,
   "ingredients":["2 tbsp olive oil","1 onion, chopped","800 g tomatoes","500 ml chicken stock","1 tsp salt"],
