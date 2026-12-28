@@ -142,6 +142,22 @@ describe('the trash', () => {
 		expect(recipes.listTrash(hid).map((r) => r.id)).not.toContain(id);
 	});
 
+	it('keeps a link to a sub-recipe in the trash when the recipe using it, or a copy of it, is saved', () => {
+		const pesto = recipes.saveRecipe({ name: 'Pesto', ingredients: [], steps: [] }, { userId: owner });
+		const lines = [{ quantity: 1, unit: 'cup', food: 'pesto', refName: 'Pesto' }];
+		const pasta = recipes.saveRecipe({ name: 'Pesto pasta', ingredients: lines, steps: [] }, { userId: owner });
+		recipes.trashRecipe(pesto.id, owner);
+		// The editor sends the name, the API and the ingredients page the slug.
+		recipes.saveRecipe({ name: 'Pesto pasta', ingredients: lines, steps: [] }, { id: pasta.id });
+		recipes.saveRecipe(recipes.getRecipe(pasta.id)!, { id: pasta.id });
+		const copy = recipes.duplicateRecipe(pasta.id, owner)!;
+		// One that never used it doesn't get a link to something nobody can see.
+		const other = recipes.saveRecipe({ name: 'Pesto toast', ingredients: lines, steps: [] }, { userId: owner });
+		recipes.restoreRecipe(pesto.id);
+		const refs = [pasta, copy, other].map((r) => recipes.getRecipe(r.id)!.ingredients[0].refSlug);
+		expect(refs).toEqual([pesto.slug, pesto.slug, undefined]);
+	});
+
 	it('keeps a trashed recipe’s slug, so restoring it never clashes', () => {
 		const first = recipes.saveRecipe({ name: 'Flan', ingredients: [], steps: [] }, { userId: owner });
 		recipes.trashRecipe(first.id, owner);

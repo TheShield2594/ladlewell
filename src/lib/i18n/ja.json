@@ -1270,5 +1270,6 @@
 	"Removed {n} items.": "{n}件を削除しました。",
 	"{site} meal plan": "{site} の献立",
 	"Ready in {n} min": "{n} 分で完成",
-	"The PDF will leave out some letters, because its font doesn’t have them.": "PDF のフォントに含まれない文字は、PDF に表示されません。"
+	"The PDF will leave out some letters, because its font doesn’t have them.": "PDF のフォントに含まれない文字は、PDF に表示されません。",
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "エクスポートでは、写真と添付ファイル付きのレシピ、日記、献立、買い物リスト、パントリー、料理本を別のサーバーに移せます。ゴミ箱のレシピ、食材と単位の登録情報、献立のルール、共有リンク、ほかの人の評価は含まれません。すべてを残すにはバックアップを使ってください。"
 }

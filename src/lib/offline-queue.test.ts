@@ -140,7 +140,26 @@ describe('offlineQueue', () => {
 		expect(q.size()).toBe(0);
 	});
 
-	it('ignores a flush while one is already in flight', async () => {
+	it('sends what is queued during a reload for changes another tab sent', async () => {
+		const g = gate();
+		const store = fakeStore();
+		const sent: ListOp[][] = [];
+		let up = false;
+		const q = offlineQueue({ listId: () => 'l1', store, fetch: async (_url, init) => { if (!up) throw new Error('offline'); sent.push(JSON.parse(String(init!.body))); return ok(); }, onDrained: () => g.promise });
+		q.enqueue(check('a'));
+		await settle();
+		store.setItem(queueKey('l1'), '[]');
+		up = true;
+		void q.flush();
+		await settle();
+		q.enqueue(check('b'));
+		const waiting = q.flush();
+		g.open();
+		await waiting;
+		expect([sent, q.size()]).toEqual([[[check('b')]], 0]);
+	});
+
+	it('sends once when flushed while already sending, and both wait for the answer', async () => {
 		const store = fakeStore();
 		const g = gate();
 		let calls = 0;
@@ -154,11 +173,13 @@ describe('offlineQueue', () => {
 			}
 		});
 		q.enqueue({ op: 'check', id: 'a', checked: true });
-		await q.flush();
-		await q.flush();
-		expect(calls).toBe(1);
-		g.open();
+		let done = false;
+		const both = Promise.all([q.flush(), q.flush()]).then(() => (done = true));
 		await settle();
+		expect([calls, done, q.size()]).toEqual([1, false, 1]);
+		g.open();
+		await both;
+		expect([calls, q.size()]).toEqual([1, 0]);
 		expect(store.getItem('ladlewell:queue:l1')).toBe('[]');
 	});
 

@@ -13,6 +13,17 @@ export interface CookbookFilter {
 	q?: string;
 }
 
+/** A filter from a file: only the fields a cookbook has, and only values of the right kind. */
+export function cleanFilter(v: unknown): CookbookFilter {
+	const f = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+	const out: CookbookFilter = {};
+	for (const k of ['categories', 'tags', 'tools'] as const) if (Array.isArray(f[k])) out[k] = f[k].filter((x) => typeof x === 'string');
+	for (const k of ['requireAll', 'favorites'] as const) if (typeof f[k] === 'boolean') out[k] = f[k];
+	if (f.maxMinutes === null || (typeof f.maxMinutes === 'number' && f.maxMinutes > 0)) out.maxMinutes = f.maxMinutes;
+	if (typeof f.q === 'string') out.q = f.q;
+	return out;
+}
+
 export interface Cookbook {
 	id: string; slug: string; name: string; description: string; position: number; filter: CookbookFilter;
 	/** The household that sees it; null when every household does */

@@ -179,6 +179,7 @@
 		<a class="btn sm ghost" href="/organize">{t('Organize tags, foods and units')}</a>
 		<a class="btn sm ghost" href="/trash"><Icon name="trash" size={16} /> {t('Trash')}</a>
 	</div>
+	<p class="small muted">{t('The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.')}</p>
 </section>
 
 <section class="about">

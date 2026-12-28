@@ -1270,5 +1270,6 @@
 	"Removed {n} items.": "{n} articles retirés.",
 	"{site} meal plan": "{site} : menu",
 	"Ready in {n} min": "Prêt en {n} min",
-	"The PDF will leave out some letters, because its font doesn’t have them.": "Certaines lettres manqueront dans le PDF, car sa police ne les contient pas."
+	"The PDF will leave out some letters, because its font doesn’t have them.": "Certaines lettres manqueront dans le PDF, car sa police ne les contient pas.",
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "L’export emporte vers un autre serveur les recettes avec photos et pièces jointes, les carnets, le menu, les listes de courses, le garde-manger et les livres de recettes. Les recettes dans la corbeille, les fiches d’aliments et d’unités, les règles du menu, les liens de partage et les notes des autres personnes n’en font pas partie ; une sauvegarde garde tout."
 }

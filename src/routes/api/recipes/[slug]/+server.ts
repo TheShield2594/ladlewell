@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import { getRecipe, purgeRecipe, saveRecipe, trashRecipe } from '$lib/server/recipes';
 import { readRecipeBody } from '$lib/server/api-recipe';
 import { recipeFor } from '$lib/server/recipe-access';
-import { emit } from '$lib/server/webhooks';
+import { emitRecipe } from '$lib/server/webhooks';
 
 export const GET = ({ params, locals }) => json(recipeFor(locals, params.slug));
 
@@ -11,7 +11,7 @@ export const PUT = async ({ params, locals, request }) => {
 	const r = recipeFor(locals, params.slug, { edit: true });
 	const body = readRecipeBody(await request.json().catch(() => null));
 	const { slug } = saveRecipe({ ...r, ...body }, { id: r.id, userId: locals.user!.id });
-	emit('recipe.updated', { slug, name: body.name ?? r.name });
+	emitRecipe('recipe.updated', r.householdId, { slug, name: body.name ?? r.name });
 	return json(getRecipe(r.id, locals.user!.id));
 };
 export const PATCH = PUT;

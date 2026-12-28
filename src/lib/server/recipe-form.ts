@@ -3,7 +3,7 @@ import type { RecipeDraft } from '$lib/types';
 import { attachImage, saveRecipe } from './recipes';
 import { get } from './db';
 import { fetchImage } from './images';
-import { emit } from './webhooks';
+import { emitRecipe, recipeOwner } from './webhooks';
 import { translate } from '$lib/i18n/core';
 
 export async function handleRecipeForm(request: Request, opts: { id?: string; userId: string; locale?: string | null }) {
@@ -27,6 +27,6 @@ export async function handleRecipeForm(request: Request, opts: { id?: string; us
 	if (file instanceof File && file.size > 0) bytes = new Uint8Array(await file.arrayBuffer());
 	else if (f.get('imageUrl')) bytes = await fetchImage(String(f.get('imageUrl')));
 	if (bytes) attachImage(id, bytes);
-	emit(opts.id ? 'recipe.updated' : 'recipe.created', { slug, name: draft.name });
+	emitRecipe(opts.id ? 'recipe.updated' : 'recipe.created', recipeOwner(id), { slug, name: draft.name });
 	throw redirect(303, `/r/${slug}`);
 }

@@ -1,7 +1,7 @@
 import { all, get, run, tx, uid } from './db';
 import { jsonList } from './json';
 import { recipeWhere, type RecipeFilter } from './recipe-filter';
-import { addRecipeToList } from './shopping';
+import { addRecipesToList } from './shopping';
 import { keepRemoved, putBack } from './undo';
 import { emit } from './webhooks';
 import { isIsoDate, isRealDay, isoDate } from '$lib/format';
@@ -118,7 +118,8 @@ export function fillWeek(householdId: string, userId: string, start: string): nu
 	let n = 0;
 	tx(() => {
 		for (const date of weekDays(start)) {
-			if (get("SELECT 1 FROM meal_plan WHERE household_id = ? AND date = ? AND meal = 'dinner'", householdId, date)) continue;
+			// A dinner whose recipe is in the trash doesn't show on the plan, so its day is empty.
+			if (planEntries(householdId, date, date).some((m) => m.meal === 'dinner')) continue;
 			const recipeId = pickRecipe(date, 'dinner', householdId);
 			if (!recipeId) continue;
 			insertMeal(householdId, userId, { date, meal: 'dinner', recipeId });
@@ -161,13 +162,11 @@ export function weekDays(start: string): string[] {
 /** Put the recipes planned for the week from `start` on a list, each at its planned scale. */
 export function addWeekToList(householdId: string, listId: string, start: string, opts: { skipPantry?: boolean } = {}) {
 	if (!isIsoDate(start)) return { items: 0, recipes: 0 };
-	const rows = all<{ recipe_id: string; scale: number }>(
-		'SELECT recipe_id, scale FROM meal_plan WHERE household_id = ? AND recipe_id IS NOT NULL AND date BETWEEN ? AND ?',
+	const planned = all<{ id: string; scale: number }>(
+		'SELECT recipe_id AS id, scale FROM meal_plan WHERE household_id = ? AND recipe_id IS NOT NULL AND date BETWEEN ? AND ? ORDER BY date',
 		householdId, start, weekDays(start)[6]
 	);
-	let items = 0;
-	for (const r of rows) items += addRecipeToList(listId, r.recipe_id, r.scale, opts);
-	return { items, recipes: rows.length };
+	return addRecipesToList(listId, planned, opts);
 }
 
 /* ---------- rules ---------- */

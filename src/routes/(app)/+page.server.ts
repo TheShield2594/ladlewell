@@ -3,7 +3,7 @@ import { householdPeople, resolveFavorites } from '$lib/server/people';
 import { fail } from '@sveltejs/kit';
 import { applySwitches, bulkTerms, canEdit, getRecipe, listRecipes, listTerms, queryFromParams, recipeVisible, setUserRecipe, trashRecipe } from '$lib/server/recipes';
 import { libraryVisible } from '$lib/server/households';
-import { addRecipeToList, ensureList } from '$lib/server/shopping';
+import { addRecipesToList, ensureList } from '$lib/server/shopping';
 import { isoDate } from '$lib/format';
 import { translate, type Params } from '$lib/i18n/core';
 import { RECIPE_SWITCHES, type RecipeSwitch } from '$lib/types';
@@ -61,8 +61,8 @@ export const actions = {
 		}
 		if (op === 'list') {
 			const list = ensureList(locals.user!.householdId);
-			let n = 0;
-			for (const id of ids) if (recipeVisible(id, locals.user!.householdId)) n += addRecipeToList(list, id, 1, { skipPantry: true });
+			const seen = ids.filter((id) => recipeVisible(id, locals.user!.householdId)).map((id) => ({ id, scale: 1 }));
+			const { items: n } = addRecipesToList(list, seen, { skipPantry: true });
 			return { bulkDone: t('Added {n} items to your shopping list.', { n }) };
 		}
 		if (op === 'settings') {

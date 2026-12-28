@@ -2,13 +2,18 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import { all, get, run, tx, uid } from '../db';
 import { attachImage, canEdit, getRecipe, householdOf, saveRecipe, setUserRecipe } from '../recipes';
 import { recipeWhere } from '../recipe-filter';
-import { removeImage } from '../images';
+import { removeImage, storeImage } from '../images';
+import { addRecipeAsset, removeAsset, sameAsset } from '../assets';
+import { cleanFilter, cookbooks, saveCookbook, type CookbookFilter } from '../cookbooks';
+import { householdPreferences } from '../households';
+import { isMeal } from '../mealplan';
+import { isRealDay } from '$lib/format';
 import { emit } from '../webhooks';
-import { createList } from '../shopping';
+import { createList, labelOrder, setLabelOrder } from '../shopping';
 import { refreshProfile } from '../diet';
 import { foodKey, invalidate as invalidateFoods, unitKey } from '../foods';
 import { likeness } from './identity';
-import { isFailure, type ImportedShoppingList, type ImportBundle, type ImportOptions, type ImportedRecipe } from './types';
+import { isFailure, type ImportedCookbook, type ImportedShoppingList, type ImportBundle, type ImportOptions, type ImportedRecipe } from './types';
 import { isZip, isGzip, json, text, unzip, type Files } from './zip';
 import { isMealieBackup, looksLikeMealieRecipe, mealieBackup, mealieExport, mealieJson } from './mealie';
 import { isNextcloud, nextcloud, schemaJson } from './schemaorg';
@@ -115,21 +120,43 @@ function plainText(bytes: Uint8Array): string {
 	}
 }
 
+const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+const words = (v: unknown) => (typeof v === 'string' ? v : '');
+
+/** Ladlewell's own export (see ../export.ts). Those of earlier versions lack the parts added since. */
 function ladlewellExport(files: Files): ImportBundle {
 	const key = Object.keys(files).find((k) => LADLEWELL_JSON.test(k))!;
 	const dir = key.slice(0, -'ladlewell.json'.length);
 	const data = json(files[key]);
+	const photo = (name: unknown) => (name ? files[`${dir}images/${name}`] ?? null : null);
 	return {
 		source: 'ladlewell',
-		recipes: (data.recipes ?? []).map((r: any) => ({
+		recipes: list(data.recipes).map((r: any) => ({
 			externalId: r.id,
 			slug: r.slug,
 			// A food's own substitutes travel on its ingredients' display details.
 			draft: { ...r, ingredients: (r.ingredients ?? []).map((i: any) => (i.meta?.foodSubstitutes ? { ...i, foodSubstitutes: i.meta.foodSubstitutes } : i)) },
-			image: r.image ? files[`${dir}images/${r.image}`] ?? null : null,
+			image: photo(r.image),
 			rating: r.rating,
-			favorite: r.favorite
-		}))
+			favorite: r.favorite,
+			journal: list(r.journal).map((j) => ({
+				id: words(j.id), kind: j.kind, body: words(j.body), at: j.at ? `${words(j.at).replace(' ', 'T')}Z` : null, image: photo(j.image), byOther: !j.mine,
+				// Shown in place of an account's name when there's no author.
+				subject: !j.mine && j.kind === 'comment' && j.who ? words(j.who) : words(j.subject)
+			})),
+			attachments: list(r.attachments).flatMap((a) => {
+				const bytes = files[`${dir}assets/${a.file}`];
+				return bytes ? [{ name: words(a.name) || 'Attachment', mime: words(a.mime), bytes }] : [];
+			})
+		})),
+		extras: async () => ({
+			mealPlan: list(data.mealPlan).filter((m) => isRealDay(m.date) && isMeal(m.meal)).map((m) => ({
+				date: m.date, meal: m.meal, recipeExternalId: m.recipeId ?? null, title: words(m.title), note: words(m.note), scale: m.scale > 0 ? m.scale : 1, series: m.series ?? null
+			})),
+			pantry: list(data.pantry).filter((i) => words(i.food)),
+			shoppingLists: list(data.shoppingLists).filter((l) => words(l.name)).map((l) => ({ name: l.name, labelOrder: list(l.labelOrder), items: list(l.items) })),
+			cookbooks: list(data.cookbooks).filter((c) => words(c.name)).map((c) => ({ name: c.name, description: words(c.description), filter: cleanFilter(c.filter), shared: !!c.shared }))
+		})
 	};
 }
 
@@ -269,6 +296,8 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 	if (known && ctx.duplicates === 'update' && !mayUpdate(known.id, ctx.userId)) return { id: known.id, outcome: 'skipped', image: false, locked: true };
 	const bytes = await resolveImage(item.image);
 	const photo: { name: string | null } = { name: null };
+	/** Files written along the way, to take back if the rest fails. */
+	const files: { images: (string | null)[]; assets: string[] } = { images: [], assets: [] };
 	let saved: Persisted;
 	try {
 		// Looked up again inside the transaction: another import may have saved this recipe during the download.
@@ -285,14 +314,26 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 			if (item.rating || item.favorite) setUserRecipe(ctx.userId, id, { rating: item.rating || undefined, favorite: item.favorite || undefined });
 			if (item.journal?.length) {
 				// Only what this person's earlier import brought is replaced; what people wrote here stays.
-				if (updating) run('DELETE FROM journal WHERE recipe_id = ? AND user_id = ? AND imported = 1', id, ctx.userId);
+				// Ladlewell's own entries have ids to know them by, so none need replacing.
+				if (updating && ctx.source !== 'ladlewell') run('DELETE FROM journal WHERE recipe_id = ? AND user_id = ? AND imported = 1', id, ctx.userId);
 				for (const j of item.journal) {
+					const taken = j.id ? get<{ recipe_id: string }>('SELECT recipe_id FROM journal WHERE id = ?', j.id) : undefined;
+					if (updating && taken?.recipe_id === id) continue;
 					const at = sqlTime(j.at);
 					// Entries imported before they were marked as such are recognised by what they say.
-					if (updating && get('SELECT 1 FROM journal WHERE recipe_id = ? AND user_id = ? AND kind = ? AND subject = ? AND body = ? AND at = coalesce(?, at)', id, ctx.userId, j.kind, j.subject, j.body, at)) continue;
-					run("INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, at, imported) VALUES (?,?,?,?,?,?, coalesce(?, datetime('now')), 1)",
-						uid(), id, ctx.userId, j.kind, j.subject, j.body, at);
+					const author = j.byOther ? null : ctx.userId;
+					if (updating && get('SELECT 1 FROM journal WHERE recipe_id = ? AND user_id IS ? AND kind = ? AND subject = ? AND body = ? AND at = coalesce(?, at)', id, author, j.kind, j.subject, j.body, at)) continue;
+					const image = j.image ? storeImage(id, j.image) : null;
+					files.images.push(image);
+					run("INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, image, at, imported) VALUES (?,?,?,?,?,?,?, coalesce(?, datetime('now')), 1)",
+						j.id && !taken ? j.id : uid(), id, author, j.kind, j.subject, j.body, image, at);
 				}
+			}
+			const attached = all<{ name: string; size: number; file: string }>('SELECT name, size, file FROM recipe_assets WHERE recipe_id = ?', id);
+			for (const a of item.attachments ?? []) {
+				if (attached.some((b) => b.name === a.name.slice(0, 200) && b.size === a.bytes.length && sameAsset(b.file, a.bytes))) continue;
+				const asset = addRecipeAsset(id, a.bytes, a.name, a.mime);
+				if (asset) files.assets.push(get<{ file: string }>('SELECT file FROM recipe_assets WHERE id = ?', asset)!.file);
 			}
 			// Attached last, so the photo the recipe had before is taken only once the rest of the
 			// save has succeeded: a rollback (a rejected journal entry, say) can't leave the recipe
@@ -301,7 +342,8 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 			return { id, outcome: updating ? ('updated' as const) : ('created' as const), image: !!photo.name };
 		});
 	} catch (e) {
-		removeImage(photo.name);
+		for (const name of [photo.name, ...files.images]) removeImage(name);
+		files.assets.forEach(removeAsset);
 		// Saving a recipe can teach the food cache substitutes the rollback just undid.
 		invalidateFoods();
 		throw e;
@@ -383,30 +425,45 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 	save(importId, p);
 	log(importId, `✓ ${p.created} new, ${p.updated} updated, ${p.skipped} already here, ${p.images} photos`);
 
-	if (!bundle.extras || !(options.includeMealPlan || options.includeShopping || options.includePantry)) return;
+	if (!bundle.extras || !(options.includeMealPlan || options.includeShopping || options.includePantry || bundle.source === 'ladlewell')) return;
 	const before = bundle.warnings?.length ?? 0;
 	const extras = await bundle.extras();
 	for (const w of bundle.warnings?.slice(before) ?? []) log(importId, `· ${w}`);
 
 	// Plans, lists and the pantry land in the household of whoever runs the import
 	const hid = get<{ h: string }>('SELECT household_id AS h FROM users WHERE id = ?', userId)?.h ?? 'home';
+	let books = 0;
 	let here = 0; // plan entries, list items and pantry items that were already here
 	tx(() => {
 		if (options.includeMealPlan)
-			for (const m of extras.mealPlan ?? []) {
-				const recipeId = m.recipeExternalId ? (idMap.get(m.recipeExternalId) ?? byExternalId(m.recipeExternalId, recipeWhere({ visibleTo: hid }))) : null;
-				if (!recipeId && !m.title && !m.note) continue;
-				const dupe = get('SELECT 1 FROM meal_plan WHERE household_id = ? AND date = ? AND meal = ? AND coalesce(recipe_id, \'\') = coalesce(?, \'\') AND title = ?', hid, m.date, m.meal, recipeId, m.title);
-				if (dupe) {
+		{
+			const meals = (extras.mealPlan ?? []).map((m) => ({
+				...m, scale: m.scale ?? 1, recipeId: m.recipeExternalId ? (idMap.get(m.recipeExternalId) ?? byExternalId(m.recipeExternalId, recipeWhere({ visibleTo: hid }))) : null
+			})).filter((m) => m.recipeId || m.title || m.note);
+			type Planned = { date: string; meal: string; recipeId: string | null; title: string; note: string; scale: number };
+			const slot = (m: Planned) => JSON.stringify([m.date, m.meal, m.recipeId, m.title]);
+			const planned = all<Planned & { series: string | null }>('SELECT date, meal, recipe_id AS recipeId, title, note, scale, series_id AS series FROM meal_plan WHERE household_id = ?', hid);
+			// One whose note or servings were changed here since is still the same meal.
+			const known = pair(planned, meals, (m) => slot(m) + JSON.stringify([m.note, m.scale]), slot);
+			// A repeating meal's series there → here. A meal put back joins those of its series that are still here.
+			const series = new Map<string, string>();
+			meals.forEach((m, i) => {
+				const at = known[i]?.series;
+				if (m.series && at && !series.has(m.series)) series.set(m.series, at);
+			});
+			for (const [i, m] of meals.entries()) {
+				if (known[i]) {
 					here++;
 					continue;
 				}
-				run('INSERT INTO meal_plan (id, date, meal, recipe_id, title, note, scale, created_by, household_id) VALUES (?,?,?,?,?,?,?,?,?)',
-					uid(), m.date, m.meal, recipeId, m.title, m.note, m.scale ?? 1, userId, hid);
+				if (m.series && !series.has(m.series)) series.set(m.series, uid());
+				run('INSERT INTO meal_plan (id, date, meal, recipe_id, title, note, scale, created_by, household_id, series_id) VALUES (?,?,?,?,?,?,?,?,?,?)',
+					uid(), m.date, m.meal, m.recipeId, m.title, m.note, m.scale, userId, hid, m.series ? series.get(m.series) : null);
 				p.mealPlan++;
 			}
+		}
 		if (options.includeShopping) {
-			const { added, skipped } = importLists(hid, extras.shoppingLists ?? []);
+			const { added, skipped } = importLists(hid, extras.shoppingLists ?? [], bundle.source === 'ladlewell');
 			p.shoppingItems += added;
 			here += skipped;
 		}
@@ -423,11 +480,13 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 				p.pantry++;
 			}
 		}
+		books = importCookbooks(hid, extras.cookbooks ?? []);
 	});
 	const bits = [
 		options.includeMealPlan && `${p.mealPlan} meal-plan entries`,
 		options.includeShopping && `${p.shoppingItems} shopping items`,
-		options.includePantry && `${p.pantry} pantry items`
+		options.includePantry && `${p.pantry} pantry items`,
+		books && `${books} cookbooks`
 	].filter(Boolean);
 	if (bits.length) log(importId, `✓ ${bits.join(', ')}${here ? ` (${here} already here)` : ''}`);
 	save(importId, p);
@@ -452,21 +511,49 @@ function already(keys: string[]) {
 	};
 }
 
+/**
+ * What's already here for each imported item, if anything. Each row here counts for one item, so two alike there become
+ * two here. Rows are matched by the first key, then what's left by the next, looser one.
+ */
+function pair<K, H extends K, T extends K>(here: H[], items: T[], ...keys: ((x: K) => string)[]): (H | undefined)[] {
+	const found: (H | undefined)[] = items.map(() => undefined);
+	const left = new Set(here);
+	for (const key of keys) {
+		const byKey = Map.groupBy(left, key);
+		items.forEach((item, i) => {
+			const row = found[i] ? undefined : byKey.get(key(item))?.shift();
+			if (row) left.delete((found[i] = row));
+		});
+	}
+	return found;
+}
+
 const pantryKey = (i: { food: string; unit: string | null }) => JSON.stringify([foodKey(i.food), unitKey(i.unit)]);
 const listKey = (i: { food: string | null; unit: string | null; note: string | null }) => JSON.stringify([i.food ? foodKey(i.food) : '', unitKey(i.unit), (i.note ?? '').trim().toLowerCase()]);
 
-/** Add lists to a household's. One of the same name gets the items it doesn't have, so an import can be run again. Returns how many items were added. */
-function importLists(householdId: string, lists: ImportedShoppingList[]): { added: number; skipped: number } {
-	const here = new Map<string, { id: string; has: (key: string) => boolean }>();
+/**
+ * Add lists to a household's. One of the same name gets the items it doesn't have, so an import can be run again.
+ * Several of one name become one, or with `apart` go to as many here, in order. Returns how many items were added.
+ */
+function importLists(householdId: string, lists: ImportedShoppingList[], apart: boolean): { added: number; skipped: number } {
+	const named = Map.groupBy(lists, (l) => l.name);
+	const here = new Map<ImportedShoppingList, { id: string; has: (key: string) => boolean }>();
 	let [added, skipped] = [0, 0];
 	for (const l of lists) {
-		let list = here.get(l.name);
+		const alike = named.get(l.name)!;
+		const as = apart ? l : alike[0];
+		let list = here.get(as);
 		if (!list) {
-			// Earlier versions put a second import in a list of its own, called "… (imported)".
-			const same = all<{ id: string }>('SELECT id FROM shopping_lists WHERE household_id = ? AND name IN (?, ?) ORDER BY name = ? DESC, created_at, rowid', householdId, l.name, `${l.name} (imported)`, l.name).map((r) => r.id);
+			// Earlier versions put a second import in a list of its own, called "… (imported)". Lists kept apart go by their
+			// own name only, so they're found in the same order next time.
+			const several = apart && alike.length > 1;
+			const found = all<{ id: string }>('SELECT id FROM shopping_lists WHERE household_id = ? AND name IN (?, ?) ORDER BY name = ? DESC, created_at, rowid', householdId, l.name, several ? l.name : `${l.name} (imported)`, l.name).map((r) => r.id);
+			const n = alike.indexOf(as);
+			const same = several ? found.slice(n, n + 1) : found;
 			const items = same.flatMap((id) => all<{ food: string | null; unit: string | null; note: string | null }>('SELECT food, unit, note FROM shopping_items WHERE list_id = ?', id));
 			list = { id: same[0] ?? createList(householdId, l.name), has: already(items.map(listKey)) };
-			here.set(l.name, list);
+			if (l.labelOrder?.length && !labelOrder(list.id).length) setLabelOrder(list.id, l.labelOrder);
+			here.set(as, list);
 		}
 		let pos = get<{ p: number }>('SELECT coalesce(max(position), -1) + 1 AS p FROM shopping_items WHERE list_id = ?', list.id)!.p;
 		for (const i of l.items) {
@@ -481,6 +568,24 @@ function importLists(householdId: string, lists: ImportedShoppingList[]): { adde
 		}
 	}
 	return { added, skipped };
+}
+
+/**
+ * Add cookbooks the household doesn't have yet, going by name (and filter, where several share one); returns how many. A shared one is shared here too, unless
+ * the household keeps its own library. None is put on the public pages: that's for someone here to decide.
+ */
+function importCookbooks(householdId: string, books: ImportedCookbook[]): number {
+	type Named = { name: string; filter: CookbookFilter };
+	const name = (c: Named) => c.name.trim().toLowerCase();
+	const known = pair(cookbooks({ isAdmin: false, householdId }), books, (c: Named) => JSON.stringify([name(c), cleanFilter(c.filter)]), name);
+	const own = householdPreferences(householdId).separateLibrary;
+	let n = 0;
+	for (const [i, c] of books.entries()) {
+		if (known[i]) continue;
+		saveCookbook({ name: c.name, description: c.description, filter: c.filter, householdId: c.shared && !own ? null : householdId });
+		n++;
+	}
+	return n;
 }
 
 type ImportRow = { id: string; source: string; status: string; summary: string | null; log: string; created_by: string | null; created_at: string; finished_at: string | null };

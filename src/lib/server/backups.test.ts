@@ -145,7 +145,7 @@ describe('the export', () => {
 		const items = [...(bundle.recipes as Iterable<{ draft: { name: string }; image: Uint8Array | null }>)];
 		expect(items.map((i) => i.draft.name).sort()).toEqual(['Rice “pudding”', 'Toast']);
 		expect([...items.find((i) => i.image)!.image!]).toEqual([...photo(3)]);
-		expect(Object.keys(JSON.parse(Buffer.from(unzipSync(bytes)['ladlewell.json']).toString()))).toEqual(['app', 'version', 'exportedAt', 'recipes', 'mealPlan', 'pantry']);
+		expect(Object.keys(JSON.parse(Buffer.from(unzipSync(bytes)['ladlewell.json']).toString()))).toEqual(['app', 'version', 'exportedAt', 'recipes', 'mealPlan', 'pantry', 'shoppingLists', 'cookbooks']);
 		await expect.poll(() => readdirSync(dir).filter((f) => f.startsWith('.export-'))).toEqual([]);
 	});
 });

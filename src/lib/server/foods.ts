@@ -9,7 +9,7 @@
 import { all, get, run, tx } from './db';
 import { jsonList } from './json';
 import type { Ingredient, IngredientMeta } from '$lib/types';
-import { convertible, converterUnit } from '$lib/format';
+import { convertTo, convertible, converterUnit, singularUnit } from '$lib/format';
 import { ALLERGENS, isAllergen, isDiet, type Allergen, type Diet } from '$lib/diet';
 import { NUTRIENTS, positive, type FoodFacts, type FoodPrice, type NutrientValues } from '$lib/costing';
 
@@ -193,7 +193,12 @@ export const canonFood = (s: string | null | undefined) => (s ? (foodRecord(s)?.
 export const canonUnit = (s: string | null | undefined) => (s ? (unitRecord(s)?.name ?? s.trim()) : (s ?? null));
 /** A comparison key: two foods are the same if their keys are equal. */
 export const foodKey = (s: string | null | undefined) => (s ? key(canonFood(s)!) : '');
-export const unitKey = (s: string | null | undefined) => (s ? key(canonUnit(s)!) : '');
+export const unitKey = (s: string | null | undefined) => (s ? singularUnit(key(canonUnit(s)!)) : '');
+/** What an amount in one unit is multiplied by to be in another: 1 for the same unit, null when they don't convert. */
+export const unitFactor = (from: string | null | undefined, to: string | null | undefined): number | null =>
+	unitKey(from) === unitKey(to) ? 1 : convertTo(1, physicalUnit(from), physicalUnit(to));
+/** An amount without the noise of converting and subtracting it (1 - 0.7 is 0.30000000000000004). */
+export const tidyAmount = (n: number) => Number(n.toPrecision(6));
 
 /**
  * Tidy a parsed ingredient with the records: a unit the rule-based parser didn't know

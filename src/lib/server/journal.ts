@@ -1,6 +1,7 @@
 import { all, get, run, uid } from './db';
 import { removeImage } from './images';
-import { emit } from './webhooks';
+import { recipeWhere } from './recipe-filter';
+import { emitRecipe, recipeOwner } from './webhooks';
 
 export type JournalKind = 'made' | 'comment' | 'note';
 
@@ -44,6 +45,15 @@ export function journalTime(day: string | null | undefined, tz?: number | null):
 /** The author, an admin, or anyone when the entry has no author, can edit or delete it. */
 export const canChangeEntry = (e: { user_id: string | null }, user: Who) => user.isAdmin || !e.user_id || e.user_id === user.id;
 
+/** The same, for a change: an entry without an author, only on a recipe the person's household may see. */
+function mayChange(e: { user_id: string | null; recipe_id: string }, user: Who): boolean {
+	if (!canChangeEntry(e, user)) return false;
+	if (user.isAdmin || e.user_id) return true;
+	const household = get<{ h: string | null }>('SELECT household_id AS h FROM users WHERE id = ?', user.id)?.h;
+	const v = recipeWhere({ ids: [e.recipe_id], visibleTo: household });
+	return !!household && !!get(`SELECT 1 FROM recipes r WHERE ${v.sql}`, ...v.params);
+}
+
 export function addEntry(recipeId: string, userId: string, kind: JournalKind, subject: string, body: string, opts: { image?: string | null; day?: string | null; tz?: number | null } = {}) {
 	const id = uid();
 	run(
@@ -56,7 +66,7 @@ export function addEntry(recipeId: string, userId: string, kind: JournalKind, su
 /** Log "I made this" for a recipe and tell webhooks. Cook mode and the recipe page both come here. */
 export function markMade(recipe: { id: string; slug: string }, user: { id: string; name: string }, opts: { body?: string; image?: string | null; day?: string | null; tz?: number | null } = {}) {
 	const id = addEntry(recipe.id, user.id, 'made', 'Made this', opts.body ?? '', opts);
-	emit('recipe.made', { recipe: recipe.slug, by: user.name });
+	emitRecipe('recipe.made', recipeOwner(recipe.id), { recipe: recipe.slug, by: user.name });
 	return id;
 }
 
@@ -66,8 +76,8 @@ export function markMade(recipe: { id: string; slug: string }, user: { id: strin
  * so the entry moves by as many days as the reader moved it, and stays put when they didn't.
  */
 export function updateEntry(id: string, user: Who, patch: { body?: string; day?: string | null; dayWas?: string | null }): boolean {
-	const e = get<{ user_id: string | null; at: string }>('SELECT user_id, at FROM journal WHERE id = ?', id);
-	if (!e || !canChangeEntry(e, user)) return false;
+	const e = get<{ user_id: string | null; recipe_id: string; at: string }>('SELECT user_id, recipe_id, at FROM journal WHERE id = ?', id);
+	if (!e || !mayChange(e, user)) return false;
 	// Once someone has changed it, an entry is theirs: importing again won't replace it.
 	run('UPDATE journal SET imported = 0 WHERE id = ?', id);
 	if (patch.body !== undefined) run('UPDATE journal SET body = ? WHERE id = ?', patch.body.trim().slice(0, 4000), id);
@@ -85,8 +95,8 @@ export function updateEntry(id: string, user: Who, patch: { body?: string; day?:
 }
 
 export function deleteEntry(id: string, user: Who): boolean {
-	const e = get<{ user_id: string | null; image: string | null }>('SELECT user_id, image FROM journal WHERE id = ?', id);
-	if (!e || !canChangeEntry(e, user)) return false;
+	const e = get<{ user_id: string | null; recipe_id: string; image: string | null }>('SELECT user_id, recipe_id, image FROM journal WHERE id = ?', id);
+	if (!e || !mayChange(e, user)) return false;
 	run('DELETE FROM journal WHERE id = ?', id);
 	removeImage(e.image);
 	return true;

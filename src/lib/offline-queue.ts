@@ -133,9 +133,13 @@ export function offlineQueue(opts: OfflineQueueOpts) {
 		}
 	}
 
-	let flushing = false;
-	async function flush(): Promise<void> {
-		if (flushing) return;
+	let flushing: Promise<void> | null = null;
+	/** Send what's queued. Resolves once that's done or has failed; what's still there then didn't get through. */
+	function flush(): Promise<void> {
+		return (flushing ??= send().finally(() => (flushing = null)));
+	}
+
+	async function send(): Promise<void> {
 		// The list on screen may change while a POST is out; what comes back still belongs to this one.
 		const id = opts.listId();
 		const current = () => opts.listId() === id;
@@ -145,11 +149,12 @@ export function offlineQueue(opts: OfflineQueueOpts) {
 			if (told) {
 				report(0);
 				await opts.onDrained?.();
+				// What was queued during the reload joined this flush, so it goes now.
+				if (current() && read(id).length) return send();
 			}
 			return;
 		}
 		if (told !== q.length) report(q.length);
-		flushing = true;
 		try {
 			await alone(queueKey(id, who()), opts.store, async (renew) => {
 				// Read again each time, so what's queued while a POST or the reload is out goes too, not at the next timer.
@@ -188,8 +193,6 @@ export function offlineQueue(opts: OfflineQueueOpts) {
 			});
 		} catch {
 			opts.onOnline?.(false);
-		} finally {
-			flushing = false;
 		}
 	}
 

@@ -1270,5 +1270,6 @@
 	"Removed {n} items.": "{n} varer fjernet.",
 	"{site} meal plan": "{site}: madplan",
 	"Ready in {n} min": "Klar på {n} min",
-	"The PDF will leave out some letters, because its font doesn’t have them.": "Nogle bogstaver vil mangle i PDF-filen, fordi dens skrifttype ikke har dem."
+	"The PDF will leave out some letters, because its font doesn’t have them.": "Nogle bogstaver vil mangle i PDF-filen, fordi dens skrifttype ikke har dem.",
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Eksporten tager opskrifter med fotos og vedhæftede filer, dagbøger, madplan, indkøbslister, spisekammer og kogebøger med til en anden server. Opskrifter i papirkurven, fødevarer og enheder, madplansregler, delingslinks og andres bedømmelser følger ikke med; en backup gemmer alt."
 }

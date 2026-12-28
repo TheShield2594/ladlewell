@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { saveRecipe } from '$lib/server/recipes';
 import { recipeFor } from '$lib/server/recipe-access';
 import { aiEnabled, parseIngredientsAi } from '$lib/server/ai';
-import { emit } from '$lib/server/webhooks';
+import { emitRecipe } from '$lib/server/webhooks';
 import type { Ingredient } from '$lib/types';
 import { translate } from '$lib/i18n/core';
 
@@ -33,7 +33,7 @@ export const actions = {
 			return { ...s, ingredients: Array.isArray(l) ? l.filter((k) => Number.isInteger(k) && k >= 0 && k < ingredients.length) : null };
 		});
 		const { slug } = saveRecipe({ ...r, ingredients, steps }, { id: r.id });
-		emit('recipe.updated', { slug, name: r.name });
+		emitRecipe('recipe.updated', r.householdId, { slug, name: r.name });
 		throw redirect(303, `/r/${slug}`);
 	},
 	ai: async ({ request, params, locals }) => {

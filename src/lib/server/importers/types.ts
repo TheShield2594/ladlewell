@@ -1,4 +1,5 @@
 import type { Meal, RecipeDraft } from '$lib/types';
+import type { CookbookFilter } from '../cookbooks';
 
 /** One recipe as an importer hands it over, before it touches the database. */
 export interface ImportedRecipe {
@@ -12,7 +13,20 @@ export interface ImportedRecipe {
 	image?: Uint8Array | (() => Promise<Uint8Array | null>) | null;
 	rating?: number | null;
 	favorite?: boolean;
-	journal?: { kind: 'made' | 'comment' | 'note'; subject: string; body: string; at: string | null }[];
+	journal?: ImportedJournalEntry[];
+	attachments?: { name: string; mime: string; bytes: Uint8Array }[];
+}
+
+export interface ImportedJournalEntry {
+	kind: 'made' | 'comment' | 'note';
+	subject: string;
+	body: string;
+	at: string | null;
+	/** Its id in Ladlewell's own export, so importing again knows it even after it was edited here. */
+	id?: string;
+	/** Written by someone other than the importer: it's kept without an author. */
+	byOther?: boolean;
+	image?: Uint8Array | null;
 }
 
 /** A source item that couldn't be read: logged and counted as failed, never saved. */
@@ -32,10 +46,14 @@ export interface ImportedMealPlanEntry {
 	title: string;
 	note: string;
 	scale?: number;
+	/** Meals planned together to repeat have the same one. */
+	series?: string | null;
 }
 
 export interface ImportedShoppingList {
 	name: string;
+	/** Store order: aisle names, first to last. */
+	labelOrder?: string[];
 	items: { quantity: number | null; unit: string | null; food: string | null; note: string | null; checked: boolean; aisle: string | null }[];
 }
 
@@ -49,6 +67,14 @@ export interface ImportedPantryItem {
 	note: string | null;
 }
 
+export interface ImportedCookbook {
+	name: string;
+	description: string;
+	filter: CookbookFilter;
+	/** Every household saw it, not only the exporter's. */
+	shared: boolean;
+}
+
 export interface ImportBundle {
 	source: string;
 	recipes: AsyncIterable<ImportItem> | Iterable<ImportItem>;
@@ -57,6 +83,7 @@ export interface ImportBundle {
 		mealPlan?: ImportedMealPlanEntry[];
 		shoppingLists?: ImportedShoppingList[];
 		pantry?: ImportedPantryItem[];
+		cookbooks?: ImportedCookbook[];
 	}>;
 	warnings?: string[];
 }

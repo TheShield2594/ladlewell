@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { t, tn } from '$lib/i18n';
-	import { enhance, formAlert } from '$lib/enhance.svelte';
+	import { enhance, failure, formAlert } from '$lib/enhance.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
 	import Toast from '$lib/components/Toast.svelte';
 	import { formatQuantity, unitFor, foodFor, ingredientText } from '$lib/format';
+	import type { SubmitFunction } from '@sveltejs/kit';
 	import type { ListOp } from '$lib/types';
 	import { offlineQueue } from '$lib/offline-queue';
 	import { withOps } from '$lib/list-ops';
@@ -126,6 +127,16 @@
 		navigator.vibrate?.(8);
 		change({ op: 'check', id: i.id, checked: !i.checked });
 	}
+	/**
+	 * Put away works on the list the server has, so what was ticked and added here goes first. When that doesn't get
+	 * through nothing is put away, and the changes wait to be sent as before.
+	 */
+	const sendFirst: SubmitFunction = async ({ cancel }) => {
+		await queue.flush();
+		if (!queue.size()) return;
+		cancel();
+		formAlert.say(failure({}));
+	};
 	/** What was deleted last, for Undo. */
 	let removed = $state<{ list: string; items: Item[] } | null>(null);
 	function remove(gone: Item[]) {
@@ -272,7 +283,7 @@
 			<div class="spread" style="flex-wrap:wrap">
 				<h2 class="eyebrow">{t('In the basket')} · {done.length}</h2>
 				<div class="row" style="gap:6px">
-					<form method="POST" action="?/putAway" use:enhance={async () => { await queue.flush(); return async ({ result }) => { if (result.type === 'success') await invalidateAll(); }; }}><button class="btn sm" title={t('Add checked items to your pantry')}><Icon name="jar" size={16} /> {t('Put away')}</button></form>
+					<form method="POST" action="?/putAway" use:enhance={sendFirst}><button class="btn sm" title={t('Add checked items to your pantry')}><Icon name="jar" size={16} /> {t('Put away')}</button></form>
 					<button class="btn sm ghost" onclick={() => remove(done)}>{t('Clear')}</button>
 				</div>
 			</div>

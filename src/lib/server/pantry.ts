@@ -1,10 +1,10 @@
 import { all, get, run, tx, uid } from './db';
 import { getRecipe } from './recipes';
 import { recipeWhere } from './recipe-filter';
-import { canonFood, canonUnit, foodKey, normalizeIngredient, physicalUnit, unitKey } from './foods';
-import { addListItem, haveFoods } from './shopping';
+import { canonFood, canonUnit, foodKey, normalizeIngredient, physicalUnit, tidyAmount, unitFactor, unitKey } from './foods';
+import { addListItem, haveFoods, listChanged } from './shopping';
 import { keepRemoved, putBack } from './undo';
-import { convertTo } from '$lib/format';
+import { convertible } from '$lib/format';
 import { parseIngredient } from '$lib/parse';
 
 /** A row of a household's pantry. Food and unit are text, read through the food and unit records. */
@@ -75,41 +75,59 @@ export function removePantryItem(householdId: string, id: string): string | null
 /** Undo removePantryItem. False when there is nothing to put back. */
 export const restorePantryItem = (householdId: string, id: string) => tx(() => !!putBack('pantry_items', householdId, id));
 
-/** Put an amount of a food in the pantry, adding to a row with the same food and unit if there is one. */
+/** Below its minimum, or out. */
+const isLow = (p: Pick<PantryItem, 'quantity' | 'minimum_quantity'>) => p.quantity === 0 || (p.minimum_quantity != null && (p.quantity ?? 0) < p.minimum_quantity);
+
+/**
+ * Put an amount of a food in the pantry, in a row of the same food whose unit is the same or converts, if there is
+ * one: a row that ran low first, as that's what the shopping was for. An empty row starts afresh, without the date
+ * of what was used up.
+ */
 function stock(householdId: string, food: string, quantity: number | null, unit: string | null) {
-	const have = get<{ id: string; quantity: number | null }>(
-		"SELECT id, quantity FROM pantry_items WHERE household_id = ? AND lower(food) = lower(?) AND coalesce(unit,'') = coalesce(?,'')", householdId, food, unit
-	);
-	if (have) run("UPDATE pantry_items SET quantity = ?, updated_at = datetime('now') WHERE id = ?", have.quantity != null && quantity != null ? have.quantity + quantity : (have.quantity ?? quantity), have.id);
-	else run('INSERT INTO pantry_items (id, food, quantity, unit, household_id) VALUES (?,?,?,?,?)', uid(), food, quantity, unit, householdId);
+	const rows = all<PantryItem>('SELECT * FROM pantry_items WHERE household_id = ? ORDER BY rowid', householdId)
+		.filter((p) => foodKey(p.food) === foodKey(food) && (unitKey(p.unit) === unitKey(unit) || (quantity != null && unitFactor(unit, p.unit) != null)))
+		.sort((a, b) => Number(isLow(b)) - Number(isLow(a)) || Number(unitKey(b.unit) === unitKey(unit)) - Number(unitKey(a.unit) === unitKey(unit)));
+	const have = rows[0];
+	if (!have) return void run('INSERT INTO pantry_items (id, food, quantity, unit, household_id) VALUES (?,?,?,?,?)', uid(), canonFood(food), quantity, canonUnit(unit), householdId);
+	const more = quantity == null ? null : tidyAmount(quantity * unitFactor(unit, have.unit)!);
+	const empty = have.quantity === 0;
+	// Bought without an amount, an empty row has "some" again; one with stock keeps its count.
+	const now = empty ? more : have.quantity != null && more != null ? tidyAmount(have.quantity + more) : (have.quantity ?? more);
+	run("UPDATE pantry_items SET quantity = ?, expires_on = ?, updated_at = datetime('now') WHERE id = ?", now, empty ? null : have.expires_on, have.id);
 }
 
 /** A list's checked items go into the pantry (merging with what's there), then leave the list. Returns how many were stocked. */
 export function putAway(householdId: string, listId: string): number {
 	let n = 0;
-	tx(() => {
+	const gone = tx(() => {
 		for (const i of all<{ food: string | null; quantity: number | null; unit: string | null }>('SELECT food, quantity, unit FROM shopping_items WHERE list_id = ? AND checked = 1', listId)) {
 			if (!i.food) continue;
 			stock(householdId, i.food, i.quantity, i.unit);
 			n++;
 		}
-		run('DELETE FROM shopping_items WHERE list_id = ? AND checked = 1', listId);
+		return Number(run('DELETE FROM shopping_items WHERE list_id = ? AND checked = 1', listId).changes);
 	});
+	listChanged(listId, gone);
 	return n;
 }
 
 /** Put what's run low (below its minimum, or out) on a list, unless it's already there. Returns how many rows were low. */
 export function restock(householdId: string, listId: string): number {
-	const low = all<PantryItem>(
-		'SELECT * FROM pantry_items WHERE household_id = ? AND ((minimum_quantity IS NOT NULL AND coalesce(quantity, 0) < minimum_quantity) OR quantity = 0)', householdId
-	);
+	const low = all<PantryItem>('SELECT * FROM pantry_items WHERE household_id = ?', householdId).filter(isLow);
+	const listed = new Set(all<{ food: string }>('SELECT food FROM shopping_items WHERE list_id = ? AND checked = 0 AND food IS NOT NULL', listId).map((i) => foodKey(i.food)));
+	let added = 0;
 	tx(() => {
 		for (const i of low) {
-			if (get('SELECT 1 FROM shopping_items WHERE list_id = ? AND checked = 0 AND lower(food) = lower(?)', listId, i.food)) continue;
-			const need = i.minimum_quantity != null ? Math.max(i.minimum_quantity - (i.quantity ?? 0), 1) : null;
+			if (listed.has(foodKey(i.food))) continue;
+			listed.add(foodKey(i.food));
+			const short = i.minimum_quantity != null ? tidyAmount(i.minimum_quantity - (i.quantity ?? 0)) : null;
+			// Weights and volumes are bought as needed; of anything else (eggs, cans), at least one.
+			const need = short == null || short <= 0 ? null : convertible(physicalUnit(i.unit)) ? short : Math.max(short, 1);
 			addListItem(listId, { food: i.food, quantity: need, unit: i.unit });
+			added++;
 		}
 	});
+	listChanged(listId, added);
 	return low.length;
 }
 
@@ -147,13 +165,16 @@ export function pantryUsage(recipeIdOrSlug: string, householdId: string, scale =
 		const candidates = byFood.get(foodKey(ing.food));
 		if (!candidates?.length) return;
 		const need = ing.quantity ? ing.quantity * scale : null;
-		const amount = (p: Item) => (need == null ? null : unitKey(p.unit) === unitKey(ing.unit) ? need : convertTo(need, physicalUnit(ing.unit), physicalUnit(p.unit)));
+		const amount = (p: Item) => {
+			const factor = need == null ? null : unitFactor(ing.unit, p.unit);
+			return factor == null ? null : need! * factor;
+		};
 		// Prefer stock in the same unit, then one we can convert to, then any.
 		const p = candidates.find((c) => unitKey(c.unit) === unitKey(ing.unit)) ?? candidates.find((c) => amount(c) != null) ?? candidates[0];
 		const use = p.quantity == null ? null : amount(p);
 		out.push({
 			index, food: ing.food, need, needUnit: ing.unit ?? null, pantryId: p.id, pantryFood: p.food,
-			have: p.quantity, haveUnit: p.unit, use: use == null ? null : Number(use.toPrecision(6))
+			have: p.quantity, haveUnit: p.unit, use: use == null ? null : tidyAmount(use)
 		});
 	});
 	return out;
