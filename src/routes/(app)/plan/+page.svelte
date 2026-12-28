@@ -9,6 +9,7 @@
 	import RecipePicker from '$lib/components/RecipePicker.svelte';
 	import RepeatFields from '$lib/components/RepeatFields.svelte';
 	import { overlay } from '$lib/overlay';
+	import { isoDate } from '$lib/format';
 	import { withScale } from '$lib/scaling';
 	import type { Repeat } from '$lib/repeat';
 	import { MEALS, type Meal } from '$lib/types';
@@ -33,14 +34,14 @@
 		return Array.from({ length: 7 }, (_, i) => {
 			const x = new Date(d);
 			x.setDate(d.getDate() + i);
-			const iso = x.toISOString().slice(0, 10);
+			const iso = isoDate(x);
 			return { iso, dow: x.toLocaleDateString(locale(), { weekday: 'long' }), dm: x.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }), entries: data.entries.filter((e) => e.date === iso) };
 		});
 	});
 	const shift = (n: number) => {
 		const d = new Date(data.start + 'T12:00:00');
 		d.setDate(d.getDate() + n * 7);
-		return d.toISOString().slice(0, 10);
+		return isoDate(d);
 	};
 	const label = (m: string) =>
 		(({ breakfast: t('Breakfast'), lunch: t('Lunch'), dinner: t('Dinner'), side: t('Side'), dessert: t('Dessert'), snack: t('Snack'), drink: t('Drink') }) as Record<string, string>)[m] ??

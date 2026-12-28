@@ -12,7 +12,7 @@
 	import { photoSources } from '$lib/photo';
 	import { convertText } from '$lib/convert-text';
 	import { cleanScale, nextScale, scaleFromHash, withScale } from '$lib/scaling';
-	import { formatMinutes, ingredientColumns, formatQuantity, convertible, physicalOf, substitutesOf, webUrl, type UnitSystem } from '$lib/format';
+	import { formatMinutes, ingredientColumns, formatQuantity, convertible, physicalOf, isoDate, substitutesOf, webUrl, type UnitSystem } from '$lib/format';
 	import { onMount, untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { rememberRecipe } from '$lib/pwa.svelte';
@@ -57,6 +57,8 @@
 	let checked = $state<Record<number, boolean>>({});
 	let panel = $state<'' | 'plan' | 'list' | 'more' | 'settings' | 'scale' | 'ask'>('');
 	let planDate = $state(untrack(() => data.today));
+	// The reader's today, which can be a day off the server's.
+	onMount(() => { if (planDate === data.today) planDate = isoDate(new Date()); });
 	const closePanel = () => (panel = '');
 	afterNavigate(closePanel);
 	let toast = $state('');

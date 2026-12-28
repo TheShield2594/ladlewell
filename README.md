@@ -52,11 +52,11 @@ or without Compose:
 
 ```bash
 docker run -d --name ladlewell --restart unless-stopped -p 3000:3000 \
-  -e ORIGIN=http://localhost:3000 -v ladlewell-data:/data \
+  -e ORIGIN=http://localhost:3000 -e TZ=Europe/Berlin -v ladlewell-data:/data \
   ghcr.io/theshield2594/ladlewell:latest
 ```
 
-Open http://localhost:3000 and create the first account. If you serve it from a different address, set `ORIGIN` in `docker-compose.yml` to that address. Data (a SQLite database and photos) lives in the `/data` volume. Photos are kept as you uploaded them; pages and PDFs use smaller versions, made the first time they're needed and kept in `/data/image-sizes`.
+Open http://localhost:3000 and create the first account. If you serve it from a different address, set `ORIGIN` in `docker-compose.yml` to that address. Set `TZ` to your own time zone, or "today" on the plan and the hour daily webhooks go out follow UTC. Data (a SQLite database and photos) lives in the `/data` volume. Photos are kept as you uploaded them; pages and PDFs use smaller versions, made the first time they're needed and kept in `/data/image-sizes`.
 
 The image has no npm, yarn or corepack in it, only Node and the app.
 
@@ -76,6 +76,7 @@ npm run check      # type-check
 | `LADLEWELL_DATA` | `./data` | Where the database, photos and their smaller versions live |
 | `ORIGIN` | | Public URL, needed behind a proxy or on another host/port |
 | `PORT` | `3000` | |
+| `TZ` | `UTC` in Docker | Your time zone, e.g. `America/New_York`: when "today" starts on the home page and the plan, and what time daily webhooks go out |
 | `BODY_SIZE_LIMIT` | `Infinity` in Docker | Max upload size for signed-in people, which large Mealie backups need. Requests from anyone not signed in are always capped at 1 MB |
 | `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_VISION_MODEL` | | Optional AI provider, listed first in Settings → AI (more can be added there, each with its own headers, parameters and timeout) |
 | `YOUTUBE_API_KEY` | | Optional YouTube Data API key, for video imports when YouTube won't show its pages to your server |

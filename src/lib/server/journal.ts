@@ -27,45 +27,58 @@ const validDay = (d: string) => DAY.test(d) && !isNaN(Date.parse(d)) && new Date
 /** Up to tomorrow in UTC, so "today" anywhere on Earth is allowed. */
 const notFuture = (d: string) => d <= utcDay(new Date(Date.now() + 86400_000));
 
+const stored = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+
 /**
- * The stored time for an entry made on a chosen day: now when the day is today (or none was chosen),
- * otherwise midday of that day, so it reads as the same date in every time zone close to ours.
- * Today or later (in UTC) is now; null means "now".
+ * The stored time for an entry made on a chosen day: now when the day is today or later (or none was chosen),
+ * otherwise midday of that day. With `tz`, the browser's getTimezoneOffset in minutes, "today" and midday are the
+ * reader's own, so the entry shows the chosen day in UTC+13 too; without it they're UTC's. Null means "now".
  */
-export function journalTime(day: string | null | undefined): string | null {
+export function journalTime(day: string | null | undefined, tz?: number | null): string | null {
 	const d = String(day ?? '').trim();
-	if (!validDay(d) || d >= utcDay()) return null;
-	return `${d} 12:00:00`;
+	const offset = (tz ?? 0) * 60_000;
+	if (!validDay(d) || d >= utcDay(new Date(Date.now() - offset))) return null;
+	return stored(Date.parse(d + 'T12:00:00Z') + offset);
 }
 
 /** The author, an admin, or anyone when the entry has no author, can edit or delete it. */
 export const canChangeEntry = (e: { user_id: string | null }, user: Who) => user.isAdmin || !e.user_id || e.user_id === user.id;
 
-export function addEntry(recipeId: string, userId: string, kind: JournalKind, subject: string, body: string, opts: { image?: string | null; day?: string | null } = {}) {
+export function addEntry(recipeId: string, userId: string, kind: JournalKind, subject: string, body: string, opts: { image?: string | null; day?: string | null; tz?: number | null } = {}) {
 	const id = uid();
 	run(
 		"INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, image, at) VALUES (?,?,?,?,?,?,?, coalesce(?, datetime('now')))",
-		id, recipeId, userId, kind, subject, body, opts.image ?? null, journalTime(opts.day)
+		id, recipeId, userId, kind, subject, body, opts.image ?? null, journalTime(opts.day, opts.tz)
 	);
 	return id;
 }
 
 /** Log "I made this" for a recipe and tell webhooks. Cook mode and the recipe page both come here. */
-export function markMade(recipe: { id: string; slug: string }, user: { id: string; name: string }, opts: { body?: string; image?: string | null; day?: string | null } = {}) {
+export function markMade(recipe: { id: string; slug: string }, user: { id: string; name: string }, opts: { body?: string; image?: string | null; day?: string | null; tz?: number | null } = {}) {
 	const id = addEntry(recipe.id, user.id, 'made', 'Made this', opts.body ?? '', opts);
 	emit('recipe.made', { recipe: recipe.slug, by: user.name });
 	return id;
 }
 
-/** Change an entry's text and, optionally, its day (keeping its time of day). False when not allowed or not found. */
-export function updateEntry(id: string, user: Who, patch: { body?: string; day?: string | null }): boolean {
+/**
+ * Change an entry's text and, optionally, its day (keeping its time of day). False when not allowed or not found.
+ * `dayWas` is the day the form showed at first: times are stored in UTC, where that can be the day before or after,
+ * so the entry moves by as many days as the reader moved it, and stays put when they didn't.
+ */
+export function updateEntry(id: string, user: Who, patch: { body?: string; day?: string | null; dayWas?: string | null }): boolean {
 	const e = get<{ user_id: string | null; at: string }>('SELECT user_id, at FROM journal WHERE id = ?', id);
 	if (!e || !canChangeEntry(e, user)) return false;
 	// Once someone has changed it, an entry is theirs: importing again won't replace it.
 	run('UPDATE journal SET imported = 0 WHERE id = ?', id);
 	if (patch.body !== undefined) run('UPDATE journal SET body = ? WHERE id = ?', patch.body.trim().slice(0, 4000), id);
 	const day = String(patch.day ?? '').trim();
-	if (validDay(day) && notFuture(day)) {
+	const was = String(patch.dayWas ?? '').trim();
+	if (validDay(day) && validDay(was)) {
+		if (day !== was) {
+			const at = Date.parse(e.at.replace(' ', 'T') + 'Z') + Date.parse(day) - Date.parse(was);
+			run('UPDATE journal SET at = ? WHERE id = ?', stored(Math.min(at, Date.now())), id);
+		}
+	} else if (validDay(day) && notFuture(day)) {
 		run('UPDATE journal SET at = ? WHERE id = ?', `${day} ${e.at.slice(11, 19) || '12:00:00'}`, id);
 	}
 	return true;

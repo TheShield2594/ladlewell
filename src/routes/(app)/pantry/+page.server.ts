@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { isoDate } from '$lib/format';
 import { ensureList, lists } from '$lib/server/shopping';
 import { listTerms } from '$lib/server/recipes';
 import {
@@ -10,7 +11,7 @@ export const load = ({ url, locals }) => {
 	const extra = (url.searchParams.get('with') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 	const tools = kitchenTools(hid);
 	return {
-		tools,
+		tools, today: isoDate(new Date()),
 		allTools: listTerms('tool', { visibleTo: locals.user!.householdId }),
 		items: pantryItems(hid),
 		locations: pantryLocations(hid),

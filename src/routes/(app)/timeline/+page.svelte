@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { localDay, localToday } from '$lib/today.svelte';
 	import { photoSources } from '$lib/photo';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
@@ -11,10 +13,7 @@
 	let editing = $state<string | null>(null);
 	const filtered = $derived(Object.values(data.filters).some(Boolean));
 
-	const localDay = (at: string) => {
-		const d = new Date(at + 'Z');
-		return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-	};
+	const clock = localToday(untrack(() => data.today));
 	/** Entries grouped under month headings, newest first, as they come from the server. */
 	const months = $derived.by(() => {
 		const out: { label: string; items: typeof data.items }[] = [];
@@ -55,8 +54,8 @@
 				{#each data.people as p (p.id)}<option value={p.id} selected={data.filters.person === p.id}>{p.name}</option>{/each}
 			</select>
 		{/if}
-		<label class="row small">{t('From')} <input class="input d" type="date" name="from" value={data.filters.from} max={data.today} /></label>
-		<label class="row small">{t('To')} <input class="input d" type="date" name="to" value={data.filters.to} max={data.today} /></label>
+		<label class="row small">{t('From')} <input class="input d" type="date" name="from" value={data.filters.from} max={clock.value} /></label>
+		<label class="row small">{t('To')} <input class="input d" type="date" name="to" value={data.filters.to} max={clock.value} /></label>
 		<button class="btn sm solid">{t('Filter')}</button>
 		{#if filtered}<a class="btn sm ghost" href="/timeline">{t('Clear')}</a>{/if}
 	</form>
@@ -78,10 +77,10 @@
 							</div>
 							{#if editing === e.id}
 								<form method="POST" action="?/edit" use:enhance={() => async ({ update, result }) => { await update(); if (result.type === 'success') editing = null; }} class="stack" style="gap:8px">
-									<input type="hidden" name="id" value={e.id} />
+									<input type="hidden" name="id" value={e.id} /><input type="hidden" name="dayWas" value={localDay(e.at)} />
 									<textarea class="textarea" name="body" rows="2" aria-label={t('Entry text')}>{e.body}</textarea>
 									<div class="row">
-										<label class="row small">{e.kind === 'made' ? t('Made on') : t('Date')} <input class="input d" type="date" name="day" value={localDay(e.at)} max={data.today} /></label>
+										<label class="row small">{e.kind === 'made' ? t('Made on') : t('Date')} <input class="input d" type="date" name="day" value={localDay(e.at)} max={clock.value} /></label>
 										<button class="btn sm solid">{t('Save')}</button>
 										<button type="button" class="btn sm ghost" onclick={() => (editing = null)}>{t('Cancel')}</button>
 									</div>

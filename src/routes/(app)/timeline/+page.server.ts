@@ -20,7 +20,7 @@ export const load = ({ locals, url }) => {
 export const actions = {
 	edit: async ({ request, locals }) => {
 		const f = await request.formData();
-		if (!updateEntry(String(f.get('id')), locals.user!, { body: String(f.get('body') ?? ''), day: String(f.get('day') ?? '') })) return fail(403);
+		if (!updateEntry(String(f.get('id')), locals.user!, { body: String(f.get('body') ?? ''), day: String(f.get('day') ?? ''), dayWas: String(f.get('dayWas') ?? '') })) return fail(403);
 		return { saved: true };
 	},
 	remove: async ({ request, locals }) => {
