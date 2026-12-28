@@ -1,5 +1,5 @@
 /** Recipe attachments (PDFs, scans, videos…). Files are stored under an opaque id, never the person's file name. */
-import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { all, get, IMAGE_DIR, run, uid } from './db';
 
@@ -21,6 +21,12 @@ export function removeAsset(file: string) {
 	if (!/^[0-9a-f-]{36}$/.test(file)) return;
 	const p = join(ASSET_DIR, file);
 	if (existsSync(p)) unlinkSync(p);
+}
+
+/** Whether a stored file holds these bytes. */
+export function sameAsset(file: string, bytes: Uint8Array): boolean {
+	const p = join(ASSET_DIR, file);
+	return existsSync(p) && readFileSync(p).equals(bytes);
 }
 
 export const recipeAssets = (recipeId: string) =>

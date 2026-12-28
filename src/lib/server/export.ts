@@ -3,7 +3,7 @@ import { rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import { DATA_DIR, IMAGE_DIR, all } from './db';
+import { DATA_DIR, IMAGE_DIR, all, get } from './db';
 import { ASSET_DIR } from './assets';
 import { cookbooks } from './cookbooks';
 import { recipeWhere } from './recipe-filter';
@@ -73,10 +73,14 @@ async function* json(userId: string | null, ids: string[] | undefined, household
 		if (r.image) files.photos.add(r.image);
 		const attachments = all<{ name: string; mime: string; file: string }>('SELECT name, mime, file FROM recipe_assets WHERE recipe_id = ? ORDER BY created_at, rowid', id);
 		for (const a of attachments) files.attachments.add(a.file);
-		// Some recipes are for passing on; the journal is the household's own.
-		const journal = ids ? [] : journalOf(id, userId);
+		// Some recipes are for passing on; the journal is the household's own. Where another household turned comments
+		// off, the recipe's page hides them from this one, and so does its export.
+		const hidden = !!r.settings.disableComments && r.householdId !== householdId;
+		const journal = ids ? [] : journalOf(id, userId).filter((j) => !hidden || j.mine || j.kind === 'made');
+		// The person's own rating: without one, a recipe shows the average of everyone's.
+		const rating = get<{ rating: number | null }>('SELECT rating FROM user_recipes WHERE user_id = ? AND recipe_id = ?', userId, id)?.rating ?? null;
 		for (const j of journal) if (j.image) files.photos.add(j.image);
-		yield bytes((first ? '\n' : ',\n') + JSON.stringify({ ...r, attachments, journal }));
+		yield bytes((first ? '\n' : ',\n') + JSON.stringify({ ...r, rating, attachments, journal }));
 		first = false;
 	}
 	yield bytes(`\n],\n"mealPlan":${JSON.stringify(mealPlan)},\n"pantry":${JSON.stringify(pantry)},\n"shoppingLists":${JSON.stringify(shoppingLists)},\n"cookbooks":${JSON.stringify(books)}}\n`);

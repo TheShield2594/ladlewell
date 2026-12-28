@@ -140,6 +140,25 @@ describe('offlineQueue', () => {
 		expect(q.size()).toBe(0);
 	});
 
+	it('sends what is queued during a reload for changes another tab sent', async () => {
+		const g = gate();
+		const store = fakeStore();
+		const sent: ListOp[][] = [];
+		let up = false;
+		const q = offlineQueue({ listId: () => 'l1', store, fetch: async (_url, init) => { if (!up) throw new Error('offline'); sent.push(JSON.parse(String(init!.body))); return ok(); }, onDrained: () => g.promise });
+		q.enqueue(check('a'));
+		await settle();
+		store.setItem(queueKey('l1'), '[]');
+		up = true;
+		void q.flush();
+		await settle();
+		q.enqueue(check('b'));
+		const waiting = q.flush();
+		g.open();
+		await waiting;
+		expect([sent, q.size()]).toEqual([[[check('b')]], 0]);
+	});
+
 	it('sends once when flushed while already sending, and both wait for the answer', async () => {
 		const store = fakeStore();
 		const g = gate();

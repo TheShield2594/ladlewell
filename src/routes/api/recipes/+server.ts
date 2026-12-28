@@ -2,7 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { attachImage, getRecipe, listRecipes, pageFromParams, queryFromParams, saveRecipe } from '$lib/server/recipes';
 import { addRecipeFromLink } from '$lib/server/recipe-link';
 import { fetchImage } from '$lib/server/images';
-import { emit } from '$lib/server/webhooks';
+import { emitRecipe } from '$lib/server/webhooks';
 import type { RecipeDraft } from '$lib/types';
 import { readRecipeBody } from '$lib/server/api-recipe';
 import { resolveFavorites } from '$lib/server/people';
@@ -33,6 +33,6 @@ export const POST = async ({ request, locals }) => {
 	const { id, slug } = saveRecipe(draft, { userId: locals.user!.id, importSource: 'api' });
 	const bytes = body.imageUrl ? await fetchImage(body.imageUrl) : null;
 	if (bytes) attachImage(id, bytes);
-	emit('recipe.created', { slug, name: draft.name });
+	emitRecipe('recipe.created', locals.user!.householdId, { slug, name: draft.name });
 	return json(getRecipe(id, locals.user!.id), { status: 201 });
 };

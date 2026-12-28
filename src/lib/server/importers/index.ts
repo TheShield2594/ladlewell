@@ -3,8 +3,8 @@ import { all, get, run, tx, uid } from '../db';
 import { attachImage, canEdit, getRecipe, householdOf, saveRecipe, setUserRecipe } from '../recipes';
 import { recipeWhere } from '../recipe-filter';
 import { removeImage, storeImage } from '../images';
-import { addRecipeAsset, recipeAssets, removeAsset } from '../assets';
-import { cookbooks, saveCookbook } from '../cookbooks';
+import { addRecipeAsset, removeAsset, sameAsset } from '../assets';
+import { cleanFilter, cookbooks, saveCookbook, type CookbookFilter } from '../cookbooks';
 import { householdPreferences } from '../households';
 import { isMeal } from '../mealplan';
 import { isRealDay } from '$lib/format';
@@ -155,7 +155,7 @@ function ladlewellExport(files: Files): ImportBundle {
 			})),
 			pantry: list(data.pantry).filter((i) => words(i.food)),
 			shoppingLists: list(data.shoppingLists).filter((l) => words(l.name)).map((l) => ({ name: l.name, labelOrder: list(l.labelOrder), items: list(l.items) })),
-			cookbooks: list(data.cookbooks).filter((c) => words(c.name)).map((c) => ({ name: c.name, description: words(c.description), filter: c.filter ?? {}, shared: !!c.shared }))
+			cookbooks: list(data.cookbooks).filter((c) => words(c.name)).map((c) => ({ name: c.name, description: words(c.description), filter: cleanFilter(c.filter), shared: !!c.shared }))
 		})
 	};
 }
@@ -329,9 +329,9 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 						j.id && !taken ? j.id : uid(), id, author, j.kind, j.subject, j.body, image, at);
 				}
 			}
-			const attached = new Set(recipeAssets(id).map((a) => `${a.size} ${a.name}`));
+			const attached = all<{ name: string; size: number; file: string }>('SELECT name, size, file FROM recipe_assets WHERE recipe_id = ?', id);
 			for (const a of item.attachments ?? []) {
-				if (attached.has(`${a.bytes.length} ${a.name}`)) continue;
+				if (attached.some((b) => b.name === a.name.slice(0, 200) && b.size === a.bytes.length && sameAsset(b.file, a.bytes))) continue;
 				const asset = addRecipeAsset(id, a.bytes, a.name, a.mime);
 				if (asset) files.assets.push(get<{ file: string }>('SELECT file FROM recipe_assets WHERE id = ?', asset)!.file);
 			}
@@ -433,25 +433,37 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 	// Plans, lists and the pantry land in the household of whoever runs the import
 	const hid = get<{ h: string }>('SELECT household_id AS h FROM users WHERE id = ?', userId)?.h ?? 'home';
 	let books = 0;
-	const series = new Map<string, string>(); // a repeating meal's series there → here
 	let here = 0; // plan entries, list items and pantry items that were already here
 	tx(() => {
 		if (options.includeMealPlan)
-			for (const m of extras.mealPlan ?? []) {
-				const recipeId = m.recipeExternalId ? (idMap.get(m.recipeExternalId) ?? byExternalId(m.recipeExternalId, recipeWhere({ visibleTo: hid }))) : null;
-				if (!recipeId && !m.title && !m.note) continue;
-				const dupe = get('SELECT 1 FROM meal_plan WHERE household_id = ? AND date = ? AND meal = ? AND coalesce(recipe_id, \'\') = coalesce(?, \'\') AND title = ?', hid, m.date, m.meal, recipeId, m.title);
-				if (dupe) {
+		{
+			const meals = (extras.mealPlan ?? []).map((m) => ({
+				...m, scale: m.scale ?? 1, recipeId: m.recipeExternalId ? (idMap.get(m.recipeExternalId) ?? byExternalId(m.recipeExternalId, recipeWhere({ visibleTo: hid }))) : null
+			})).filter((m) => m.recipeId || m.title || m.note);
+			type Planned = { date: string; meal: string; recipeId: string | null; title: string; note: string; scale: number };
+			const slot = (m: Planned) => JSON.stringify([m.date, m.meal, m.recipeId, m.title]);
+			const planned = all<Planned & { series: string | null }>('SELECT date, meal, recipe_id AS recipeId, title, note, scale, series_id AS series FROM meal_plan WHERE household_id = ?', hid);
+			// One whose note or servings were changed here since is still the same meal.
+			const known = pair(planned, meals, (m) => slot(m) + JSON.stringify([m.note, m.scale]), slot);
+			// A repeating meal's series there → here. A meal put back joins those of its series that are still here.
+			const series = new Map<string, string>();
+			meals.forEach((m, i) => {
+				const at = known[i]?.series;
+				if (m.series && at && !series.has(m.series)) series.set(m.series, at);
+			});
+			for (const [i, m] of meals.entries()) {
+				if (known[i]) {
 					here++;
 					continue;
 				}
 				if (m.series && !series.has(m.series)) series.set(m.series, uid());
 				run('INSERT INTO meal_plan (id, date, meal, recipe_id, title, note, scale, created_by, household_id, series_id) VALUES (?,?,?,?,?,?,?,?,?,?)',
-					uid(), m.date, m.meal, recipeId, m.title, m.note, m.scale ?? 1, userId, hid, m.series ? series.get(m.series) : null);
+					uid(), m.date, m.meal, m.recipeId, m.title, m.note, m.scale, userId, hid, m.series ? series.get(m.series) : null);
 				p.mealPlan++;
 			}
+		}
 		if (options.includeShopping) {
-			const { added, skipped } = importLists(hid, extras.shoppingLists ?? []);
+			const { added, skipped } = importLists(hid, extras.shoppingLists ?? [], bundle.source === 'ladlewell');
 			p.shoppingItems += added;
 			here += skipped;
 		}
@@ -499,22 +511,47 @@ function already(keys: string[]) {
 	};
 }
 
+/**
+ * What's already here for each imported item, if anything. Each row here counts for one item, so two alike there become
+ * two here. Rows are matched by the first key, then what's left by the next, looser one.
+ */
+function pair<K, H extends K, T extends K>(here: H[], items: T[], ...keys: ((x: K) => string)[]): (H | undefined)[] {
+	const found: (H | undefined)[] = items.map(() => undefined);
+	const left = new Set(here);
+	for (const key of keys) {
+		const byKey = Map.groupBy(left, key);
+		items.forEach((item, i) => {
+			const row = found[i] ? undefined : byKey.get(key(item))?.shift();
+			if (row) left.delete((found[i] = row));
+		});
+	}
+	return found;
+}
+
 const pantryKey = (i: { food: string; unit: string | null }) => JSON.stringify([foodKey(i.food), unitKey(i.unit)]);
 const listKey = (i: { food: string | null; unit: string | null; note: string | null }) => JSON.stringify([i.food ? foodKey(i.food) : '', unitKey(i.unit), (i.note ?? '').trim().toLowerCase()]);
 
-/** Add lists to a household's. One of the same name gets the items it doesn't have, so an import can be run again. Returns how many items were added. */
-function importLists(householdId: string, lists: ImportedShoppingList[]): { added: number; skipped: number } {
-	const here = new Map<string, { id: string; has: (key: string) => boolean }>();
+/**
+ * Add lists to a household's. One of the same name gets the items it doesn't have, so an import can be run again.
+ * Several of one name become one, or with `apart` go to as many here, in order. Returns how many items were added.
+ */
+function importLists(householdId: string, lists: ImportedShoppingList[], apart: boolean): { added: number; skipped: number } {
+	const named = Map.groupBy(lists, (l) => l.name);
+	const here = new Map<ImportedShoppingList, { id: string; has: (key: string) => boolean }>();
 	let [added, skipped] = [0, 0];
 	for (const l of lists) {
-		let list = here.get(l.name);
+		const alike = named.get(l.name)!;
+		const as = apart ? l : alike[0];
+		let list = here.get(as);
 		if (!list) {
 			// Earlier versions put a second import in a list of its own, called "… (imported)".
-			const same = all<{ id: string }>('SELECT id FROM shopping_lists WHERE household_id = ? AND name IN (?, ?) ORDER BY name = ? DESC, created_at, rowid', householdId, l.name, `${l.name} (imported)`, l.name).map((r) => r.id);
+			const found = all<{ id: string }>('SELECT id FROM shopping_lists WHERE household_id = ? AND name IN (?, ?) ORDER BY name = ? DESC, created_at, rowid', householdId, l.name, `${l.name} (imported)`, l.name).map((r) => r.id);
+			const n = alike.indexOf(as);
+			const same = apart && alike.length > 1 ? found.slice(n, n + 1) : found;
 			const items = same.flatMap((id) => all<{ food: string | null; unit: string | null; note: string | null }>('SELECT food, unit, note FROM shopping_items WHERE list_id = ?', id));
 			list = { id: same[0] ?? createList(householdId, l.name), has: already(items.map(listKey)) };
 			if (l.labelOrder?.length && !labelOrder(list.id).length) setLabelOrder(list.id, l.labelOrder);
-			here.set(l.name, list);
+			here.set(as, list);
 		}
 		let pos = get<{ p: number }>('SELECT coalesce(max(position), -1) + 1 AS p FROM shopping_items WHERE list_id = ?', list.id)!.p;
 		for (const i of l.items) {
@@ -532,16 +569,17 @@ function importLists(householdId: string, lists: ImportedShoppingList[]): { adde
 }
 
 /**
- * Add cookbooks the household doesn't have by name yet; returns how many. A shared one is shared here too, unless
+ * Add cookbooks the household doesn't have yet, going by name (and filter, where several share one); returns how many. A shared one is shared here too, unless
  * the household keeps its own library. None is put on the public pages: that's for someone here to decide.
  */
 function importCookbooks(householdId: string, books: ImportedCookbook[]): number {
-	const names = new Set(cookbooks({ isAdmin: false, householdId }).map((c) => c.name.toLowerCase()));
+	type Named = { name: string; filter: CookbookFilter };
+	const name = (c: Named) => c.name.trim().toLowerCase();
+	const known = pair(cookbooks({ isAdmin: false, householdId }), books, (c: Named) => JSON.stringify([name(c), cleanFilter(c.filter)]), name);
 	const own = householdPreferences(householdId).separateLibrary;
 	let n = 0;
-	for (const c of books) {
-		if (names.has(c.name.toLowerCase())) continue;
-		names.add(c.name.toLowerCase());
+	for (const [i, c] of books.entries()) {
+		if (known[i]) continue;
 		saveCookbook({ name: c.name, description: c.description, filter: c.filter, householdId: c.shared && !own ? null : householdId });
 		n++;
 	}

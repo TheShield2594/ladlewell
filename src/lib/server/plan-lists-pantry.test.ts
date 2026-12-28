@@ -244,6 +244,12 @@ describe('amounts of the same food', () => {
 		const two = shopping.createList('amounts', 'Two');
 		expect(shopping.addRecipesToList(two, [{ id: loaf, scale: 1 }, { id: loaf, scale: 1 }], skip)).toEqual({ items: 1, recipes: 2 });
 		expect(rows(two)).toEqual([{ quantity: 200, unit: 'g', food: 'spelt' }]);
+		expect(shopping.listRecipeRefs(two)).toMatchObject([{ id: loaf, scale: 2 }]);
+		// Also for a recipe the pantry covers in full the first time.
+		const big = make('Big loaf', { quantity: 1, unit: 'kg', food: 'spelt' });
+		const four = shopping.createList('amounts', 'Four');
+		shopping.addRecipesToList(four, [{ id: big, scale: 1 }, { id: big, scale: 1 }], skip);
+		expect(shopping.listRecipeRefs(four)).toMatchObject([{ id: big, scale: 2 }]);
 		// Cups of something kept by weight can't be compared, so having it counts.
 		expect(shopping.addRecipeToList(shopping.createList('amounts', 'Three'), cups, 1, skip)).toBe(0);
 	});

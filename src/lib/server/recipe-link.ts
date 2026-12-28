@@ -1,7 +1,7 @@
 import { importFromUrl } from './importers/video';
 import { fetchImage } from './images';
 import { attachImage, saveRecipe } from './recipes';
-import { emit } from './webhooks';
+import { emitRecipe, recipeOwner } from './webhooks';
 
 /**
  * Add the recipe on a web page, with its photo (or the one given), and tell webhooks. The app's Import and the API
@@ -13,6 +13,6 @@ export async function addRecipeFromLink(url: string, userId: string, opts: { ima
 	const photo = opts.imageUrl ?? imageUrl;
 	const bytes = photo ? await fetchImage(photo) : null;
 	if (bytes) attachImage(saved.id, bytes);
-	emit('recipe.created', { slug: saved.slug, name: draft.name });
+	emitRecipe('recipe.created', recipeOwner(saved.id), { slug: saved.slug, name: draft.name });
 	return saved;
 }

@@ -44,8 +44,7 @@ export const actions = {
 		try {
 			const order = JSON.parse(String((await request.formData()).get('order') ?? '[]'));
 			if (!Array.isArray(order)) return;
-			setLabelOrder(params.id, order);
-			listChanged(params.id, 1);
+			if (setLabelOrder(params.id, order)) listChanged(params.id, 1);
 		} catch {
 			return fail(400);
 		}

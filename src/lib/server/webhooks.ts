@@ -1,7 +1,8 @@
-import { all, run, uid } from './db';
+import { all, get, run, uid } from './db';
 import { jsonListStrict } from './json';
 import { isoDate } from '$lib/format';
 import { postJson } from './outbound';
+import { libraryVisible } from './households';
 
 /** Marks a label for the translation catalog; translated where it's shown. */
 const t = (s: string) => s;
@@ -32,6 +33,18 @@ async function post(hook: Hook, body: unknown) {
 
 /** Fire-and-forget: tell every enabled webhook that listens for this event (only the household's own, for household events). */
 export function emit(event: EventName, data: Record<string, unknown>, householdId?: string) {
+	send(event, data, (hook) => !householdId || hook === householdId);
+}
+
+/** The household a recipe belongs to, for emitRecipe. */
+export const recipeOwner = (recipeId: string) => get<{ h: string | null }>('SELECT household_id AS h FROM recipes WHERE id = ?', recipeId)?.h ?? null;
+
+/** Tell webhooks about a recipe of household `owner`: only those of households that may see it. */
+export function emitRecipe(event: EventName, owner: string | null, data: Record<string, unknown>) {
+	send(event, data, (hook) => libraryVisible(owner, hook));
+}
+
+function send(event: EventName, data: Record<string, unknown>, hears: (householdId: string) => boolean) {
 	let hooks: Hook[] = [];
 	try {
 		hooks = all<Hook>('SELECT * FROM webhooks WHERE enabled = 1');
@@ -40,8 +53,7 @@ export function emit(event: EventName, data: Record<string, unknown>, householdI
 	}
 	const at = new Date().toISOString();
 	for (const h of hooks) {
-		if (householdId && h.household_id !== householdId) continue;
-		if (jsonListStrict(h.events).includes(event)) void post(h, { event, at, data });
+		if (jsonListStrict(h.events).includes(event) && hears(h.household_id)) void post(h, { event, at, data });
 	}
 }
 

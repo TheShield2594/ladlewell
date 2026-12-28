@@ -149,6 +149,8 @@ export function offlineQueue(opts: OfflineQueueOpts) {
 			if (told) {
 				report(0);
 				await opts.onDrained?.();
+				// What was queued during the reload joined this flush, so it goes now.
+				if (current() && read(id).length) return send();
 			}
 			return;
 		}

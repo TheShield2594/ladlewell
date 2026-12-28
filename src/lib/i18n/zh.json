@@ -1271,5 +1271,5 @@
 	"{site} meal plan": "{site} 膳食计划",
 	"Ready in {n} min": "{n} 分钟即可完成",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "PDF 会缺少部分文字，因为其字体不包含这些字符。",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Food and unit records, meal plan rules and other people’s ratings stay behind; a backup keeps everything.": "导出会把带照片和附件的食谱、日记、膳食计划、购物清单、食材库和食谱集带到另一台服务器。食材和单位的记录、膳食计划规则以及其他人的评分不会包含在内；备份会保留全部内容。"
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "导出会把带照片和附件的食谱、日记、膳食计划、购物清单、食材库和食谱集带到另一台服务器。回收站中的食谱、食材和单位的记录、膳食计划规则、分享链接以及其他人的评分不会包含在内；备份会保留全部内容。"
 }

@@ -1271,5 +1271,5 @@
 	"{site} meal plan": "{site}: jídelníček",
 	"Ready in {n} min": "Hotovo za {n} min",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "V PDF budou některá písmena chybět, protože je jeho písmo neobsahuje.",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Food and unit records, meal plan rules and other people’s ratings stay behind; a backup keeps everything.": "Export přenese na jiný server recepty s fotkami a přílohami, deníky, jídelníček, nákupní seznamy, spíž a kuchařky. Záznamy potravin a jednotek, pravidla jídelníčku a hodnocení ostatních se nepřenášejí; vše uchová záloha."
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Export přenese na jiný server recepty s fotkami a přílohami, deníky, jídelníček, nákupní seznamy, spíž a kuchařky. Recepty v koši, záznamy potravin a jednotek, pravidla jídelníčku, odkazy ke sdílení a hodnocení ostatních se nepřenášejí; vše uchová záloha."
 }

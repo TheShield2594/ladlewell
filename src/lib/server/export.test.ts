@@ -15,6 +15,7 @@ const plan = await import('./mealplan');
 const shopping = await import('./shopping');
 const pantry = await import('./pantry');
 const cookbooks = await import('./cookbooks');
+const households = await import('./households');
 const { storeImage } = await import('./images');
 const { exportAll } = await import('./export');
 const { getImport, openFile, startImport } = await import('./importers');
@@ -96,5 +97,83 @@ describe('moving to another server with the export', () => {
 		const [item] = [...(bundle.recipes as Iterable<{ journal: unknown[]; attachments: unknown[] }>)];
 		expect([item.journal.length, item.attachments.length]).toEqual([0, 1]);
 		expect(await bundle.extras!()).toEqual({ mealPlan: [], pantry: [], shoppingLists: [], cookbooks: [] });
+	});
+});
+
+describe('things that look alike', () => {
+	const wipe = () => ['recipes', 'meal_plan', 'shopping_lists', 'pantry_items', 'cookbooks'].forEach((t) => run(`DELETE FROM ${t}`));
+
+	it('stay apart, and are known again', async () => {
+		wipe();
+		const id = recipes.saveRecipe({ name: 'Pie', ingredients: [], steps: [] }, { userId: cook }).id;
+		assets.addRecipeAsset(id, new Uint8Array([1, 2]), 'Scan.pdf', 'application/pdf');
+		assets.addRecipeAsset(id, new Uint8Array([3, 4]), 'Scan.pdf', 'application/pdf');
+		for (const [food, aisle] of [['milk', 'Dairy'], ['nails', 'Tools']]) {
+			const l = shopping.createList('home', 'Market');
+			shopping.setLabelOrder(l, [aisle]);
+			shopping.applyListOps(l, [{ op: 'add', id: food, text: food }]);
+		}
+		cookbooks.saveCookbook({ name: 'Quick', description: '', filter: { maxMinutes: 10 }, householdId: null });
+		cookbooks.saveCookbook({ name: 'Quick', description: '', filter: { maxMinutes: 20 }, householdId: 'home' });
+		plan.addMeal('home', cook, { date: '2030-02-01', meal: 'dinner', recipeId: id, note: 'for us' });
+		plan.addMeal('home', cook, { date: '2030-02-01', meal: 'dinner', recipeId: id, note: 'for them', scale: 3 });
+		const state = () => ({ ...kitchen(), notes: all('SELECT note, scale FROM meal_plan ORDER BY note'), lists: all('SELECT l.name, l.label_order, i.food FROM shopping_lists l LEFT JOIN shopping_items i ON i.list_id = l.id ORDER BY i.food') });
+		const before = state();
+		const bytes = await zip();
+		wipe();
+		await load(bytes);
+		expect(state()).toEqual(before);
+		await load(bytes, 'update');
+		expect(state()).toEqual(before);
+		// The same name and size, but another file.
+		const file = get<{ id: string }>('SELECT id FROM recipe_assets ORDER BY rowid')!.id;
+		assets.removeRecipeAsset(get<{ id: string }>('SELECT id FROM recipes')!.id, file);
+		await load(bytes, 'update');
+		expect(all('SELECT id FROM recipe_assets')).toHaveLength(2);
+	});
+
+	it('puts a deleted meal back in the series it was in', async () => {
+		wipe();
+		plan.addRepeatingMeal('home', cook, { date: '2030-03-01', meal: 'dinner', title: 'Pizza' }, 'weekly', '2030-03-08');
+		const bytes = await zip();
+		run("DELETE FROM meal_plan WHERE date = '2030-03-08'");
+		await load(bytes);
+		expect(get('SELECT count(*) AS n, count(DISTINCT series_id) AS s FROM meal_plan')).toEqual({ n: 2, s: 1 });
+	});
+});
+
+describe('what the export and import keep to themselves', () => {
+	const read = async (bytes: Uint8Array) => [...(openFile(bytes, 'export.zip').recipes as Iterable<{ draft: { name: string }; rating: number | null; journal: { body: string }[] }>)];
+
+	it("leaves out others' ratings, and comments their household turned off", async () => {
+		const flat = households.addHousehold('Flat');
+		run('UPDATE users SET household_id = ? WHERE id = ?', flat, guest);
+		const id = recipes.saveRecipe({ name: 'Theirs', ingredients: [], steps: [] }, { userId: guest }).id;
+		recipes.setUserRecipe(guest, id, { rating: 5 });
+		journal.addEntry(id, guest, 'made', 'Made this', 'made');
+		journal.addEntry(id, guest, 'comment', 'Guest', 'hidden');
+		journal.addEntry(id, cook, 'comment', 'Cook', 'my own');
+		const theirs = async () => (await read(await zip())).find((r) => r.draft.name === 'Theirs')!;
+		expect((await theirs()).journal).toHaveLength(3);
+		recipes.applySwitches(id, { disableComments: true });
+		const r = await theirs();
+		expect(r.rating).toBeNull();
+		expect(r.journal.map((j) => j.body).sort()).toEqual(['made', 'my own']);
+	});
+
+	it("lets nobody change an entry without an author on a recipe they can't see", () => {
+		const id = recipes.saveRecipe({ name: 'Private', ingredients: [], steps: [] }, { userId: cook }).id;
+		run("INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, at) VALUES ('known', ?, NULL, 'comment', 'Sam', 'Hi', datetime('now'))", id);
+		const who = { id: guest, isAdmin: false };
+		expect(journal.updateEntry('known', who, { body: 'Hello' })).toBe(true);
+		households.setHouseholdPreferences('home', { ...households.householdPreferences('home'), separateLibrary: true });
+		expect(journal.updateEntry('known', who, { body: 'Gone' })).toBe(false);
+		expect(journal.deleteEntry('known', who)).toBe(false);
+		expect(journal.deleteEntry('known', { id: cook, isAdmin: false })).toBe(true);
+	});
+
+	it('drops parts of a cookbook filter that make no sense', () => {
+		expect(cookbooks.cleanFilter({ q: 1, tags: ['quick', 2], categories: 'x', maxMinutes: '5', favorites: true, other: 1 })).toEqual({ tags: ['quick'], favorites: true });
+		expect(cookbooks.cleanFilter(null)).toEqual({});
 	});
 });

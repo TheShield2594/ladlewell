@@ -1271,5 +1271,5 @@
 	"{site} meal plan": "{site}: план харчування",
 	"Ready in {n} min": "Готово за {n} хв",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "У PDF бракуватиме деяких літер, бо їх немає в його шрифті.",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Food and unit records, meal plan rules and other people’s ratings stay behind; a backup keeps everything.": "Експорт переносить на інший сервер рецепти з фото й вкладеннями, журнали, план харчування, списки покупок, комору та кулінарні книги. Записи продуктів і одиниць, правила плану та оцінки інших людей не переносяться; резервна копія зберігає все."
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Експорт переносить на інший сервер рецепти з фото й вкладеннями, журнали, план харчування, списки покупок, комору та кулінарні книги. Рецепти в кошику, записи продуктів і одиниць, правила плану, посилання для спільного доступу та оцінки інших людей не переносяться; резервна копія зберігає все."
 }

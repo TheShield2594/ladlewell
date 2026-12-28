@@ -107,7 +107,11 @@ function pantryStock(householdId: string): StillNeeded {
 export function addRecipesToList(listId: string, recipes: { id: string; scale: number }[], opts: { skipPantry?: boolean } = {}) {
 	const hid = householdOfList(listId);
 	const needed = opts.skipPantry && hid ? pantryStock(hid) : undefined;
-	const added = tx(() => recipes.map((r) => addRecipe(listId, r.id, r.scale, needed)).filter((n) => n !== null));
+	const added = tx(() => {
+		// Once, before the first: a recipe the pantry covers has no rows yet when it's added a second time.
+		pruneRecipeRefs(listId);
+		return recipes.map((r) => addRecipe(listId, r.id, r.scale, needed)).filter((n) => n !== null);
+	});
 	const items = added.reduce((a, b) => a + b, 0);
 	listChanged(listId, items);
 	return { items, recipes: added.length };
@@ -126,7 +130,6 @@ function addRecipe(listId: string, recipeId: string, scale: number, needed: Stil
 	if (!r) return null;
 	let added = 0;
 	tx(() => {
-		pruneRecipeRefs(listId);
 		let pos = (get<{ p: number }>('SELECT coalesce(max(position), 0) AS p FROM shopping_items WHERE list_id = ?', listId)?.p ?? 0) + 1;
 		const open = all<{ id: string; food: string | null; unit: string | null; quantity: number | null }>(
 			'SELECT id, food, unit, quantity FROM shopping_items WHERE list_id = ? AND checked = 0', listId
@@ -241,9 +244,12 @@ export function labelOrder(listId: string): string[] {
 	return jsonList(get<{ o: string }>('SELECT label_order AS o FROM shopping_lists WHERE id = ?', listId)?.o);
 }
 
-export function setLabelOrder(listId: string, order: string[]) {
+/** Set a list's store order. False when that's what it was. */
+export function setLabelOrder(listId: string, order: string[]): boolean {
 	const clean = [...new Set(order.map((s) => String(s).trim()).filter(Boolean))].slice(0, 200);
+	if (JSON.stringify(clean) === JSON.stringify(labelOrder(listId))) return false;
 	run('UPDATE shopping_lists SET label_order = ? WHERE id = ?', JSON.stringify(clean), listId);
+	return true;
 }
 
 /* ---------- items ---------- */

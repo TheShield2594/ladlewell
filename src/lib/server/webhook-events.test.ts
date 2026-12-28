@@ -29,6 +29,8 @@ const cook = auth.createUser('cook@x.test', 'Cook', 'password1');
 const locals = { user: auth.userFromSession(auth.startSession(cook, { set() {} } as never, false))!, locale: 'en' };
 saveWebhook({ name: 'Bot', url: 'https://hooks.example/x', events: Object.keys(EVENTS), daily: null, householdId: 'home' });
 beforeEach(() => void (sent.length = 0));
+const households = await import('./households');
+const journal = await import('./journal');
 const names = () => sent.map((s) => s.event);
 
 describe('a recipe from a link', () => {
@@ -71,5 +73,32 @@ describe('a shopping list', () => {
 		expect(await events(() => act('putAway'))).toEqual(changed(1));
 		expect(await events(() => act('rename', { name: 'Week' }))).toEqual([]);
 		expect(await events(() => act('rename', { name: 'Market' }))).toEqual(changed(1));
+		expect(await events(() => act('order', { order: '["Bakery"]' }))).toEqual(changed(1));
+		expect(await events(() => act('order', { order: '["Bakery"]' }))).toEqual([]);
+	});
+});
+
+describe('a recipe in a separate library', () => {
+	it('is announced to its own household only', async () => {
+		const flat = households.addHousehold('Flat');
+		const eve = auth.createUser('eve@x.test', 'Eve', 'password1');
+		run('UPDATE users SET household_id = ? WHERE id = ?', flat, eve);
+		const all = () => {
+			const { id, slug } = recipes.saveRecipe({ name: 'Secret', ingredients: [], steps: [] }, { userId: eve });
+			journal.markMade({ id, slug }, { id: eve, name: 'Eve' });
+			recipes.trashRecipe(id, eve);
+			recipes.restoreRecipe(id);
+			recipes.purgeRecipe(id);
+		};
+		// The bot is the other household's.
+		all();
+		expect(names()).toEqual(['recipe.made', 'recipe.deleted', 'recipe.created', 'recipe.deleted']);
+		households.setHouseholdPreferences(flat, { ...households.householdPreferences(flat), separateLibrary: true });
+		sent.length = 0;
+		all();
+		expect(sent).toEqual([]);
+		saveWebhook({ name: 'Own', url: 'https://hooks.example/y', events: ['recipe.made'], daily: null, householdId: flat });
+		all();
+		expect(names()).toEqual(['recipe.made']);
 	});
 });

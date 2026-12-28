@@ -1271,5 +1271,5 @@
 	"{site} meal plan": "{site}: ukemeny",
 	"Ready in {n} min": "Klar på {n} min",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "Noen bokstaver vil mangle i PDF-filen, fordi skrifttypen ikke har dem.",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Food and unit records, meal plan rules and other people’s ratings stay behind; a backup keeps everything.": "Eksporten tar med oppskrifter med bilder og vedlegg, dagbøker, måltidsplan, handlelister, spiskammer og kokebøker til en annen server. Matvarer og enheter, regler for måltidsplanen og andres vurderinger blir ikke med; en sikkerhetskopi tar vare på alt."
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Eksporten tar med oppskrifter med bilder og vedlegg, dagbøker, måltidsplan, handlelister, spiskammer og kokebøker til en annen server. Oppskrifter i papirkurven, matvarer og enheter, regler for måltidsplanen, delingslenker og andres vurderinger blir ikke med; en sikkerhetskopi tar vare på alt."
 }

@@ -8,7 +8,7 @@ import { householdPreferences, libraryVisible } from './households';
 import { MAX_FILTER } from '$lib/types';
 import { removeImage, storeImage } from './images';
 import { removeAsset } from './assets';
-import { emit } from './webhooks';
+import { emitRecipe } from './webhooks';
 import { recipeWhere, type RecipeFilter } from './recipe-filter';
 import { closeWords } from './fuzzy';
 import { limitsFromParams } from '$lib/costing';
@@ -454,19 +454,19 @@ export const TRASH_DAYS = 30;
  * False when there was no such recipe, or it was already in the trash.
  */
 export function trashRecipe(id: string, userId: string | null): boolean {
-	const r = get<{ slug: string; name: string }>('SELECT slug, name FROM recipes WHERE id = ? AND deleted_at IS NULL', id);
+	const r = get<{ slug: string; name: string; owner: string | null }>('SELECT slug, name, household_id AS owner FROM recipes WHERE id = ? AND deleted_at IS NULL', id);
 	if (!r) return false;
 	run("UPDATE recipes SET deleted_at = datetime('now'), deleted_by = ? WHERE id = ?", userId, id);
-	emit('recipe.deleted', { slug: r.slug, name: r.name });
+	emitRecipe('recipe.deleted', r.owner, { slug: r.slug, name: r.name });
 	return true;
 }
 
 /** Bring a recipe back from the trash, as it was. False when it wasn't in the trash. */
 export function restoreRecipe(id: string): boolean {
-	const r = get<{ slug: string; name: string }>('SELECT slug, name FROM recipes WHERE id = ? AND deleted_at IS NOT NULL', id);
+	const r = get<{ slug: string; name: string; owner: string | null }>('SELECT slug, name, household_id AS owner FROM recipes WHERE id = ? AND deleted_at IS NOT NULL', id);
 	if (!r) return false;
 	run('UPDATE recipes SET deleted_at = NULL, deleted_by = NULL WHERE id = ?', id);
-	emit('recipe.created', { slug: r.slug, name: r.name });
+	emitRecipe('recipe.created', r.owner, { slug: r.slug, name: r.name });
 	return true;
 }
 
@@ -517,7 +517,7 @@ export function purgeExpiredTrash(days = TRASH_DAYS): number {
  * the trash (they were told when it went in). False when there was no such recipe.
  */
 export function purgeRecipe(id: string): boolean {
-	const r = get<{ slug: string; name: string; image: string | null; deleted_at: string | null }>('SELECT slug, name, image, deleted_at FROM recipes WHERE id = ?', id);
+	const r = get<{ slug: string; name: string; image: string | null; deleted_at: string | null; owner: string | null }>('SELECT slug, name, image, deleted_at, household_id AS owner FROM recipes WHERE id = ?', id);
 	if (!r) return false;
 	const files = all<{ file: string }>('SELECT file FROM recipe_assets WHERE recipe_id = ?', id).map((a) => a.file);
 	run('DELETE FROM recipes WHERE id = ?', id);
@@ -529,7 +529,7 @@ export function purgeRecipe(id: string): boolean {
 			console.warn(`Couldn't delete a file of recipe ${r.slug}: ${(e as Error).message}`);
 		}
 	}
-	if (!r.deleted_at) emit('recipe.deleted', { slug: r.slug, name: r.name });
+	if (!r.deleted_at) emitRecipe('recipe.deleted', r.owner, { slug: r.slug, name: r.name });
 	return true;
 }
 
