@@ -98,7 +98,7 @@ const plainFractions = (s: string) => s.replace(/⁄/g, '/').replace(/(\d)?([½�
 const FRACTION = String.raw`\d+\/[1-9]\d*`;
 // "1,000" is a thousand, "1,5" one and a half. "1-1/2" is one and a half too: it would make no sense as a range.
 const NUMBER = String.raw`(?:\d+(?:\s*[-‐‑–]\s*|\s+)${FRACTION}|${FRACTION}|[1-9]\d{0,2}(?:,\d{3})+(?![\d,])(?:\.\d+)?|\d+(?:[.,]\d+)?(?:\s+0?\.\d+)?)`;
-const AMOUNT_AT_START = new RegExp(String.raw`^\s*(${NUMBER})(?:\s*(?:-|‐|‑|–|to)\s*${NUMBER})?(?![\d/]*\s*%)`);
+const AMOUNT_AT_START = new RegExp(String.raw`^\s*(${NUMBER})(?:\s*(?:-|‐|‑|–|to)\s*${NUMBER})?(?![\d/.,]*\s*%)`);
 
 function toNumber(s: string): number {
 	const fraction = s.match(/^(?:(\d+)\D+)?(\d+)\/(\d+)$/);

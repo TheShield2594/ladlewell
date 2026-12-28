@@ -29,7 +29,7 @@ Preconditions:
 - **Tick.** Click `Got onion`; button `Put onion back` appears under `IN THE BASKET · 1`. Poll `api('/api/lists/<id>')` until the onion item has `checked: true`.
 - **Manual item.** Fill textbox `Add item` with `2 lemons`, press Enter; a `Got lemons` button appears; read back shows food `lemons`, quantity 2.
 - **Remove recipe.** Click `Take Verify Tomato Soup off this list` (confirm dialog is auto-accepted); recipe items disappear, `lemons` stays.
-- **Offline.** `offline-list.mjs`: status `Offline · <n> saved`, the queue in `localStorage` under `ladlewell:queue:<id>`.
+- **Offline.** `offline-list.mjs`: status `Offline · <n> saved`, the queue in `localStorage` under `ladlewell:queue:<id>:<user id>`.
 - **Proof.** `shopping-from-recipe.mjs` covers add, view, read-back and tick: shots `01-recipe-page`, `05-list-with-items`, `07-onion-ticked`, JSON `06-list-stored`, `08-list-after-tick`.
 
 ## Gotchas

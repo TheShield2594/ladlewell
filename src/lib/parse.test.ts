@@ -44,6 +44,9 @@ describe('ingredient amounts', () => {
 	it('does not read a percentage as an amount', () => {
 		expect(read('2% milk')).toEqual([null, null, null, '2% milk']);
 		expect(read('70 % dark chocolate')).toEqual([null, null, null, '70 % dark chocolate']);
+		expect(read('1.5% milk')).toEqual([null, null, null, '1.5% milk']);
+		expect(read('0,5 % milk')).toEqual([null, null, null, '0,5 % milk']);
+		expect(read('1 cup 1.5% milk')).toEqual([1, 'cup', '1.5% milk', null]);
 		expect(read('1 cup 2% milk')).toEqual([1, 'cup', '2% milk', null]);
 	});
 

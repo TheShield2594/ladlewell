@@ -3,7 +3,7 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 import { build, files, version } from '$service-worker';
-import { cacheWrites, coversRequest, dataKey, dataSaver, isLegacyDataKey, isDataPath, isWholeData, savedAddress, OFFLINE_PAGE, CACHES } from '$lib/sw-cache';
+import { cacheWrites, coversRequest, dataKey, dataSaver, isLegacyDataKey, isDataPath, isWholeData, pagePath, savedAddress, OFFLINE_PAGE, CACHES } from '$lib/sw-cache';
 
 const currentGeneration = () => generation;
 /** Writes that a sign-out made stale are waited out before any saved copy is read. */
@@ -24,7 +24,8 @@ const SLOW_MS = 4000;
 
 // The front page's photos aren't part of the app, and every browser that installs apps reads WOFF2, so
 // neither is downloaded on install. Fonts ship both WOFF and WOFF2; precaching both doubled the font bytes.
-// Neither are the translations: only the language this device uses is kept, when it's first asked for.
+// Neither are the translations: only a language this device uses is kept, when it's first asked for. One used before stays
+// until the next version: pages saved in it still need it.
 const CATALOGS = build.filter((f) => f.endsWith('.json'));
 const PRECACHE = [...build.filter((f) => !f.endsWith('.woff') && !f.endsWith('.json')), ...files.filter((f) => !f.startsWith('/welcome/'))];
 const PRECACHED = new Set(PRECACHE);
@@ -132,8 +133,8 @@ async function networkFirst(e: FetchEvent, req: Request, url: URL): Promise<Resp
 		return data ? savedData(cache, url) : cache.match(savedAddress(url).href, { ignoreVary: true });
 	};
 	// A slow answer with a saved copy at hand shows the copy; the answer still updates it for next time. Not when an
-	// open shopping list refreshes itself (it asks for every part): the page already shows something newer.
-	const refresh = /^\/lists\/./.test(url.pathname) && isWholeData(url);
+	// open shopping list refreshes itself (asking for every part from its own address): it already shows something newer.
+	const refresh = /^\/lists\/./.test(url.pathname) && isWholeData(url) && !!req.referrer && new URL(req.referrer).pathname === pagePath(url);
 	const slow = refresh ? network : new Promise<Response | undefined>((ok) => setTimeout(async () => ok(await saved()), SLOW_MS));
 	e.waitUntil(network.then(() => {}, () => {}));
 	try {

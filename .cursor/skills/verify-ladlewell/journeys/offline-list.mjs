@@ -49,6 +49,10 @@ export default async ({ page, step, shot, api, save, expect, url }) => {
   await until(async () => (await items(id)).join() === 'eggs ✓,lemons ✓,rice', 'sent from the lists page');
   save('list', await api(`/api/lists/${id}`));
 
+  step('changes made by someone else are turned down, not taken as this account');
+  const other = await page.request.post(`/api/lists/${id}`, { data: [{ op: 'add', id: 'x1', text: 'salt' }], headers: { 'x-ladlewell-user': 'someone-else' } });
+  expect(other.status() === 409 && !(await items(id)).includes('salt'), 'refused with 409');
+
   step('changes to a list deleted meanwhile are given up, and it says so');
   await page.getByRole('link', { name: /Market/ }).click();
   await page.getByRole('button', { name: 'Got rice' }).waitFor();
@@ -58,6 +62,6 @@ export default async ({ page, step, shot, api, save, expect, url }) => {
   await ctx.setOffline(false);
   await page.getByRole('alert').filter({ hasText: 'couldn’t be saved' }).waitFor();
   await shot('deleted-list');
-  const left = await page.evaluate((id) => localStorage.getItem(`ladlewell:queue:${id}`), id);
-  expect(left === null, 'nothing left in the queue');
+  const left = await page.evaluate((id) => Object.keys(localStorage).filter((k) => k.startsWith(`ladlewell:queue:${id}`)), id);
+  expect(left.length === 0, 'nothing left in the queue');
 };

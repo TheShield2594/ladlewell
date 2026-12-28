@@ -242,8 +242,7 @@ describe('offlineQueue', () => {
 
 describe('sending what waits', () => {
 	const fill = (store: QueueStore, id: string, ops: ListOp[], user?: string) => {
-		store.setItem(queueKey(id), JSON.stringify(ops));
-		if (user) store.setItem(`ladlewell:queue-user:${id}`, user);
+		store.setItem(queueKey(id, user), JSON.stringify(ops));
 	};
 	const many = Array.from({ length: MAX_OPS * 2 + 100 }, (_, n) => check(String(n)));
 
@@ -306,12 +305,11 @@ describe('sending what waits', () => {
 		const app = sendQueues('me', { store, fetch: post });
 		const onPending = vi.fn();
 		const onDrained = vi.fn();
-		const q = offlineQueue({ listId: () => 'l1', store, fetch: post, onPending, onDrained });
-		await q.flush();
+		const q = offlineQueue({ listId: () => 'l1', user: () => 'me', store, fetch: post, onPending, onDrained });
+		const flight = q.flush();
 		expect(onPending).toHaveBeenLastCalledWith(1);
 		g.open();
-		await app;
-		await settle();
+		await Promise.all([app, flight]);
 		expect(post).toHaveBeenCalledTimes(1);
 		expect(onPending).toHaveBeenLastCalledWith(0);
 		expect(onDrained).toHaveBeenCalledTimes(1);
@@ -337,5 +335,64 @@ describe('sending what waits', () => {
 		expect(q.missingFrom(50)).toEqual([check('a'), check('b')]);
 		expect(q.missingFrom(101)).toEqual([check('b')]);
 		expect(q.missingFrom(50)).toEqual([check('b')]);
+	});
+
+	it('says whose changes they are, and keeps them when someone else is signed in by now', async () => {
+		const store = fakeStore();
+		store.setItem(queueKey('l1', 'me'), JSON.stringify([check('a')]));
+		const headers: unknown[] = [];
+		const onRefused = vi.fn();
+		const q = offlineQueue({ listId: () => 'l1', user: () => 'me', store, onRefused, fetch: async (_u, init) => (headers.push((init!.headers as Record<string, string>)['x-ladlewell-user']), said({ message: 'someone else' }, 409)) });
+		await q.flush();
+		expect([headers, q.size(), onRefused.mock.calls.length]).toEqual([['me'], 1, 0]);
+		// And the other person sees none of it on the same list.
+		const theirs = offlineQueue({ listId: () => 'l1', user: () => 'you', store, fetch: async () => ok() });
+		expect([theirs.size(), theirs.missingFrom(0)]).toEqual([0, []]);
+	});
+
+	it('takes over what was queued before queues had names', async () => {
+		const store = fakeStore();
+		store.setItem(queueKey('l1'), JSON.stringify([check('a')]));
+		const sent: ListOp[] = [];
+		const q = offlineQueue({ listId: () => 'l1', user: () => 'me', store, fetch: async (_u, init) => (sent.push(...JSON.parse(String(init!.body))), ok()) });
+		q.enqueue(check('b'));
+		await settle();
+		expect(sent).toEqual([check('a'), check('b')]);
+		expect(store.getItem(queueKey('l1'))).toBeNull();
+	});
+
+	it('waits for another tab, and doesn’t repeat what that one sent', async () => {
+		const store = fakeStore();
+		store.setItem(queueKey('l1'), JSON.stringify([check('a')]));
+		const lease = `ladlewell:sending:${queueKey('l1')}`;
+		store.setItem(lease, `tab2 ${Date.now() + 20_000}`);
+		const post = vi.fn(async () => ok());
+		const onPending = vi.fn();
+		const flight = offlineQueue({ listId: () => 'l1', store, fetch: post, onPending }).flush();
+		await settle();
+		expect(post).not.toHaveBeenCalled();
+		store.setItem(queueKey('l1'), '[]');
+		store.removeItem(lease);
+		await flight;
+		expect(post).not.toHaveBeenCalled();
+		expect(onPending).toHaveBeenLastCalledWith(0);
+		// One left by a tab that was closed runs out.
+		store.setItem(queueKey('l1'), JSON.stringify([check('b')]));
+		store.setItem(lease, `tab3 ${Date.now() - 1}`);
+		await offlineQueue({ listId: () => 'l1', store, fetch: post }).flush();
+		expect(post).toHaveBeenCalledTimes(1);
+		expect(store.getItem(lease)).toBeNull();
+	});
+
+	it('moves on when storage has no room to remember what was sent', async () => {
+		const store = fakeStore();
+		const set = store.setItem;
+		store.setItem = (k, v) => { if (k.startsWith('ladlewell:sent:')) throw new Error('full'); return set(k, v); };
+		const post = vi.fn(async () => said({ ok: true, at: 1 }));
+		const onOnline = vi.fn();
+		const q = offlineQueue({ listId: () => 'l1', store, fetch: post, onOnline });
+		q.enqueue(check('a'));
+		await settle();
+		expect([q.size(), post.mock.calls.length, onOnline.mock.calls]).toEqual([0, 1, [[true]]]);
 	});
 });

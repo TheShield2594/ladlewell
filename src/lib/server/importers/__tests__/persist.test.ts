@@ -245,6 +245,34 @@ describe('recipes that share a source or a name', () => {
 		expect(named('Old %')).toEqual(['Old pie', 'Old pie', 'Old stew']);
 	});
 
+	const older = async (externalId: string, csvText: string) => {
+		const [one] = [...(csv(csvText).recipes as Iterable<ImportedRecipe>)];
+		return (await persistImportedRecipe({ externalId, draft: one.draft }, { ...ctx, source: 'csv' })).id;
+	};
+	const lines = (name: string) => all<{ t: string }>('SELECT i.original_text AS t FROM recipe_ingredients i JOIN recipes r ON r.id = i.recipe_id WHERE r.name = ? ORDER BY t', name).map((r) => r.t);
+
+	it('find their own older copy whatever the order', async () => {
+		await older('Uncle', head + 'Ord pie,Uncle,2 apples,Bake.');
+		expect(await run1(csv(head + 'Ord pie,Uncle,3 pears,Bake.\nOrd pie,Uncle,2 apples,Bake.\n'))).toEqual([1, 0, 1]);
+		expect(lines('Ord pie')).toEqual(['2 apples', '3 pears']);
+	});
+
+	it('take over an older copy by name alone only when no other wants it and the page is the same', async () => {
+		await older('Edit pie', 'Title,Ingredients\nEdit pie,2 apples');
+		expect(await run1(csv('Title,Ingredients\nEdit pie,4 apples\n'), 'update')).toEqual([0, 1, 0]);
+		expect(lines('Edit pie')).toEqual(['4 apples']);
+		await older('Two pie', 'Title,Ingredients\nTwo pie,2 apples');
+		expect(await run1(csv('Title,Ingredients\nTwo pie,3 pears\nTwo pie,5 plums\n'), 'update')).toEqual([2, 0, 0]);
+		await older('Page pie', 'Title,Ingredients\nPage pie,2 apples');
+		expect(await run1(csv('Title,URL,Ingredients\nPage pie,https://x.test/page-pie,3 pears\n'), 'update')).toEqual([1, 0, 0]);
+		expect(lines('Page pie')).toEqual(['2 apples', '3 pears']);
+	});
+
+	it('are matched to one older copy when the file repeats them', async () => {
+		await older('Rep pie', 'Title,Ingredients\nRep pie,2 apples');
+		expect(await run1(csv('Title,Ingredients\nRep pie,2 apples\nRep pie,2 apples\n'))).toEqual([0, 0, 2]);
+	});
+
 	it('keep a recipe’s page as its id, so an edited one is updated', async () => {
 		const page = (what: string) => csv(`Title,URL,Ingredients\nPaged soup,https://x.test/soup,${what}\n`);
 		expect(await run1(page('1 leek'))).toEqual([1, 0, 0]);

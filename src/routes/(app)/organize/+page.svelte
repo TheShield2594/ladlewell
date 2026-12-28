@@ -14,9 +14,9 @@
 		clearTimeout(searching);
 		if (data.tab === 'foods') searching = setTimeout(() => goto(foodsAt(filter.trim(), 1), { keepFocus: true, noScroll: true, replaceState: true }), 220);
 	}
-	// Another tab, or Back: the box shows what the address says. A search still being typed isn't one.
+	// A link, another tab, or Back: the box shows what the address says. A search still being typed isn't one.
 	afterNavigate(({ from, to, type }) => {
-		if (type === 'popstate' || from?.url.searchParams.get('tab') !== to?.url.searchParams.get('tab')) { clearTimeout(searching); filter = data.q; }
+		if (type === 'popstate' || type === 'link' || from?.url.searchParams.get('tab') !== to?.url.searchParams.get('tab')) { clearTimeout(searching); filter = data.q; }
 	});
 	let merging = $state<string | null>(null);
 	const tabs = $derived([

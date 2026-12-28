@@ -10,7 +10,7 @@ export interface QueueStore {
 export interface OfflineQueueOpts {
 	/** Which list's ops this queue replays; re-read on every call so navigating between lists picks up the new id. */
 	listId: () => string;
-	/** Who is signed in. Remembered with the ops, so on a shared device they're never sent as someone else. */
+	/** Whose page this is. Their ops are kept apart from other people's, and the server takes them from no one else. */
 	user?: () => string | null | undefined;
 	/** Storage holding the ops. Defaults to the browser's localStorage. */
 	store?: QueueStore;
@@ -30,12 +30,14 @@ export interface OfflineQueueOpts {
 export const MAX_OPS = 500;
 
 const QUEUE = 'ladlewell:queue:';
-/** `ladlewell:queue:{id}` — one storage key per list. */
-export function queueKey(listId: string) {
-	return QUEUE + listId;
+/** One storage key per list and person, so on a shared device nobody sees or sends someone else's changes. */
+export function queueKey(listId: string, user?: string | null) {
+	return QUEUE + listId + (user ? `:${user}` : '');
 }
-const ownerKey = (listId: string) => `ladlewell:queue-user:${listId}`;
-const sentKey = (listId: string) => `ladlewell:sent:${listId}`;
+const sentKey = (listId: string, user?: string | null) => queueKey(listId, user).replace(QUEUE, 'ladlewell:sent:');
+
+/** Says whose changes these are. The page can still show one account when another tab has signed in as someone else. */
+export const USER_HEADER = 'x-ladlewell-user';
 
 /** Ops the server has applied, and its clock when it had. */
 interface Sent {
@@ -43,14 +45,35 @@ interface Sent {
 	ops: ListOp[];
 }
 
-/** The lists being sent right now, whoever is sending them: the list's own page or the app in the background. */
-const sending = new WeakMap<QueueStore, Map<string, Promise<void>>>();
+/** How long one request may take, and so how long a closed tab can hold the others up. */
+const SEND_MS = 20_000;
+
+/**
+ * Run `job` while no other tab sends the same queue: a repeat that arrives late would undo a newer tick. Browsers
+ * have locks for this, but only over HTTPS; elsewhere it's a note in storage that runs out by itself.
+ */
+async function alone(name: string, store: QueueStore | undefined, job: (renew: () => void) => Promise<void>): Promise<void> {
+	if (!store && navigator.locks) return void (await navigator.locks.request(name, () => job(() => {})));
+	const s = store ?? localStorage;
+	const key = `ladlewell:sending:${name}`;
+	const me = Math.random().toString(36).slice(2);
+	const held = () => { const [who, until] = (s.getItem(key) ?? '').split(' '); return !!who && who !== me && +until > Date.now(); };
+	while (held()) await new Promise((r) => setTimeout(r, 200));
+	const renew = () => s.setItem(key, `${me} ${Date.now() + SEND_MS + 1000}`);
+	renew();
+	try {
+		await job(renew);
+	} finally {
+		if (!held()) s.removeItem(key);
+	}
+}
 
 /**
  * Whether an answer means these ops will never be taken. Only when Ladlewell itself says so, in JSON: a proxy
- * answers 404 for a server that is restarting. Signed out (401), refused by a proxy (403) and "later" can all pass.
+ * answers 404 for a server that is restarting. Signed out (401), refused by a proxy (403), signed in
+ * as someone else (409) and "later" can all pass.
  */
-const isFinal = (res: Response) => res.status >= 400 && res.status < 500 && ![401, 403, 408, 425, 429].includes(res.status) && !!res.headers.get('content-type')?.includes('application/json');
+const isFinal = (res: Response) => res.status >= 400 && res.status < 500 && ![401, 403, 408, 409, 425, 429].includes(res.status) && !!res.headers.get('content-type')?.includes('application/json');
 
 /**
  * One shopping list's offline op queue. Ops are stored locally and replayed in order,
@@ -59,8 +82,19 @@ const isFinal = (res: Response) => res.status >= 400 && res.status < 500 && ![40
  */
 export function offlineQueue(opts: OfflineQueueOpts) {
 	const store = () => opts.store ?? localStorage;
-	const read = (id = opts.listId()): ListOp[] => JSON.parse(store().getItem(queueKey(id)) ?? '[]');
-	const readSent = (id: string): Sent[] => JSON.parse(store().getItem(sentKey(id)) ?? '[]');
+	const who = () => opts.user?.();
+	const parse = (key: string) => JSON.parse(store().getItem(key) ?? '[]');
+	function read(id = opts.listId()): ListOp[] {
+		const user = who();
+		const own = parse(queueKey(id, user));
+		// Queues used to be kept without a name; whoever opens the list next sends them, as before.
+		const unnamed: ListOp[] = user ? parse(queueKey(id)) : [];
+		if (!unnamed.length) return own;
+		store().setItem(queueKey(id, user), JSON.stringify([...unnamed, ...own]));
+		store().removeItem(queueKey(id));
+		return [...unnamed, ...own];
+	}
+	const readSent = (id: string): Sent[] => parse(sentKey(id, who()));
 	/** The count last reported, to notice when someone else sent this list's ops. */
 	let told = 0;
 	const report = (n: number) => opts.onPending?.((told = n));
@@ -70,15 +104,13 @@ export function offlineQueue(opts: OfflineQueueOpts) {
 		const id = opts.listId();
 		const q = read(id);
 		q.push(op);
-		store().setItem(queueKey(id), JSON.stringify(q));
-		const user = opts.user?.();
-		if (user) store().setItem(ownerKey(id), user);
+		store().setItem(queueKey(id, who()), JSON.stringify(q));
 		report(q.length);
 		void flush();
 	}
 
 	function drop(id: string) {
-		for (const key of [queueKey(id), ownerKey(id), sentKey(id)]) store().removeItem(key);
+		for (const key of [queueKey(id, who()), sentKey(id, who())]) store().removeItem(key);
 	}
 
 	/** Take sent ops off the front. Another tab may have done so already, so only those still there go. */
@@ -86,8 +118,19 @@ export function offlineQueue(opts: OfflineQueueOpts) {
 		const q = read(id);
 		let n = 0;
 		while (n < batch.length && n < q.length && JSON.stringify(q[n]) === JSON.stringify(batch[n])) n++;
-		store().setItem(queueKey(id), JSON.stringify(q.slice(n)));
+		store().setItem(queueKey(id, who()), JSON.stringify(q.slice(n)));
 		return q.length - n;
+	}
+
+	/** Remember what was sent. When storage is full the oldest goes first: it only matters to an old saved copy. */
+	function remember(id: string, sent: Sent) {
+		for (let log = [...readSent(id), sent].slice(-50); log.length; log = log.slice(1)) {
+			try {
+				return store().setItem(sentKey(id, who()), JSON.stringify(log));
+			} catch {
+				/* full: try with less */
+			}
+		}
 	}
 
 	let flushing = false;
@@ -106,42 +149,47 @@ export function offlineQueue(opts: OfflineQueueOpts) {
 			return;
 		}
 		if (told !== q.length) report(q.length);
-		const s = store();
-		if (!sending.has(s)) sending.set(s, new Map());
-		const busy = sending.get(s)!;
-		const other = busy.get(id);
-		if (other) return void other.then(() => (current() ? flush() : undefined));
 		flushing = true;
-		let done!: () => void;
-		busy.set(id, new Promise((r) => (done = r)));
 		try {
-			// Read again each time, so what's queued while a POST or the reload is out goes too, not at the next timer.
-			for (let batch; (batch = read(id).slice(0, MAX_OPS)).length; ) {
-				const res = await (opts.fetch ?? fetch)(`/api/lists/${id}`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(batch) });
-				if (isFinal(res)) {
-					drop(id);
-					if (current()) report(0);
-					await opts.onRefused?.(res.status);
-					return;
+			await alone(queueKey(id, who()), opts.store, async (renew) => {
+				// Read again each time, so what's queued while a POST or the reload is out goes too, not at the next timer.
+				for (let batch; (batch = read(id).slice(0, MAX_OPS)).length; ) {
+					renew();
+					const user = who();
+					const res = await (opts.fetch ?? fetch)(`/api/lists/${id}`, {
+						method: 'POST',
+						headers: { 'content-type': 'application/json', accept: 'application/json', ...(user ? { [USER_HEADER]: user } : {}) },
+						body: JSON.stringify(batch),
+						signal: AbortSignal.timeout(SEND_MS)
+					});
+					if (isFinal(res)) {
+						drop(id);
+						if (current()) report(0);
+						await opts.onRefused?.(res.status);
+						return;
+					}
+					// Sent on to a sign-in page, it reached no list.
+					if (!res.ok || res.redirected) return;
+					const at = (await res.json().catch(() => null))?.at;
+					// Ops queued while the POST was in flight sit after the ones just sent, so keep those.
+					const left = shift(id, batch);
+					if (typeof at === 'number') remember(id, { at, ops: batch });
+					if (!current()) continue;
+					report(left);
+					opts.onOnline?.(true);
+					// Once everything is saved, reload so names, plurals and aisles come from the records.
+					if (!left) await opts.onDrained?.();
 				}
-				// Sent on to a sign-in page, it reached no list.
-				if (!res.ok || res.redirected) return;
-				const at = (await res.json().catch(() => null))?.at;
-				if (typeof at === 'number') s.setItem(sentKey(id), JSON.stringify([...readSent(id), { at, ops: batch }].slice(-50)));
-				// Ops queued while the POST was in flight sit after the ones just sent, so keep those.
-				const left = shift(id, batch);
-				if (!current()) continue;
-				report(left);
-				opts.onOnline?.(true);
-				// Once everything is saved, reload so names, plurals and aisles come from the records.
-				if (!left) await opts.onDrained?.();
-			}
+				// Another tab sent it while this one waited.
+				if (told && current()) {
+					report(0);
+					await opts.onDrained?.();
+				}
+			});
 		} catch {
 			opts.onOnline?.(false);
 		} finally {
 			flushing = false;
-			busy.delete(id);
-			done();
 		}
 	}
 
@@ -153,8 +201,8 @@ export function offlineQueue(opts: OfflineQueueOpts) {
 		const id = opts.listId();
 		const sent = readSent(id);
 		const newer = sent.filter((x) => x.at >= loadedAt);
-		if (!newer.length) store().removeItem(sentKey(id));
-		else if (newer.length < sent.length) store().setItem(sentKey(id), JSON.stringify(newer));
+		if (!newer.length) store().removeItem(sentKey(id, who()));
+		else if (newer.length < sent.length) store().setItem(sentKey(id, who()), JSON.stringify(newer));
 		return [...newer.flatMap((x) => x.ops), ...read(id)];
 	}
 
@@ -166,15 +214,10 @@ export function offlineQueue(opts: OfflineQueueOpts) {
 	return { enqueue, flush, missingFrom, size: (): number => read().length, clear };
 }
 
-/**
- * Send what this person left waiting, on every list, whichever page is open. Queues that aren't known to be theirs
- * are left for the list's own page.
- */
+/** Send what this person left waiting, on every list, whichever page is open. */
 export async function sendQueues(user: string, opts: { store?: QueueStore & { length: number; key(n: number): string | null }; fetch?: typeof fetch; onRefused?: (status: number) => void } = {}): Promise<void> {
 	const store = opts.store ?? localStorage;
-	const ids = Array.from({ length: store.length }, (_, n) => store.key(n) ?? '').filter((k) => k.startsWith(QUEUE)).map((k) => k.slice(QUEUE.length));
-	for (const id of ids) {
-		if (store.getItem(ownerKey(id)) !== user) continue;
-		await offlineQueue({ listId: () => id, user: () => user, store, fetch: opts.fetch, onRefused: opts.onRefused }).flush();
-	}
+	const own = `:${user}`;
+	const ids = Array.from({ length: store.length }, (_, n) => store.key(n) ?? '').filter((k) => k.startsWith(QUEUE) && k.endsWith(own)).map((k) => k.slice(QUEUE.length, -own.length));
+	for (const id of ids) await offlineQueue({ ...opts, listId: () => id, user: () => user }).flush();
 }

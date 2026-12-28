@@ -1,6 +1,6 @@
 // Feature: small pages. Compressed answers, translations as a file kept for offline, food names only when the
 // filters open, and foods in Organize a page at a time.
-export default async ({ page, step, shot, save, expect, url }) => {
+export default async ({ page, step, shot, api, save, expect, url }) => {
   const ctx = page.context();
   const recipe = (name, ingredients) => page.request.post('/api/recipes', { data: { name, ingredients, steps: ['Cook.'] } });
   await recipe('Hundred things', Array.from({ length: 130 }, (_, n) => `1 cup thing${String(n).padStart(3, '0')}`));
@@ -40,7 +40,12 @@ export default async ({ page, step, shot, save, expect, url }) => {
   await page.waitForFunction(() => document.querySelectorAll('input[aria-label="Food name"]').length === 1);
   await names.fill('thing001b');
   await names.press('Enter');
-  await page.waitForFunction(() => document.querySelector('input[aria-label="Food name"]')?.defaultValue === 'thing001b' || document.querySelector('input[aria-label="Food name"]')?.value === 'thing001b');
+  // The box shows what was typed either way; the recipes say whether it was saved.
+  const saved = async () => (await api('/api/recipes/hundred-things')).ingredients.some((i) => i.food === 'thing001b');
+  for (let i = 0; i < 50 && !(await saved()); i++) await page.waitForTimeout(100);
+  expect(await saved(), 'the new name is saved');
+  await page.getByRole('link', { name: 'Foods & aisles' }).click();
+  await page.waitForFunction(() => document.querySelector('input[aria-label="Filter"]')?.value === '');
   await shot('foods');
 
   step('in German the page names its translations, and keeps them for offline');
