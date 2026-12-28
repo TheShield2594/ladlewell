@@ -1267,5 +1267,8 @@
 	"That can’t be undone any more.": "Tego nie można już cofnąć.",
 	"Couldn’t load more recipes. Check your connection and try again.": "Nie udało się wczytać kolejnych przepisów. Sprawdź połączenie i spróbuj ponownie.",
 	"Removed {n} item.": "Usunięto {n} pozycję.",
-	"Removed {n} items.": "Usunięte pozycje: {n}."
+	"Removed {n} items.": "Usunięte pozycje: {n}.",
+	"{site} meal plan": "{site}: plan posiłków",
+	"Ready in {n} min": "Gotowe w {n} min",
+	"The PDF will leave out some letters, because its font doesn’t have them.": "W pliku PDF zabraknie niektórych liter, bo jego czcionka ich nie zawiera."
 }

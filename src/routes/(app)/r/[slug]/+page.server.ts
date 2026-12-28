@@ -6,13 +6,12 @@ import { addEntry, deleteEntry, markMade, recipeJournal, updateEntry } from '$li
 import { storeImage } from '$lib/server/images';
 import { addRecipeAsset, recipeAssets, removeRecipeAsset } from '$lib/server/assets';
 import { actionKey, fillUrl, recipeActions, runPostAction } from '$lib/server/recipe-actions';
-import { emit } from '$lib/server/webhooks';
+import { recipePdfLeavesOut } from '$lib/server/pdf';
 import { addRecipeToList, ensureList, lists } from '$lib/server/shopping';
 import { pantryUsage, usePantry } from '$lib/server/pantry';
-import { isRealDay, isoDate } from '$lib/format';
+import { isoDate } from '$lib/format';
 import { aiEnabled } from '$lib/server/ai';
-import { isRepeat } from '$lib/repeat';
-import { addMeal, addRepeatingMeal, isMeal } from '$lib/server/mealplan';
+import { planMeal, slotFromForm } from '$lib/server/mealplan';
 import { RECIPE_SWITCHES } from '$lib/types';
 import { translate } from '$lib/i18n/core';
 
@@ -29,6 +28,7 @@ export const load = ({ params, locals }) => {
 		canEdit: canEdit(recipe, locals.user!),
 		pantry: pantryUsage(recipe.id, locals.user!.householdId),
 		estimate: recipeEstimate(recipe),
+		pdfGaps: recipePdfLeavesOut(recipe),
 		currency: currency(),
 		ai: aiEnabled()
 	};
@@ -106,18 +106,10 @@ export const actions = {
 	},
 	plan: async ({ params, request, locals }) => {
 		const f = await request.formData();
-		const date = f.get('date');
-		const meal = f.get('meal') ?? 'dinner';
-		if (!isRealDay(date) || !isMeal(meal)) return fail(400);
-		const entry = { date, meal, recipeId: recipeFor(locals, params.slug).id, scale: Number(f.get('scale') ?? 1) || 1 };
-		const repeat = f.get('repeat');
-		if (isRepeat(repeat)) {
-			const until = f.get('until');
-			if (!isRealDay(until) || until < date) return fail(400, { error: translate(locals.locale, 'Pick the last day to repeat on.') });
-			return { planned: date, times: addRepeatingMeal(locals.user!.householdId, locals.user!.id, entry, repeat, until).count };
-		}
-		addMeal(locals.user!.householdId, locals.user!.id, entry);
-		return { planned: date, times: 1 };
+		const slot = slotFromForm(f);
+		if ('wrong' in slot) return slot.wrong === 'until' ? fail(400, { error: translate(locals.locale, 'Pick the last day to repeat on.') }) : fail(400);
+		const { count } = planMeal(locals.user!.householdId, locals.user!.id, slot, { recipeId: recipeFor(locals, params.slug).id, scale: Number(f.get('scale') ?? 1) || 1 });
+		return { planned: slot.date, times: count };
 	},
 	runAction: async ({ params, request, locals, url }) => {
 		const f = await request.formData();

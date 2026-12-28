@@ -1267,5 +1267,8 @@
 	"That can’t be undone any more.": "もう元に戻せません。",
 	"Couldn’t load more recipes. Check your connection and try again.": "レシピの続きを読み込めませんでした。接続を確認して、もう一度お試しください。",
 	"Removed {n} item.": "{n}件を削除しました。",
-	"Removed {n} items.": "{n}件を削除しました。"
+	"Removed {n} items.": "{n}件を削除しました。",
+	"{site} meal plan": "{site} の献立",
+	"Ready in {n} min": "{n} 分で完成",
+	"The PDF will leave out some letters, because its font doesn’t have them.": "PDF のフォントに含まれない文字は、PDF に表示されません。"
 }

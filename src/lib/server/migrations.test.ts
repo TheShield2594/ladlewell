@@ -91,4 +91,29 @@ describe('migrations', () => {
 		expect(old.prepare('SELECT id, name FROM ai_providers').all()).toEqual([{ id: 'p1', name: 'old' }]);
 		expect(old.prepare('SELECT key FROM settings').all()).toEqual([{ key: 'site:name' }]);
 	});
+
+	it('gives tags in other scripts their own slugs, and what refers to them follows', () => {
+		const old = new DatabaseSync(join(dir, 'old-terms.db'));
+		for (const m of MIGRATIONS.slice(0, 22)) applyMigration(old, m);
+		old.exec(`INSERT INTO terms (id, kind, name, slug) VALUES
+				('t1', 'tag', 'суп', 'recipe'), ('t2', 'tag', 'Quick', 'quick'), ('t3', 'tag', 'Łosoś', 'osos'), ('t4', 'tag', 'osos', 'x'),
+				('t5', 'tool', 'Сковорода', 'recipe'), ('t6', 'category', '和食', 'recipe'), ('t7', 'tag', 'СУП', 'y');
+			INSERT INTO recipes (id, slug, name) VALUES ('r1', 'r1', 'One'), ('r2', 'r2', 'Two');
+			INSERT INTO recipe_terms (recipe_id, term_id) VALUES ('r1', 't1'), ('r2', 't7'), ('r1', 't3');
+			INSERT INTO cookbooks (id, slug, name, filter) VALUES ('c1', 'c1', 'Soups', '{"tags":["recipe","quick"],"categories":["recipe"],"tools":["recipe"],"q":"recipe"}'), ('c2', 'c2', 'Odd', 'oops');
+			INSERT INTO households (id, name, kitchen_tools) VALUES ('h1', 'One', '{"owned":["recipe"],"hideMissing":true}');
+			INSERT INTO meal_rules (id, household_id, tags, categories) VALUES ('m1', 'h1', '["recipe","osos"]', '["recipe"]');`);
+		applyMigration(old, MIGRATIONS[22]);
+		expect(old.prepare('SELECT id, slug FROM terms ORDER BY id').all()).toEqual([
+			{ id: 't1', slug: 'суп' }, { id: 't2', slug: 'quick' }, { id: 't3', slug: 'łosos' }, { id: 't4', slug: 'osos' }, // a slug another tag just left
+			{ id: 't5', slug: 'сковорода' }, { id: 't6', slug: '和食' } // t7 is the same tag as t1
+		]);
+		expect(old.prepare('SELECT recipe_id, term_id FROM recipe_terms ORDER BY recipe_id, term_id').all()).toEqual([
+			{ recipe_id: 'r1', term_id: 't1' }, { recipe_id: 'r1', term_id: 't3' }, { recipe_id: 'r2', term_id: 't1' }
+		]);
+		const text = (sql: string) => Object.values(old.prepare(sql).get() as Record<string, string>).map((v) => JSON.parse(v));
+		expect(text("SELECT filter FROM cookbooks WHERE id = 'c1'")).toEqual([{ tags: ['суп', 'quick'], categories: ['和食'], tools: ['сковорода'], q: 'recipe' }]);
+		expect(text('SELECT tags, categories FROM meal_rules')).toEqual([['суп', 'łosos'], ['和食']]);
+		expect(text("SELECT kitchen_tools FROM households WHERE id = 'h1'")).toEqual([{ owned: ['сковорода'], hideMissing: true }]);
+	});
 });

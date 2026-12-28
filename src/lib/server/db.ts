@@ -2,6 +2,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { applyPendingRestore } from './restore';
+import { termSlug } from '$lib/format';
 
 export const DATA_DIR = process.env.LADLEWELL_DATA ?? join(process.cwd(), 'data');
 export const IMAGE_DIR = join(DATA_DIR, 'images');
@@ -413,8 +414,63 @@ export const MIGRATIONS: Migration[] = [
 		PRIMARY KEY (kind, household_id, id)
 	);
 	CREATE INDEX removed_rows_at ON removed_rows(removed_at);
+	`,
+	/* 23: slugs of tags, categories and tools keep the letters of every script; without a-z they all became "recipe" */
+	{ run: respellTermSlugs },
+	/* 24: a column nothing ever read */ `
+	ALTER TABLE shopping_list_recipes DROP COLUMN added_at;
 	`
 ];
+
+/**
+ * Migration 23: new slugs for the terms whose old one lost letters. Saved cookbooks, meal rules and the "tools we own"
+ * keep slugs, so they follow. Terms already merged into one can't be told apart any more and stay one.
+ */
+function respellTermSlugs(db: DatabaseSync) {
+	type Term = { id: string; kind: string; name: string; slug: string };
+	const moved: Record<string, Map<string, string>> = { tag: new Map(), category: new Map(), tool: new Map() };
+	const terms = db.prepare('SELECT id, kind, name, slug FROM terms ORDER BY rowid').all() as Term[];
+	const changed = terms.map((t) => ({ ...t, to: termSlug(t.name) })).filter((t) => t.to !== t.slug);
+	// Out of the way first: a new slug may be one another term is about to leave.
+	const respell = db.prepare('UPDATE terms SET slug = ? WHERE id = ?');
+	for (const t of changed) respell.run(`moving:${t.id}`, t.id);
+	for (const t of changed) {
+		moved[t.kind]?.set(t.slug, t.to);
+		const other = db.prepare('SELECT id FROM terms WHERE kind = ? AND slug = ?').get(t.kind, t.to) as { id: string } | undefined;
+		if (!other) {
+			respell.run(t.to, t.id);
+			continue;
+		}
+		db.prepare('INSERT OR IGNORE INTO recipe_terms (recipe_id, term_id) SELECT recipe_id, ? FROM recipe_terms WHERE term_id = ?').run(other.id, t.id);
+		db.prepare('DELETE FROM recipe_terms WHERE term_id = ?').run(t.id);
+		db.prepare('DELETE FROM terms WHERE id = ?').run(t.id);
+	}
+	/** Rewrites the slug lists in a JSON column; `at` is where each kind's list is, or null when the column is the list. */
+	const follow = (table: string, column: string, lists: { kind: string; at: string | null }[]) => {
+		for (const r of db.prepare(`SELECT id, ${column} AS json FROM ${table} WHERE ${column} IS NOT NULL`).all() as { id: string; json: string }[]) {
+			let value: any;
+			try {
+				value = JSON.parse(r.json);
+			} catch {
+				continue;
+			}
+			const was = JSON.stringify(value);
+			for (const { kind, at } of lists) {
+				const list = at ? value?.[at] : value;
+				if (!Array.isArray(list)) continue;
+				const next = [...new Set(list.map((v) => moved[kind].get(v) ?? v))];
+				if (at) value[at] = next;
+				else value = next;
+			}
+			const now = JSON.stringify(value);
+			if (now !== was) db.prepare(`UPDATE ${table} SET ${column} = ? WHERE id = ?`).run(now, r.id);
+		}
+	};
+	follow('cookbooks', 'filter', [{ kind: 'tag', at: 'tags' }, { kind: 'category', at: 'categories' }, { kind: 'tool', at: 'tools' }]);
+	follow('meal_rules', 'tags', [{ kind: 'tag', at: null }]);
+	follow('meal_rules', 'categories', [{ kind: 'category', at: null }]);
+	follow('households', 'kitchen_tools', [{ kind: 'tool', at: 'owned' }]);
+}
 
 /** Migration 13: gives accounts without one a user name. Was a lazy step on every start until it was versioned. */
 function backfillUsernames(db: DatabaseSync) {

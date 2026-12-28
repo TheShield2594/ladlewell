@@ -9,7 +9,7 @@
  * Home networks (192.168.x.x, 10.x.x.x…) stay reachable for things like Home Assistant, unless
  * LADLEWELL_BLOCK_PRIVATE_NETWORKS=true.
  */
-import { request as httpRequest, type RequestOptions } from 'node:http';
+import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type RequestOptions } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { isIP } from 'node:net';
@@ -99,25 +99,18 @@ function guardedLookup(hostname: string, options: object, cb: (...args: any[]) =
 	});
 }
 
-export interface OutboundResult {
-	ok: boolean;
-	status: number;
-	/** The start of the answer, for showing what went wrong */
-	body: string;
-}
+type Answer = { status: number; headers: IncomingHttpHeaders; body: Buffer };
 
-/** POST JSON to a URL through the guard. Redirects are not followed. Throws on a blocked address or network error. */
-export function postJson(raw: string, payload: unknown, opts: { timeoutMs?: number; userAgent?: string } = {}): Promise<OutboundResult> {
-	const url = checkOutboundUrl(raw);
-	const data = Buffer.from(JSON.stringify(payload));
+/**
+ * One request through the guard. `timeoutMs` bounds the whole exchange, answer included. `read` picks what to do with
+ * the body once the headers are in: `skip` it, or keep up to `keep` bytes, the rest being dropped or (`strict`) an error.
+ */
+function exchange(
+	url: URL,
+	options: { method: string; headers: Record<string, string | number>; timeoutMs: number; payload?: Buffer; read: (res: IncomingMessage) => 'skip' | { keep: number; strict: boolean } }
+): Promise<Answer> {
 	const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
-	const options: RequestOptions = {
-		method: 'POST',
-		headers: { 'content-type': 'application/json', 'content-length': data.length, 'user-agent': opts.userAgent ?? 'Ladlewell' },
-		lookup: guardedLookup as RequestOptions['lookup'],
-		timeout: opts.timeoutMs ?? 10000
-	};
-	const deadlineMs = opts.timeoutMs ?? 10000;
+	const { method, headers, timeoutMs, payload } = options;
 	return new Promise((resolve, reject) => {
 		let settled = false;
 		const finish = (fn: () => void) => {
@@ -126,22 +119,32 @@ export function postJson(raw: string, payload: unknown, opts: { timeoutMs?: numb
 			clearTimeout(deadline);
 			fn();
 		};
-		// The socket timeout only notices silence; this bounds the whole exchange, answer included.
+		// The socket timeout only notices silence; this bounds the whole exchange.
 		const deadline = setTimeout(() => {
 			finish(() => reject(new Error('Timed out')));
 			req.destroy();
-		}, deadlineMs);
-		const req = send(url, options, (res) => {
+		}, timeoutMs);
+		const req = send(url, { method, headers, lookup: guardedLookup as RequestOptions['lookup'], timeout: timeoutMs }, (res) => {
+			const answer = (body: Buffer) => finish(() => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
+			const want = options.read(res);
+			if (want === 'skip') {
+				res.resume();
+				answer(Buffer.alloc(0));
+				req.destroy();
+				return;
+			}
 			const chunks: Buffer[] = [];
 			let size = 0;
 			res.on('data', (c: Buffer) => {
-				if (size < 4096) chunks.push(c);
+				if (want.strict && size + c.length > want.keep) {
+					finish(() => reject(new Error('The answer is too large')));
+					req.destroy();
+					return;
+				}
+				if (size < want.keep) chunks.push(c);
 				size += c.length;
 			});
-			res.on('end', () => {
-				const status = res.statusCode ?? 0;
-				finish(() => resolve({ ok: status >= 200 && status < 300, status, body: Buffer.concat(chunks).toString('utf8').slice(0, 500) }));
-			});
+			res.on('end', () => answer(Buffer.concat(chunks)));
 			res.on('error', (e) => finish(() => reject(e)));
 		});
 		req.on('timeout', () => req.destroy(new Error('Timed out')));
@@ -152,8 +155,31 @@ export function postJson(raw: string, payload: unknown, opts: { timeoutMs?: numb
 			finish(() => reject(new Error(`The server answered ${res.statusCode ?? 101}`)));
 		});
 		req.on('close', () => finish(() => reject(new Error('The connection closed without an answer'))));
-		req.end(data);
+		req.end(payload);
 	});
+}
+
+const succeeded = (status: number) => status >= 200 && status < 300;
+
+export interface OutboundResult {
+	ok: boolean;
+	status: number;
+	/** The start of the answer, for showing what went wrong */
+	body: string;
+}
+
+/** POST JSON to a URL through the guard. Redirects are not followed. Throws on a blocked address or network error. */
+export async function postJson(raw: string, payload: unknown, opts: { timeoutMs?: number; userAgent?: string } = {}): Promise<OutboundResult> {
+	const url = checkOutboundUrl(raw);
+	const data = Buffer.from(JSON.stringify(payload));
+	const { status, body } = await exchange(url, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json', 'content-length': data.length, 'user-agent': opts.userAgent ?? 'Ladlewell' },
+		timeoutMs: opts.timeoutMs ?? 10000,
+		payload: data,
+		read: () => ({ keep: 4096, strict: false })
+	});
+	return { ok: succeeded(status), status, body: body.toString('utf8').slice(0, 500) };
 }
 
 export interface Download {
@@ -166,6 +192,7 @@ export interface Download {
 }
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+const redirects = (status: number | undefined, headers: IncomingHttpHeaders) => REDIRECTS.has(status ?? 0) && !!headers.location;
 
 /**
  * GET a URL through the guard, following up to `maxRedirects` redirects (each checked like the first).
@@ -179,60 +206,17 @@ export async function download(
 	let url = checkOutboundUrl(raw);
 	for (let hops = 0; ; hops++) {
 		// Bodies are read as sent, so ask for them uncompressed.
-		const res = await getOnce(url, { 'accept-encoding': 'identity', ...opts.headers }, Math.max(1, end - Date.now()), opts.maxBytes ?? 10 * 1024 * 1024);
-		if (REDIRECTS.has(res.status) && res.location) {
+		const { status, headers, body } = await exchange(url, {
+			method: 'GET',
+			headers: { 'accept-encoding': 'identity', ...opts.headers },
+			timeoutMs: Math.max(1, end - Date.now()),
+			read: (res) => (redirects(res.statusCode, res.headers) ? 'skip' : { keep: opts.maxBytes ?? 10 * 1024 * 1024, strict: true })
+		});
+		if (redirects(status, headers)) {
 			if (hops >= (opts.maxRedirects ?? 5)) throw new Error('Too many redirects');
-			url = checkOutboundUrl(new URL(res.location, url).href);
+			url = checkOutboundUrl(new URL(headers.location!, url).href);
 			continue;
 		}
-		return { ok: res.status >= 200 && res.status < 300, status: res.status, url: url.href, contentType: res.contentType, body: res.body };
+		return { ok: succeeded(status), status, url: url.href, contentType: String(headers['content-type'] ?? ''), body };
 	}
-}
-
-function getOnce(url: URL, headers: Record<string, string>, timeoutMs: number, maxBytes: number) {
-	const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
-	return new Promise<{ status: number; location: string | null; contentType: string; body: Buffer }>((resolve, reject) => {
-		let settled = false;
-		const finish = (fn: () => void) => {
-			if (settled) return;
-			settled = true;
-			clearTimeout(deadline);
-			fn();
-		};
-		const deadline = setTimeout(() => {
-			finish(() => reject(new Error('Timed out')));
-			req.destroy();
-		}, timeoutMs);
-		const req = send(url, { method: 'GET', headers, lookup: guardedLookup as RequestOptions['lookup'], timeout: timeoutMs }, (res) => {
-			const status = res.statusCode ?? 0;
-			const meta = { status, location: res.headers.location ?? null, contentType: String(res.headers['content-type'] ?? '') };
-			if (REDIRECTS.has(status) && meta.location) {
-				res.resume();
-				finish(() => resolve({ ...meta, body: Buffer.alloc(0) }));
-				req.destroy();
-				return;
-			}
-			const chunks: Buffer[] = [];
-			let size = 0;
-			res.on('data', (c: Buffer) => {
-				size += c.length;
-				if (size > maxBytes) {
-					finish(() => reject(new Error('The answer is too large')));
-					req.destroy();
-					return;
-				}
-				chunks.push(c);
-			});
-			res.on('end', () => finish(() => resolve({ ...meta, body: Buffer.concat(chunks) })));
-			res.on('error', (e) => finish(() => reject(e)));
-		});
-		req.on('timeout', () => req.destroy(new Error('Timed out')));
-		req.on('error', (e) => finish(() => reject(e)));
-		req.on('upgrade', (res, socket) => {
-			socket.destroy();
-			finish(() => reject(new Error(`The server answered ${res.statusCode ?? 101}`)));
-		});
-		req.on('close', () => finish(() => reject(new Error('The connection closed without an answer'))));
-		req.end();
-	});
 }

@@ -12,7 +12,7 @@ import { findMember, memberList, moveMember, openInvites, removeMember, revokeIn
 import { RECIPE_SWITCHES } from '$lib/types';
 import { purgeRecipe, recipeIdsOf } from '$lib/server/recipes';
 import { disableTwoFactor } from '$lib/server/two-factor';
-import { canEditPermissions, createInvite, createReset, createUser, grantable, permissionsOf, PERMISSIONS, setPermissions, unlockUser, usernameProblem, type Permissions } from '$lib/server/auth';
+import { canEditPermissions, createInvite, createReset, createUser, grantable, PERMISSIONS, setPermissions, unlockUser, usernameProblem, type Permissions } from '$lib/server/auth';
 
 export const load = ({ locals }) => {
 	const me = locals.user!;

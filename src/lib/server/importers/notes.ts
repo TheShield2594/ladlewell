@@ -4,13 +4,11 @@ import { parse as parseHtml, type HTMLElement } from 'node-html-parser';
 import { cleanText, findTimer, parseDuration, parseIngredient, parseServings } from '$lib/parse';
 import type { Ingredient, Note, RecipeDraft, Step } from '$lib/types';
 import { parseFrontMatter } from './more';
+import { lines, toStep, uniq } from './shared';
 import type { ImportBundle, ImportedRecipe, ImportItem } from './types';
 import { basename, json, text, type Files } from './zip';
 
 type O = Record<string, any>;
-const lines = (s: unknown) => String(s ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-const uniq = (xs: string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))];
-const toStep = (t: string, section: string | null = null): Step => ({ section, text: t, timerSeconds: findTimer(t) });
 const isUrl = (s: unknown): s is string => typeof s === 'string' && /^https?:\/\//i.test(s.trim());
 const yieldOf = (v: unknown) => ({ servings: parseServings(v || null), yieldText: v && /\D/.test(String(v).trim()) ? String(v).trim() : null });
 const markdown = (s: string) => s.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/(\*\*|\*|__)(?=\S)(.+?)(?<=\S)\1/g, '$2').trim();

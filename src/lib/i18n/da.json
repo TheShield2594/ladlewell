@@ -1267,5 +1267,8 @@
 	"That can’t be undone any more.": "Det kan ikke længere fortrydes.",
 	"Couldn’t load more recipes. Check your connection and try again.": "Kunne ikke hente flere opskrifter. Tjek forbindelsen, og prøv igen.",
 	"Removed {n} item.": "{n} vare fjernet.",
-	"Removed {n} items.": "{n} varer fjernet."
+	"Removed {n} items.": "{n} varer fjernet.",
+	"{site} meal plan": "{site}: madplan",
+	"Ready in {n} min": "Klar på {n} min",
+	"The PDF will leave out some letters, because its font doesn’t have them.": "Nogle bogstaver vil mangle i PDF-filen, fordi dens skrifttype ikke har dem."
 }

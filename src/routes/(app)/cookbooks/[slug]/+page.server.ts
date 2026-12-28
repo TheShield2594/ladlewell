@@ -1,5 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { cookbook, cookbookHouseholds, deleteCookbook, readFilter, readHousehold, saveCookbook, severalHouseholds, toQuery } from '$lib/server/cookbooks';
+import { pdfLeavesOut } from '$lib/server/pdf';
 import { siteSettings } from '$lib/server/settings';
 import { listRecipes, listTerms } from '$lib/server/recipes';
 import { householdName } from '$lib/server/households';
@@ -8,9 +9,12 @@ import { translate } from '$lib/i18n/core';
 export const load = ({ params, locals, url }) => {
 	const book = cookbook(params.slug, locals.user!);
 	if (!book) throw error(404, translate(locals.locale, 'Cookbook not found'));
+	const results = listRecipes(locals.user!.id, { ...toQuery(book.filter), sort: (url.searchParams.get('sort') as never) ?? 'name', limit: 200 });
 	return {
 		book,
-		results: listRecipes(locals.user!.id, { ...toQuery(book.filter), sort: (url.searchParams.get('sort') as never) ?? 'name', limit: 200 }),
+		results,
+		// Names and descriptions say what language a book is in without reading every recipe.
+		pdfGaps: pdfLeavesOut(book.name, book.description, ...results.items.flatMap((r) => [r.name, r.description])),
 		terms: { categories: listTerms('category', { visibleTo: locals.user!.householdId }), tags: listTerms('tag', { visibleTo: locals.user!.householdId }), tools: listTerms('tool', { visibleTo: locals.user!.householdId }) },
 		editing: url.searchParams.has('edit'),
 		households: severalHouseholds() ? cookbookHouseholds(locals.user!) : [],

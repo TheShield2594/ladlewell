@@ -1,9 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { convertAmount, formatQuantity, formatSeconds, ingredientColumns, webUrl } from './format';
+import { convertAmount, formatQuantity, formatSeconds, ingredientColumns, slugify, termSlug, webUrl } from './format';
+import { parseIngredient } from './parse';
 
 it.each([[45, '45s'], [60, '1m'], [90, '1m 30s'], [1200, '20m'], [5400, '1h 30m'], [0, '0s']])('a %i second timer reads %s', (s, out) => expect(formatSeconds(s)).toBe(out));
 
 it.each([[0.01, '0.01'], [0.0125, '0.013'], [0.002, '0.002'], [0.05, '0.05'], [0.125, '⅛'], [1.01, '1'], [1.5, '1½'], [2.45, '2.45'], [0.995, '1'], [0, '']])('%d reads %s', (q, out) => expect(formatQuantity(q)).toBe(out));
+it('tiny amounts are written out, so they read back as they were', () => {
+	expect(formatQuantity(1e-7)).toBe('0.0000001');
+	expect(formatQuantity(2.54e-9)).toBe('0.0000000025');
+	expect(parseIngredient(`${formatQuantity(1e-7)} x`).quantity).toBe(1e-7);
+});
+describe('slugs of tags, categories and tools', () => {
+	it('stay as they were for names in plain letters', () => {
+		for (const s of ['Quick & easy', 'Crème brûlée', '30-minute meals', 'Jalapeño', '½ sheet pan', 'x'.repeat(90)]) expect(termSlug(s)).toBe(slugify(s));
+	});
+	it('keep the letters of other scripts apart', () => {
+		expect(['суп', '和食', 'Їжа', 'йод', 'иод', 'がき', 'かき', '스프', 'łosoś', 'हिंदी'].map(termSlug)).toEqual(['суп', '和食', 'їжа', 'йод', 'иод', 'がき', 'かき', '스프', 'łosos', 'हिंदी']);
+	});
+	it('tell names without letters apart too', () => {
+		expect(termSlug('🍕')).not.toBe(termSlug('🔥'));
+		expect(termSlug('❤️ Pizza')).toBe('pizza');
+	});
+});
 it('small amounts show as decimals too', () => expect(formatQuantity(0.004, false)).toBe('0.004'));
 
 describe('convertAmount', () => {

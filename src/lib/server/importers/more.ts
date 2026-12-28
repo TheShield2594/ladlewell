@@ -4,18 +4,16 @@
  */
 import { parse as parseHtml, type HTMLElement } from 'node-html-parser';
 import { unzipSync } from 'fflate';
-import { cleanText, findTimer, parseDuration, parseIngredient, parseServings } from '$lib/parse';
+import { cleanText, parseDuration, parseIngredient, parseServings } from '$lib/parse';
 import type { Ingredient, Note, Nutrition, RecipeDraft, Step } from '$lib/types';
 import type { ImportBundle, ImportedRecipe, ImportItem } from './types';
 import { contentId, identify } from './identity';
 import { parseCsv } from './others';
+import { lines, toStep, uniq } from './shared';
 import { basename, dirname, text, unzip, type Files } from './zip';
 
 type O = Record<string, any>;
 
-const lines = (s: unknown) => String(s ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-const uniq = (xs: string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))];
-const toStep = (t: string, section: string | null = null): Step => ({ section, text: t, timerSeconds: findTimer(t) });
 const ingredient = (line: string, section: string | null = null): Ingredient => ({ ...parseIngredient(line), section });
 const rating = (v: unknown) => {
 	const n = parseFloat(String(v ?? ''));

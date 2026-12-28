@@ -1,9 +1,10 @@
 /**
  * Recipes as PDF: one recipe, or a whole cookbook (title page, contents, one recipe per page).
  *
- * Text is set in PDF's built-in Helvetica plus Playfair Display for headings, so it covers the
- * Western European languages Ladlewell speaks; characters those fonts lack are spelled out (⅓ → 1/3)
- * or left out, and labels in a language they can't show (Ukrainian, Japanese…) are in English. Photos are
+ * Text is set in PDF's built-in Helvetica plus Playfair Display for headings. What those lack (ł, Cyrillic, Greek…)
+ * is set in Inter, embedded only in the PDFs that need it. Symbols are spelled out (⅓ → 1/3); letters none of
+ * the fonts have (Japanese, Chinese…) are left out, which the pages offering the PDF say (see pdfLeavesOut), and
+ * labels in such a language are in English. Photos are
  * included as JPEGs of a size for print, or as they are when they can't be resized and are JPEG or PNG.
  */
 import PDFDocument from 'pdfkit';
@@ -25,26 +26,29 @@ const RULE = '#E4D9CF';
 
 type Doc = InstanceType<typeof PDFDocument>;
 
-/* ───────────── text the built-in fonts can show ───────────── */
+/* ───────────── text the fonts can show ───────────── */
 
 // Windows-1252 beyond Latin-1: what Helvetica's encoding has besides U+0020–U+007E and U+00A0–U+00FF.
 const WIN_EXTRA = new Set('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ');
-const SPELL: Record<string, string> = { '⁄': '/', '−': '-', '‐': '-', '‑': '-', '′': "'", '″': '"', '→': '->', '←': '<-', '≈': '~', '≤': '<=', '≥': '>=', ' ': ' ', ' ': ' ', '​': '' };
+const SPELL: Record<string, string> = { '⁄': '/', '−': '-', '‐': '-', '‑': '-', '′': "'", '″': '"', '→': '->', '←': '<-', '≈': '~', '≤': '<=', '≥': '>=', '\u2009': ' ', '\u202f': ' ', '\u200b': '' };
 const ok = (c: string) => {
 	const n = c.codePointAt(0)!;
 	return (n >= 0x20 && n <= 0x7e) || (n >= 0xa0 && n <= 0xff) || n === 0x0a || WIN_EXTRA.has(c);
 };
+/** Letters, and marks on them, of the alphabets Inter covers. */
+const WIDE = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\u02b9-\u02bc]$/u;
+const wideHas = (c: string) => WIDE.test(c) && !!wide()?.has(c);
 
-/** Text as the PDF's fonts can show it: fractions spelled out, accents kept where the font has them, the rest dropped. */
+/** Text as the PDF's fonts can show it: fractions spelled out, letters kept where a font has them, the rest dropped. */
 export function pdfText(s: string | null | undefined): string {
 	let out = '';
-	for (const c of String(s ?? '').replace(/\r\n?/g, '\n').replace(/\t/g, ' ')) {
-		if (ok(c)) out += c;
+	for (const c of String(s ?? '').normalize('NFC').replace(/\r\n?/g, '\n').replace(/\t/g, ' ')) {
+		if (ok(c) || wideHas(c)) out += c;
 		else if (c in SPELL) out += SPELL[c];
 		else {
-			// ⅓ → 1⁄3 → 1/3, ő → o, ﬁ → fi
-			const folded = c.normalize('NFKD').replace(/[̀-ͯ]/g, '');
-			const spelled = [...folded].map((x) => (ok(x) ? x : (SPELL[x] ?? ''))).join('');
+			// ⅓ → 1⁄3 → 1/3, ﬁ → fi
+			const folded = c.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+			const spelled = [...folded].map((x) => (ok(x) || wideHas(x) ? x : (SPELL[x] ?? ''))).join('');
 			// A fraction glued to a whole number reads "1 1/2", not "11/2".
 			out += /^\d+\/\d+$/.test(spelled) && /\d$/.test(out) ? ` ${spelled}` : spelled;
 		}
@@ -52,24 +56,53 @@ export function pdfText(s: string | null | undefined): string {
 	return out;
 }
 
-/** The page's labels in the reader's language when the fonts can show it (Cyrillic, CJK or ł can’t be; ř is set as r), in English otherwise. */
+/** Whether a PDF of this text would miss letters or digits. Symbols such as emoji don't count. */
+export const pdfLeavesOut = (...texts: (string | null | undefined)[]) =>
+	texts.some((s) => [...new Set(s ?? '')].some((c) => /[\p{L}\p{N}]/u.test(c) && !pdfText(c)));
+
+/** Whether a recipe's PDF would, wherever the letters are in it. */
+export const recipePdfLeavesOut = (r: Recipe) =>
+	pdfLeavesOut(
+		r.name, r.description, r.yieldText, r.cookTemp, ...r.categories, ...r.tags, ...r.tools,
+		...r.ingredients.flatMap((i) => [i.section, i.food, i.unit, i.note, i.food ? null : i.originalText, ...substitutesOf(i)]),
+		...r.steps.flatMap((x) => [x.section, x.text]), ...r.notes.flatMap((n) => [n.title, n.text]), ...Object.entries(r.extras ?? {}).flat()
+	);
+
+/** The page's labels in the reader's language when the fonts can show it, in English otherwise. */
 export function pdfTranslator(locale: string | null | undefined) {
-	return (key: string, params?: Params) => {
-		const s = translate(locale, key);
-		const fold = (c: string) => c.normalize('NFKD').replace(/[̀-ͯ]/g, '');
-		const shown = [...s].every((c) => ok(c) || c in SPELL || [...fold(c)].every(ok));
-		return translate(shown ? locale : 'en', key, params);
-	};
+	return (key: string, params?: Params) => translate(pdfLeavesOut(translate(locale, key)) ? 'en' : locale, key, params);
 }
 
 /* ───────────── fonts ───────────── */
+
+const req = () => createRequire(join(process.cwd(), 'package.json'));
+
+let wideFont: { regular: Buffer; bold: Buffer; has: (c: string) => boolean } | null | undefined;
+/** Inter with all its alphabets, for text Helvetica can't show. Null when it isn't installed. */
+function wide() {
+	if (wideFont !== undefined) return wideFont;
+	try {
+		const dir = dirname(req().resolve('@expo-google-fonts/inter/package.json'));
+		const regular = readFileSync(join(dir, '400Regular/Inter_400Regular.ttf'));
+		const bold = readFileSync(join(dir, '700Bold/Inter_700Bold.ttf'));
+		// pdfkit opens the font; what it can show is asked of that.
+		const probe = new PDFDocument({ autoFirstPage: false }).registerFont('Wide', regular).font('Wide') as unknown as { _font: { font: { characterSet: number[] } } };
+		const chars = new Set(probe._font.font.characterSet);
+		wideFont = { regular, bold, has: (c) => chars.has(c.codePointAt(0)!) };
+	} catch {
+		wideFont = null;
+	}
+	return wideFont;
+}
+
+/** The font for a line of prepared text (see pdfText): one that has all of it, so its letters match. */
+const sans = (text: string, bold = false) => ([...text].every(ok) ? (bold ? 'Helvetica-Bold' : 'Helvetica') : bold ? 'Wide-Bold' : 'Wide');
 
 let serifFiles: { regular: Buffer; bold: Buffer } | null | undefined;
 function serif() {
 	if (serifFiles !== undefined) return serifFiles;
 	try {
-		const req = createRequire(join(process.cwd(), 'package.json'));
-		const dir = join(dirname(req.resolve('@fontsource/playfair-display/LICENSE')), 'files');
+		const dir = join(dirname(req().resolve('@fontsource/playfair-display/LICENSE')), 'files');
 		const file = (w: number) => join(dir, `playfair-display-latin-${w}-normal.woff`);
 		serifFiles = existsSync(file(400)) && existsSync(file(700)) ? { regular: readFileSync(file(400)), bold: readFileSync(file(700)) } : null;
 	} catch {
@@ -87,7 +120,12 @@ function setup(doc: Doc) {
 		doc.registerFont('Serif', s.regular);
 		doc.registerFont('Serif-Bold', s.bold);
 	}
-	return (text: string, bold = true) => (s && !NOT_IN_SERIF.test(text) ? (bold ? 'Serif-Bold' : 'Serif') : bold ? 'Times-Bold' : 'Times-Roman');
+	const w = wide();
+	if (w) {
+		doc.registerFont('Wide', w.regular);
+		doc.registerFont('Wide-Bold', w.bold);
+	}
+	return (text: string, bold = true) => (![...text].every(ok) ? sans(text, bold) : s && !NOT_IN_SERIF.test(text) ? (bold ? 'Serif-Bold' : 'Serif') : bold ? 'Times-Bold' : 'Times-Roman');
 }
 
 /* ───────────── layout helpers ───────────── */
@@ -104,7 +142,8 @@ function heading(doc: Doc, text: string) {
 	room(doc, 60);
 	doc.moveDown(0.9);
 	const y = doc.y;
-	doc.font('Helvetica-Bold').fontSize(9).fillColor(EMBER).text(pdfText(text).toUpperCase(), M, y, { characterSpacing: 1.4, width: width(doc) });
+	const label = pdfText(text).toUpperCase();
+	doc.font(sans(label, true)).fontSize(9).fillColor(EMBER).text(label, M, y, { characterSpacing: 1.4, width: width(doc) });
 	doc.moveTo(M, doc.y + 3).lineTo(M + width(doc), doc.y + 3).lineWidth(0.6).strokeColor(RULE).stroke();
 	doc.y += 9;
 	doc.fillColor(INK);
@@ -153,10 +192,12 @@ async function drawRecipe(doc: Doc, r: Recipe, t: (key: string, params?: Params)
 		r.yieldText || (r.servings ? t('Serves {n}', { n: formatQuantity(r.servings) }) : null),
 		r.cookTemp
 	].filter(Boolean);
-	if (meta.length) doc.moveDown(0.3).font('Helvetica').fontSize(9.5).fillColor(MUTED).text(pdfText(meta.join('   ·   ')), { width: W });
-	const terms = [...r.categories, ...r.tags.map((x) => `#${x}`)];
-	if (terms.length) doc.moveDown(0.2).font('Helvetica').fontSize(9).fillColor(MUTED).text(pdfText(terms.join(', ')), { width: W });
-	if (r.description) doc.moveDown(0.6).font(serifFor(r.description, false)).fontSize(11.5).fillColor(INK).text(pdfText(r.description), { width: W, lineGap: 2 });
+	const facts = pdfText(meta.join('   ·   '));
+	if (facts) doc.moveDown(0.3).font(sans(facts)).fontSize(9.5).fillColor(MUTED).text(facts, { width: W });
+	const terms = pdfText([...r.categories, ...r.tags.map((x) => `#${x}`)].join(', '));
+	if (terms) doc.moveDown(0.2).font(sans(terms)).fontSize(9).fillColor(MUTED).text(terms, { width: W });
+	const about = pdfText(r.description);
+	if (about) doc.moveDown(0.6).font(serifFor(about, false)).fontSize(11.5).fillColor(INK).text(about, { width: W, lineGap: 2 });
 
 	if (r.ingredients.length) {
 		heading(doc, t('Ingredients'));
@@ -167,17 +208,22 @@ async function drawRecipe(doc: Doc, r: Recipe, t: (key: string, params?: Params)
 				section = i.section ?? null;
 				if (section) {
 					room(doc, 36);
-					doc.moveDown(0.3).font('Helvetica-Bold').fontSize(9.5).fillColor(MUTED).text(pdfText(section), M, doc.y, { width: W });
+					doc.moveDown(0.3).font(sans(pdfText(section), true)).fontSize(9.5).fillColor(MUTED).text(pdfText(section), M, doc.y, { width: W });
 					doc.moveDown(0.2);
 				}
 			}
 			const c = ingredientColumns(i, 1, 'original');
-			const subs = substitutesOf(i);
+			const amount = pdfText(c.amount);
+			const what = pdfText(c.what);
+			const list = substitutesOf(i);
+			const subs = list.length ? pdfText('   ' + t('or {list}', { list: list.join(', ') })) : '';
+			// One font for the whole line, or its parts would sit at different heights.
+			const line = amount + what + subs;
 			room(doc, 16);
 			doc.fontSize(10.5).fillColor(INK);
-			if (c.amount) doc.font('Helvetica-Bold').text(pdfText(c.amount) + '  ', M + 10, doc.y, { continued: true, width: W - 10 });
-			doc.font('Helvetica').text(pdfText(c.what), c.amount ? undefined : M + 10, c.amount ? undefined : doc.y, { width: W - 10, lineGap: 1.5, continued: !!subs.length });
-			if (subs.length) doc.fillColor(MUTED).text(pdfText('   ' + t('or {list}', { list: subs.join(', ') })));
+			if (amount) doc.font(sans(line, true)).text(amount + '  ', M + 10, doc.y, { continued: true, width: W - 10 });
+			doc.font(sans(line)).text(what, amount ? undefined : M + 10, amount ? undefined : doc.y, { width: W - 10, lineGap: 1.5, continued: !!subs });
+			if (subs) doc.fillColor(MUTED).text(subs);
 			doc.fillColor(INK).moveDown(0.15);
 		}
 	}
@@ -188,17 +234,17 @@ async function drawRecipe(doc: Doc, r: Recipe, t: (key: string, params?: Params)
 		r.steps.forEach((s, n) => {
 			if (s.section && s.section !== section) {
 				room(doc, 40);
-				doc.moveDown(0.2).font('Helvetica-Bold').fontSize(9.5).fillColor(MUTED).text(pdfText(s.section), M, doc.y, { width: W });
+				doc.moveDown(0.2).font(sans(pdfText(s.section), true)).fontSize(9.5).fillColor(MUTED).text(pdfText(s.section), M, doc.y, { width: W });
 				doc.moveDown(0.3);
 			}
 			section = s.section ?? null;
 			const text = pdfText(s.text);
-			doc.font('Helvetica').fontSize(10.5);
+			doc.font(sans(text)).fontSize(10.5);
 			const h = doc.heightOfString(text, { width: W - 30, lineGap: 2 });
 			room(doc, Math.min(h, 80) + 6);
 			const y = doc.y;
 			doc.font(serifFor(String(n + 1))).fontSize(13).fillColor(MUTED).text(String(n + 1), M, y - 3, { width: 24, lineBreak: false });
-			doc.font('Helvetica').fontSize(10.5).fillColor(INK).text(text, M + 30, y, { width: W - 30, lineGap: 2 });
+			doc.font(sans(text)).fontSize(10.5).fillColor(INK).text(text, M + 30, y, { width: W - 30, lineGap: 2 });
 			doc.moveDown(0.6);
 		});
 	}
@@ -207,8 +253,10 @@ async function drawRecipe(doc: Doc, r: Recipe, t: (key: string, params?: Params)
 		heading(doc, t('Notes'));
 		for (const note of r.notes) {
 			room(doc, 30);
-			if (note.title) doc.font('Helvetica-Bold').fontSize(10.5).fillColor(INK).text(pdfText(note.title), M, doc.y, { width: W });
-			doc.font('Helvetica').fontSize(10.5).fillColor(INK).text(pdfText(note.text), M, doc.y, { width: W, lineGap: 1.5 });
+			const title = pdfText(note.title);
+			const text = pdfText(note.text);
+			if (title) doc.font(sans(title, true)).fontSize(10.5).fillColor(INK).text(title, M, doc.y, { width: W });
+			doc.font(sans(text)).fontSize(10.5).fillColor(INK).text(text, M, doc.y, { width: W, lineGap: 1.5 });
 			doc.moveDown(0.5);
 		}
 	}
@@ -218,7 +266,8 @@ async function drawRecipe(doc: Doc, r: Recipe, t: (key: string, params?: Params)
 		heading(doc, `${t('Nutrition')} (${t('per serving')})`);
 		const label = (k: string) =>
 			({ calories: t('Calories'), protein: t('Protein'), fat: t('Fat'), saturatedFat: t('Saturated fat'), carbohydrate: t('Carbs'), sugar: t('Sugar'), fiber: t('Fibre'), sodium: t('Sodium'), cholesterol: t('Cholesterol') })[k] ?? k;
-		doc.font('Helvetica').fontSize(10).fillColor(INK).text(pdfText(nutrition.map(([k, v]) => `${label(k)} ${v}`).join('   ·   ')), M, doc.y, { width: W });
+		const text = pdfText(nutrition.map(([k, v]) => `${label(k)} ${v}`).join('   ·   '));
+		doc.font(sans(text)).fontSize(10).fillColor(INK).text(text, M, doc.y, { width: W });
 	}
 
 	const extras = Object.entries(r.extras ?? {});
@@ -226,20 +275,23 @@ async function drawRecipe(doc: Doc, r: Recipe, t: (key: string, params?: Params)
 		heading(doc, t('Extras'));
 		for (const [k, v] of extras) {
 			room(doc, 16);
-			doc.font('Helvetica-Bold').fontSize(10).fillColor(INK).text(pdfText(k) + ':  ', M, doc.y, { continued: true, width: W });
-			doc.font('Helvetica').text(pdfText(v));
+			const [key, value] = [pdfText(k), pdfText(v)];
+			doc.font(sans(key + value, true)).fontSize(10).fillColor(INK).text(key + ':  ', M, doc.y, { continued: true, width: W });
+			doc.font(sans(key + value)).text(value);
 			doc.moveDown(0.15);
 		}
 	}
 
 	if (r.tools.length) {
 		heading(doc, t('Tools'));
-		doc.font('Helvetica').fontSize(10).fillColor(INK).text(pdfText(r.tools.join(', ')), M, doc.y, { width: W });
+		const tools = pdfText(r.tools.join(', '));
+		doc.font(sans(tools)).fontSize(10).fillColor(INK).text(tools, M, doc.y, { width: W });
 	}
 
 	if (r.sourceUrl && /^https?:\/\//i.test(r.sourceUrl)) {
 		room(doc, 30);
-		doc.moveDown(1.2).font('Helvetica').fontSize(8.5).fillColor(MUTED).text(pdfText(`${t('Source:')} ${r.sourceUrl}`), M, doc.y, { width: W, link: r.sourceUrl });
+		const source = pdfText(`${t('Source:')} ${r.sourceUrl}`);
+		doc.moveDown(1.2).font(sans(source)).fontSize(8.5).fillColor(MUTED).text(source, M, doc.y, { width: W, link: r.sourceUrl });
 	}
 }
 
@@ -262,10 +314,11 @@ function footers(doc: Doc, label: string, first: number, t: (key: string, params
 		doc.switchToPage(i);
 		const keep = doc.page.margins.bottom;
 		doc.page.margins.bottom = 0; // writing in the margin would otherwise start a new page
-		doc.font('Helvetica').fontSize(8).fillColor(MUTED);
+		const [left, right] = [pdfText(label), pdfText(t('Page {n}', { n: i + 1 }))];
+		doc.font(sans(left + right)).fontSize(8).fillColor(MUTED);
 		// A one-line height, so a long label is cut short instead of running onto a new page.
-		doc.text(pdfText(label), M, doc.page.height - 34, { width: width(doc) / 2 - 10, height: 12, lineBreak: false, ellipsis: true });
-		doc.text(t('Page {n}', { n: i + 1 }), M + width(doc) / 2, doc.page.height - 34, { width: width(doc) / 2, align: 'right', lineBreak: false });
+		doc.text(left, M, doc.page.height - 34, { width: width(doc) / 2 - 10, height: 12, lineBreak: false, ellipsis: true });
+		doc.text(right, M + width(doc) / 2, doc.page.height - 34, { width: width(doc) / 2, align: 'right', lineBreak: false });
 		doc.page.margins.bottom = keep;
 	}
 }
@@ -300,12 +353,12 @@ export async function cookbookPdf(
 	doc.font(serifFor(title)).fontSize(38).fillColor(INK).text(title, M, doc.y, { width: W, align: 'center' });
 	doc.moveTo(doc.page.width / 2 - 30, doc.y + 14).lineTo(doc.page.width / 2 + 30, doc.y + 14).lineWidth(1).strokeColor(EMBER).stroke();
 	doc.y += 32;
-	if (book.description) doc.font(serifFor(book.description, false)).fontSize(13).fillColor(INK).text(pdfText(book.description), M + 30, doc.y, { width: W - 60, align: 'center', lineGap: 3 });
-	doc.moveDown(2).font('Helvetica').fontSize(10).fillColor(MUTED).text(
-		pdfText(`${(opts.total ?? 0) > recipes.length ? t('The first {n} of {total} recipes, A–Z', { n: recipes.length, total: opts.total! }) : recipes.length === 1 ? t('{n} recipe', { n: 1 }) : t('{n} recipes', { n: recipes.length })}   ·   ${new Date().toLocaleDateString(opts.locale ?? 'en', { year: 'numeric', month: 'long', day: 'numeric' })}`),
-		M, doc.y, { width: W, align: 'center' }
-	);
-	doc.font('Helvetica').fontSize(9).fillColor(MUTED).text(pdfText(opts.site), M, doc.page.height - M - 20, { width: W, align: 'center', lineBreak: false });
+	const about = pdfText(book.description);
+	if (about) doc.font(serifFor(about, false)).fontSize(13).fillColor(INK).text(about, M + 30, doc.y, { width: W - 60, align: 'center', lineGap: 3 });
+	const when = pdfText(`${(opts.total ?? 0) > recipes.length ? t('The first {n} of {total} recipes, A–Z', { n: recipes.length, total: opts.total! }) : recipes.length === 1 ? t('{n} recipe', { n: 1 }) : t('{n} recipes', { n: recipes.length })}   ·   ${new Date().toLocaleDateString(pdfLeavesOut(translate(opts.locale, 'Contents')) ? 'en' : (opts.locale ?? 'en'), { year: 'numeric', month: 'long', day: 'numeric' })}`);
+	doc.moveDown(2).font(sans(when)).fontSize(10).fillColor(MUTED).text(when, M, doc.y, { width: W, align: 'center' });
+	const site = pdfText(opts.site);
+	doc.font(sans(site)).fontSize(9).fillColor(MUTED).text(site, M, doc.page.height - M - 20, { width: W, align: 'center', lineBreak: false });
 
 	// Contents: leave room now, fill in once the page numbers are known.
 	const LINE = 19;
@@ -332,11 +385,11 @@ export async function cookbookPdf(
 		const page = contentsStart + (onFirst ? 0 : 1 + Math.floor((n - firstFits) / laterFits));
 		doc.switchToPage(page);
 		const row = onFirst ? n : (n - firstFits) % laterFits;
-		if (n === 0) doc.font(serifFor(t('Contents'))).fontSize(24).fillColor(INK).text(pdfText(t('Contents')), M, M, { width: W });
+		if (n === 0) doc.font(serifFor(pdfText(t('Contents')))).fontSize(24).fillColor(INK).text(pdfText(t('Contents')), M, M, { width: W });
 		const y = (onFirst ? M + 60 : M) + row * LINE;
 		const pageNo = String(starts[n] + 1);
-		doc.font('Helvetica').fontSize(10.5).fillColor(INK);
 		const name = pdfText(r.name);
+		doc.font(sans(name)).fontSize(10.5).fillColor(INK);
 		doc.text(name, M, y, { width: W - 50, height: LINE - 4, lineBreak: false, ellipsis: true, goTo: `recipe-${n}` });
 		const nameEnd = M + Math.min(doc.widthOfString(name), W - 50);
 		doc.moveTo(nameEnd + 6, y + 9).lineTo(M + W - 32, y + 9).dash(1, { space: 2.5 }).lineWidth(0.6).strokeColor(RULE).stroke().undash();

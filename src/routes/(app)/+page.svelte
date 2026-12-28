@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import type { Snapshot } from './$types';
-	import { t, tn, locale } from '$lib/i18n';
+	import { t, locale } from '$lib/i18n';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import RecipeCard from '$lib/components/RecipeCard.svelte';
 	import WeekStrip from '$lib/components/WeekStrip.svelte';

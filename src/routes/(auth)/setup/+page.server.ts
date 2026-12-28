@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { MIN_PASSWORD } from '$lib/server/accounts';
 import { createUser, usernameProblem, startSession, userCount } from '$lib/server/auth';
 import { translate } from '$lib/i18n/core';
 
@@ -17,7 +18,7 @@ export const actions = {
 		if (!name || !email.includes('@')) return fail(400, { name, email, username, error: translate(locals.locale, 'Add your name and a valid email.') });
 		const bad = usernameProblem(username, locals.locale);
 		if (bad) return fail(400, { name, email, username, error: bad });
-		if (password.length < 8) return fail(400, { name, email, username, error: translate(locals.locale, 'Use at least 8 characters for the password.') });
+		if (password.length < MIN_PASSWORD) return fail(400, { name, email, username, error: translate(locals.locale, 'Use at least 8 characters for the password.') });
 		const id = createUser(email, name, password, true, 'home', undefined, username);
 		startSession(id, cookies, url.protocol === 'https:');
 		throw redirect(303, '/import?welcome=1');

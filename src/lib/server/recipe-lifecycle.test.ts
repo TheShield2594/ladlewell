@@ -281,3 +281,13 @@ describe('a recipe’s journal', () => {
 		expect(recipes.recipesUsing(id)).toEqual([]);
 	});
 });
+
+describe('names in other scripts', () => {
+	it('keeps tags apart, and doesn’t take one sub-recipe for another', () => {
+		const soup = recipes.saveRecipe({ name: 'Борщ', ingredients: [], steps: [], tags: ['суп'] });
+		const miso = recipes.saveRecipe({ name: '味噌汁', ingredients: [{ food: 'x', refName: '出汁' }], steps: [], tags: ['和食'] });
+		expect(recipes.getRecipe(soup.id)!.tags).toEqual(['суп']);
+		expect(recipes.getRecipe(miso.id)!.tags).toEqual(['和食']);
+		expect(recipes.getRecipe(miso.id)!.ingredients[0].refSlug).toBeUndefined();
+	});
+});

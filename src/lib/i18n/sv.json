@@ -1267,5 +1267,8 @@
 	"That can’t be undone any more.": "Det går inte längre att ångra.",
 	"Couldn’t load more recipes. Check your connection and try again.": "Det gick inte att hämta fler recept. Kontrollera anslutningen och försök igen.",
 	"Removed {n} item.": "{n} vara borttagen.",
-	"Removed {n} items.": "{n} varor borttagna."
+	"Removed {n} items.": "{n} varor borttagna.",
+	"{site} meal plan": "{site}: matplan",
+	"Ready in {n} min": "Klart på {n} min",
+	"The PDF will leave out some letters, because its font doesn’t have them.": "Vissa bokstäver kommer att saknas i PDF-filen, eftersom dess typsnitt inte har dem."
 }

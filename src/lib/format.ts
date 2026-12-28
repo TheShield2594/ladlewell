@@ -7,7 +7,13 @@ const FRACTIONS: [number, string][] = [
 ];
 
 /** Two decimals, or two figures of something smaller: 0.012 is not "0". */
-const decimal = (q: number) => String(q < 0.1 ? Number(q.toPrecision(2)) : Math.round(q * 100) / 100);
+const decimal = (q: number) => plain(q < 0.1 ? Number(q.toPrecision(2)) : Math.round(q * 100) / 100);
+
+/** A number written out: JavaScript shows 0.0000001 as "1e-7", which reads back as 1. */
+function plain(n: number): string {
+	const s = String(n);
+	return s.includes('e-') ? n.toFixed(Math.min(100, 1 - Math.floor(Math.log10(Math.abs(n))))).replace(/0+$/, '') : s;
+}
 
 /** 1.5 → "1½", 0.333 → "⅓", 2.45 → "2.45", 0.01 → "0.01". With fraction = false: 1.5 → "1.5". */
 export function formatQuantity(q: number | null | undefined, fraction = true): string {
@@ -119,6 +125,26 @@ export function slugify(s: string): string {
 			.replace(/^-+|-+$/g, '')
 			.slice(0, 80) || 'recipe'
 	);
+}
+
+/**
+ * The slug of a tag, category or tool. Unlike a recipe's, which is its web address, it keeps the letters of every
+ * script, so "суп" and "和食" stay two tags. A name without letters or digits ("🍕") goes by its characters.
+ */
+export function termSlug(name: string): string {
+	const slug = name
+		.normalize('NFKD')
+		// What only styles the character before it, as in "❤️", isn't part of a word.
+		.replace(/[\ufe00-\ufe0f\p{Me}]/gu, '')
+		// An accent on a Latin letter goes ("crème" → "creme"); elsewhere it makes another letter (й isn't и).
+		.replace(/(\p{Script=Latin})[\u0300-\u036f]+/gu, '$1')
+		.normalize('NFC')
+		.toLowerCase()
+		.replace(/&/g, ' and ')
+		.replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')
+		.replace(/^-+|-+$/g, '');
+	const short = [...slug].slice(0, 80).join('');
+	return short || [...name.trim()].slice(0, 12).map((c) => c.codePointAt(0)!.toString(16)).join('-') || 'term';
 }
 
 /** A day written as YYYY-MM-DD (the shape dates travel in; not a check that the day exists). */
