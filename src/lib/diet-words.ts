@@ -3,9 +3,17 @@
  * foods (German, French, Spanish, Italian, Dutch, Portuguese), and words that carry no allergen and nothing from an
  * animal. A name counts as recognised only when every word of it is in one of these lists, so leave out anything that
  * depends on the brand (chocolate, stock cubes, pesto…) or means something else in another language ("Rind" is beef in
- * German). Words are written folded: lower case, no accents, "ss" for "ß", "oe" for "œ".
+ * German). The words here are written folded: lower case, no accents, "ss" for "ß", "oe" for "œ". More languages are in
+ * diet-words-more.ts.
  */
 import type { Allergen, Diet } from './diet';
+import { MORE_CUTS, MORE_FOREIGN, MORE_PHRASES, MORE_SAFE } from './diet-words-more';
+
+/** Lower case, without accents, so "Crème fraîche" and "creme fraiche" are the same words. A kana's voicing isn't an accent: パン is bread, ハン isn't. */
+export const fold = (s: string) =>
+	s.normalize('NFKD').replace(/(?![\u3099\u309a])\p{M}/gu, '').normalize('NFC').toLowerCase().replace(/ß/g, 'ss').replace(/œ/g, 'oe').replace(/[’‘ʼ]/g, "'")
+		// Inside a Ukrainian word it's a letter: м'ясо, not м and ясо.
+		.replace(/(?<=\p{Script=Cyrillic})'(?=\p{Script=Cyrillic})/gu, '');
 
 const list = (s: string) => s.trim().split(/\s+/);
 
@@ -29,7 +37,8 @@ export const PHRASES: [RegExp, string][] = [
 	[/\bworcestershire sauce\b/g, 'worcestershire'],
 	[/\bswiss chard\b/g, 'chard'],
 	[/\bbeefsteak (tomato(?:es)?)\b/g, '$1'],
-	[/\bmixed (herbs|berries|greens|peppers)\b/g, '$1']
+	[/\bmixed (herbs|berries|greens|peppers)\b/g, '$1'],
+	...MORE_PHRASES.map(([words, to]): [RegExp, string] => [new RegExp(`(?<![\\p{L}\\p{N}])(?:${fold(words).replace(/\\p\{([ln])\}/g, (_, c) => `\\p{${c.toUpperCase()}}`)})(?![\\p{L}\\p{N}])`, 'gu'), to])
 ];
 
 const FOREIGN: [string, Allergen[], Diet][] = [
@@ -92,8 +101,8 @@ const FOREIGN: [string, Allergen[], Diet][] = [
 
 /** Folded word → what it contains. */
 export const FOREIGN_WORDS = new Map<string, { allergens: Allergen[]; diet: Diet }>();
-for (const [words, allergens, diet] of FOREIGN)
-	for (const w of list(words)) {
+for (const [words, allergens, diet] of [...FOREIGN, ...MORE_FOREIGN])
+	for (const w of list(fold(words))) {
 		// A word two languages use for different things ("manteca") counts as both.
 		const had = FOREIGN_WORDS.get(w);
 		const rank: Diet[] = ['vegan', 'vegetarian', 'pescatarian', 'meat'];
@@ -103,7 +112,7 @@ for (const [words, allergens, diet] of FOREIGN)
 	}
 
 /** Folded words that say nothing against a food: plants, minerals, and how things are measured, cut or kept. */
-export const SAFE_WORDS = new Set(list(`
+export const SAFE_WORDS = new Set(list(fold(MORE_SAFE) + `
 	onion onions shallot shallots scallion scallions leek leeks chive chives garlic ginger tomato tomatoes potato potatoes carrot carrots parsnip parsnips turnip turnips
 	beet beets beetroot radish radishes daikon swede rutabaga yam yams cassava taro celtuce fennel asparagus artichoke artichokes aubergine zucchini courgette courgettes squash pumpkin
 	cucumber cucumbers pepper peppers peppercorn peppercorns capsicum chili chilies chilli chillies chile chiles jalapeno jalapenos paprika cayenne chipotle broccoli cauliflower cabbage kale chard
@@ -159,8 +168,28 @@ export const SAFE_WORDS = new Set(list(`
 `));
 
 /** Cuts and stocks: no news about a name that already says which animal it is, telling on their own ("ground round"). */
-export const CUT_WORDS = new Set(list(`
+export const CUT_WORDS = new Set(list(fold(MORE_CUTS) + `
 	lean boneless skinless skin bone trimmed tender round breast breasts thigh thighs leg legs wing wings drumstick drumsticks fillet fillets filet filets loin tenderloin shoulder
 	chop chops rib ribs rump sirloin shank shanks neck cutlet cutlets tail tails belly king tiger stock broth cube
 	blanc blancs filetto petto petti brodo pechuga pechugas caldo bouillon peito peitos lomo macinata macinato
 `));
+
+const IDEOGRAPHS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+/gu;
+const UNSPACED = new Set([...FOREIGN_WORDS.keys(), ...SAFE_WORDS, ...CUT_WORDS].filter((x) => x.search(IDEOGRAPHS) === 0));
+const LONGEST = Math.max(...[...UNSPACED].map((x) => x.length));
+
+/**
+ * Put spaces between the words of Japanese and Chinese, which has none: at each place the longest word that's known,
+ * so 牛蒡 is burdock and not beef. What isn't known stays together, a word that isn't recognised.
+ */
+export const spaced = (text: string) =>
+	text.replace(IDEOGRAPHS, (run) => {
+		let out = '';
+		for (let at = 0; at < run.length; ) {
+			let n = Math.min(LONGEST, run.length - at);
+			while (n > 0 && !UNSPACED.has(run.slice(at, at + n))) n--;
+			out += n ? ` ${run.slice(at, at + n)} ` : run[at];
+			at += n || 1;
+		}
+		return out;
+	});

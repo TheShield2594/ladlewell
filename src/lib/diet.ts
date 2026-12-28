@@ -1,4 +1,4 @@
-import { CUT_WORDS, FOREIGN_WORDS, PHRASES, SAFE_WORDS } from './diet-words';
+import { CUT_WORDS, FOREIGN_WORDS, PHRASES, SAFE_WORDS, fold, spaced } from './diet-words';
 
 /**
  * Allergens and diets of foods and recipes. A food's own record (Organize → Foods) says what it contains;
@@ -22,7 +22,7 @@ export interface DietProfile {
 }
 
 /** Whole words, plurals included ("egg" matches "eggs", not "eggplant"); compounds are listed on their own. */
-const w = (s: string) => new RegExp(`\\b(?:${s})(?:s|es)?\\b`, 'i');
+const w = (s: string) => new RegExp(`(?<![\\p{L}\\p{N}_])(?:${s})(?:s|es)?(?![\\p{L}\\p{N}_])`, 'iu');
 
 /** English names; order doesn't matter. */
 const ALLERGEN_WORDS: Record<Allergen, RegExp> = {
@@ -68,17 +68,17 @@ const NOT_WHAT_IT_SAYS: [RegExp, string][] = [
 /** Dishes whose name leaves out what else is in them: what they surely have counts, but they aren't recognised. */
 const DEPENDS = /\b(?:ravioli|tortellini|tortelloni|cannelloni|agnolotti|pizza|cookies?|cakes?(?!\s+flour)|biscuits?|crackers?|satay|sausages?|meatballs?|(?:lasagn[ae])(?!\s+(?:sheets?|noodles?)))\b/;
 
-/** Lower case, without accents, so "Crème fraîche" and "creme fraiche" are the same words. */
-const fold = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/ß/g, 'ss').replace(/œ/g, 'oe').replace(/[’‘]/g, "'");
 const WORD = /[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu;
 
 /** A name's folded text with misleading phrases turned into what they are. */
 function plainly(name: string): string {
 	// French "pâtes" are pasta; without its accent that would read as pâté.
-	let n = fold(name.normalize('NFC').replace(/pâtes?(?!\p{L})/giu, 'nudeln'));
+	let n = fold(name.normalize('NFC').replace(/pâtes?(?!\p{L})/giu, 'nudeln')
+		// Written small, "öl" may be Swedish beer or German oil: a word we don't know, then.
+		.replace(/(?<!\p{L})öl(?!\p{L})/gu, 'oilorbeer'));
 	for (const [re, to] of PHRASES) n = n.replace(re, to);
 	for (const [re, to] of NOT_WHAT_IT_SAYS) n = n.replace(re, to);
-	return n;
+	return spaced(n);
 }
 
 /** The name's words from other languages that say what it contains. */
@@ -96,7 +96,7 @@ export function guessFood(name: string): DietProfile {
 	return { allergens, diet };
 }
 
-const KNOWN = [...Object.values(ALLERGEN_WORDS), MEAT, ANIMAL].map((re) => new RegExp(re.source, 'gi'));
+const KNOWN = [...Object.values(ALLERGEN_WORDS), MEAT, ANIMAL].map((re) => new RegExp(re.source, 'giu'));
 
 /** Whether every word of a food's name is one we know, so that finding nothing in it means something. */
 export function recognised(name: string): boolean {
