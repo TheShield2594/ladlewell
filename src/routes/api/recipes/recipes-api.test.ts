@@ -30,6 +30,14 @@ describe('a recipe over the API', () => {
 		expect(r.steps).toMatchObject([{ text: 'Mix', timerSeconds: null }, { text: 'Rest for 10 minutes', timerSeconds: 600 }]);
 	});
 
+	it('links the recipe a text line names in brackets', async () => {
+		const sauce = await post({ name: 'White sauce', ingredients: ['500 ml milk'] });
+		const bake = await post({ name: 'Bake', ingredients: ['2 cups [[White sauce]]', '[[No such recipe]]'] });
+		expect(bake.ingredients[0]).toMatchObject({ quantity: 2, food: 'White sauce', refSlug: sauce.slug });
+		expect(bake.ingredients[1].originalText).toBe('No such recipe');
+		expect(bake.ingredients[1].refSlug).toBeUndefined();
+	});
+
 	it('leaves out what was left out, and gives back what it was given', async () => {
 		const made = await post({ name: 'Pie', ingredients: ['2 apples'], steps: [{ text: 'Bake for 20 minutes', timerSeconds: null }] });
 		expect(made.steps[0].timerSeconds).toBeNull();

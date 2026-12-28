@@ -37,6 +37,13 @@ function shareAfter(was: Ingredient | undefined, now: Ingredient): Pick<Ingredie
 	return was.quantity && now.quantity ? { refShare: (was.refShare * now.quantity) / was.quantity } : {};
 }
 
+/** One ingredient line, with the recipe it links to, if any. */
+export function lineToIngredient(l: string): Ingredient {
+	const ref = l.match(/\[\[([^\]]+)\]\]/)?.[1]?.trim();
+	const parsed = parseIngredient(l.replace(/\[\[([^\]]+)\]\]/, '$1').replace(/\s+/g, ' ').trim());
+	return ref ? { ...parsed, refName: ref, refSlug: null } : parsed;
+}
+
 export function textToIngredients(text: string, previous: Ingredient[] = []): Ingredient[] {
 	const byText = new Map(previous.map((p) => [lineOf(p), p]));
 	let section: string | null = null;
@@ -48,9 +55,8 @@ export function textToIngredients(text: string, previous: Ingredient[] = []): In
 		if (h) { section = h; continue; }
 		const kept = byText.get(l);
 		if (kept) { out.push({ ...kept, section }); continue; }
-		const ref = l.match(/\[\[([^\]]+)\]\]/)?.[1]?.trim();
-		const parsed = parseIngredient(l.replace(/\[\[([^\]]+)\]\]/, '$1').replace(/\s+/g, ' ').trim());
-		out.push({ ...parsed, section, ...(ref ? { refName: ref, refSlug: null, ...shareAfter(previous.find((p) => p.refName === ref), parsed) } : {}) });
+		const now = lineToIngredient(l);
+		out.push({ ...now, section, ...(now.refName ? shareAfter(previous.find((p) => p.refName === now.refName), now) : {}) });
 	}
 	return out;
 }

@@ -34,7 +34,7 @@ Each feature file: H1 title, one paragraph, then exactly `Sub-features`, `How to
 - [Shopping list](./shopping-list.md): recipe → list, merged aisles, ticking, manual items. Journeys: `../journeys/shopping-from-recipe.mjs`, `../journeys/offline-list.mjs` (changes made offline or over plain HTTP, a list deleted meanwhile).
 - [Create a recipe](./recipe-create.md): paste text, save, scale; import from a link. Journeys: `../journeys/recipe-create.mjs`, `../journeys/editor-keeps-typing.mjs` (failed saves, leaving with changes, two people editing).
 - [Cook mode](./cook-mode.md): step-by-step full screen, timers, "Done · I made this". Journeys: `../journeys/cook-mode.mjs`, `../journeys/cook-timers.mjs`.
-- [Meal plan](./meal-plan.md): plan from a recipe, week view, notes, random dinner, shop for the week. Journey: `../journeys/meal-plan.mjs`.
+- [Meal plan](./meal-plan.md): plan from a recipe, week view, notes, random dinner, shop for the week, copy last week, change a meal. Journeys: `../journeys/meal-plan.mjs`, `../journeys/sub-recipes-week.mjs`.
 - [Pantry](./pantry.md): add, use one, skip pantry items when shopping, remove. Journey: `../journeys/pantry.mjs`.
 - [Trash](./trash.md): delete, Undo, Trash page restore, delete for good. Journey: `../journeys/trash.mjs`.
 - [Edit history](./edit-history.md): what each edit replaced, restore, undo the restore. Journey: `../journeys/edit-history.mjs`.

@@ -30,7 +30,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Recipe cost and estimated nutrition | ✅ | Not in the fork. Food records hold a price (amount for a quantity and unit, in the currency set in Settings → Site), nutrition per 100 g (by hand or from USDA FoodData Central), the weight of one piece and of 1 ml; recipe pages show cost per serving and in all, and estimated nutrition when the recipe has none, with how many ingredients each covers |
 | Allergens and diets | ✅ | Not in the fork. Worked out from ingredient names (in all 16 languages of the app; recipes with unrecognised foods are left out of the filters) and food records (Organize → Foods: diet, allergens by hand); shown on each recipe and filterable in the library and API (`diet=`, `without=`). Labelled as a guide, not a label |
 | Unit conversion / standard units | ✅ | As written / Metric / US switch on every recipe, remembered per device. Also converts temperatures, amounts and tin sizes written inside the steps (English and symbols) |
-| Referenced sub-recipes | ✅ | Write `[[Recipe name]]` in an ingredient line. Mealie, Chowdown and Cook'n references link up on import; recipes show "Used in" |
+| Referenced sub-recipes | ✅ | Write `[[Recipe name]]` in an ingredient line. Mealie, Chowdown and Cook'n references link up on import; recipes show "Used in". Shopping lists and cost and nutrition estimates take the sub-recipe's ingredients for the share used: from its yield, or as set on the ingredients page, or else one whole batch, which is said |
 | Ingredient ↔ step linking | ✅ | Pick each step's ingredients on the parser page (or guess from the text). They show under the step and in cook mode, survive edits, and come over from Mealie's `ingredientReferences` |
 | Servings scaler | ✅ | Stepper on the recipe page, or **Scale…**: a multiple, how much of one ingredient you have, or another pan's size. Works without a serving count too. Carried to cook mode, plan and shopping list |
 | Round ingredient checkboxes | ✅ | |
@@ -72,7 +72,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Filter by category / tag | ✅ | Chips on home |
 | Organiser management pages (rename / merge / delete) | ✅ | Organize page |
 | Cookbooks | ✅ | Saved filters (categories, tags, tools, any/all, favorites, max time, words) listed in the sidebar |
-| Recipe finder | ✅ | "What can I make?" uses the pantry plus extra ingredients you type, and the tools your household has: recipes needing others come last (or are hidden), with the missing ingredients and tools shown |
+| Recipe finder | ✅ | "What can I make?" uses the pantry plus extra ingredients you type, and the tools your household has: recipes needing others come last (or are hidden), with the missing ingredients and tools shown. Recipes that use up what the pantry has to use soon come first |
 | Search (⌘K or Ctrl+K) | ✅ | Name, description, ingredients, tags. When nothing matches, close spellings (“zuchini”), missing accents and words in another order are tried |
 | Filter by nutrition | ✅ | Not in the fork. Per serving, from the recipe or its estimate when that covers at least 80% of the ingredients |
 | Sorting (newest, recently edited, last made, A–Z, rating, quickest, random) | ✅ | Random keeps its order across “Show more” |
@@ -81,14 +81,17 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 
 | Fork feature | Status | Notes |
 | --- | --- | --- |
-| Week view | ✅ | Monday first |
+| Week view | ✅ | Starts on the day the household picks (Settings → Household), Monday by default |
+| Change a planned meal | ✅ | Its meal, servings and note, besides moving it |
+| Copy last week | ✅ | Not in the fork. Leaves out what is already planned |
+| Cost and nutrition of the week | ✅ | Not in the fork. What cooking it costs, and nutrition a day for a serving of each meal, with how many meals each covers |
 | Entry types (breakfast … dessert, drink) | ✅ | |
 | Note-only entries | ✅ | |
 | Random recipe | ✅ | Avoids recent meals; matches a category named after the meal when there is one |
 | Meal-plan rules | ✅ | Day and/or meal → categories or tags; used by shuffle and "Fill the week" |
 | Drag to move | ✅ | |
 | Repeating meals | ✅ | Not in the fork. Daily, weekly, every two weeks or monthly until a day you pick (a year at most); each can be moved or removed alone, or removed with all later ones |
-| Add the week to a shopping list | ✅ | Skips pantry items |
+| Add the week to a shopping list | ✅ | Skips pantry items. Sub-recipes can be bought ready-made instead |
 | "Tonight" and "This week" on home | ✅ | |
 | iCal feed | ✅ | Private link in Settings |
 
@@ -100,7 +103,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Add a recipe's ingredients, merging duplicates | ✅ | Plurals and other names of a food merge too |
 | Recipes on a list, remove one | ✅ | The list shows the recipes added to it (with scale); taking one off subtracts only what it added |
 | Recipe reference on items | ✅ | |
-| Sections / labels | ✅ | Guessed automatically; change an item's aisle and optionally remember it for that food. Each list has its own **store order** (drag the aisles, or use the arrows), and aisles show their colour |
+| Sections / labels | ✅ | Guessed automatically; change an item's aisle and optionally remember it for that food (needs permission to manage data). Each list has its own **store order** (drag the aisles, or use the arrows), and aisles show their colour |
 | Check off, clear checked | ✅ | |
 | Offline queue | ✅ | localStorage queue, replayed in order, idempotent |
 | Live while open | ✅ | Not in the fork. An open list asks every few seconds whether anything changed, and never overwrites what you're editing or haven't sent yet |
@@ -143,7 +146,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Sidebar on desktop, compact bar on phones | ✅ | Plus a bottom tab bar on phones |
 | Installable PWA | ✅ | Share target: on Android, sharing a page or text to Ladlewell imports it (a bookmarklet in Settings does the same elsewhere). Service worker: recipes you've opened work offline (the saved copy shows after 4 s on a weak signal), an offline page lists what this device can open, and everything is cleared on sign-out. Install button and storage in Settings → On this device; localized manifest with screenshots and shortcuts; new versions load on the next page change. PNG home-screen icons and full-screen mode on iPhone (apple-touch-icon, web-app meta, safe areas) |
 | Translations (35+ languages) | 🟡 | 16 languages: English, Deutsch, Español, Français, Italiano, Nederlands, Português, Polski, Čeština, Magyar, Svenska, Dansk, Norsk bokmål, Українська, 日本語, 简体中文; per-person choice or the browser's language. Fewer than Mealie's 35+; more can be added as one JSON file each (`node scripts/i18n.mjs --missing <code>` lists the keys) |
-| Full REST API | 🟡 | Create, read, change and delete recipes; add and remove planned meals; read lists and change their items; read and add pantry items and take amounts off; read ratings and favorites; profile pictures, AI providers and prompts, export, import progress. Reference at `/api/docs`. Only in the app: making, renaming and deleting lists, editing and removing pantry items, moving meals, meal-plan rules, setting ratings and favorites, the journal, cookbooks, Organize, starting a file import, and most settings |
+| Full REST API | 🟡 | Create, read, change and delete recipes, planned meals, shopping lists and their items (from recipes too), pantry items, journal entries and cookbooks; take amounts off the pantry; read ratings and favorites, and set your own rating and favorites; profile pictures, AI providers and prompts, export, import progress. Reference at `/api/docs`. Only in the app: meal-plan rules, Organize, starting a file import, and most settings |
 
 ## Importers
 
@@ -176,7 +179,7 @@ An audit of the fork's own pages and API routers (not this file) found these, ro
 | Sign-in lockout after failed attempts, admin unlock | ✅ | After 5 wrong passwords in a row (Settings → Site; 0 turns it off) an account is locked for 30 minutes, and isn't even tried meanwhile. Admins (and household managers, for their household) **Unlock** it in Household; a good sign-in or a password reset clears the count. OIDC sign-in isn't affected |
 | Sign-in from a trusted reverse-proxy header | ✅ | `REVERSE_PROXY_TRUSTED_PROXIES` (addresses or CIDR ranges) turns it on; the user header (`Remote-User` by default; email, name and groups headers too) is only believed on connections straight from those addresses. Accounts are made or linked by email like OIDC, with optional user and admin groups. Any page signs in; `/auth/reverse-proxy` does it explicitly; sign-out can go to the proxy's logout page |
 | AI: several providers, custom headers, prompt overrides | ✅ | Settings → AI: any number of OpenAI-compatible providers, each with extra headers, extra request parameters and a timeout; a provider per task (ingredient parsing, text import and Create with AI, photos). Every prompt can be edited and reset. `/api/admin/ai-providers` and `/api/admin/prompts/{name}`; `AI_*` env vars add a read-only provider |
-| Recipe actions that POST JSON | ✅ | “Send the recipe” actions POST `{action, content, recipeScale}` (Mealie's shape; the recipe at the servings shown) from the server, with a toast for success or the error. Webhooks and these actions share a guard: http(s) only, no redirects, never localhost or loopback, link-local or cloud-metadata addresses, checked on every resolved address; `LADLEWELL_BLOCK_PRIVATE_NETWORKS=true` also blocks home-network addresses |
+| Recipe actions that POST JSON | ✅ | “Send the recipe” actions POST `{action, content, recipeScale}` (Mealie's shape; the recipe at the servings shown) from the server, with a toast for success or the error. Webhooks, these actions, downloads and the Mealie import share a guard (the Mealie import may also reach localhost, unless home-network addresses are blocked): http(s) only, no redirects, never localhost or loopback, link-local or cloud-metadata addresses, checked on every resolved address; `LADLEWELL_BLOCK_PRIVATE_NETWORKS=true` also blocks home-network addresses |
 | Custom recipe “extras” fields | ✅ | Key/value fields under **Notes, tools, nutrition & extras** in the editor, shown on the recipe page (links open) and in the PDF. Imported from Mealie (API, exports and backups' `api_extras`), and kept in the zip export, the JSON-LD export (as `additionalProperty`) and the API |
 | View another person's favorites | ✅ | **Filters → Whose favorites** on the library (`?favorites=<user name>`), or **Favorites** beside a member in Household; the stars then show their ratings. Only for people in your household (admins: anyone). `GET /api/users/{user name}/favorites` and `/ratings` |
 | Sign in by user name | ✅ | Everyone has a unique user name (chosen at sign-up or in Settings, otherwise made from the email; OIDC and LDAP accounts take the provider's login name). The sign-in form takes either |

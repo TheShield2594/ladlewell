@@ -320,7 +320,8 @@
 		.head { gap: 14px; }
 		/* Shopping is the week's main job: it gets a row, the other two share one. */
 		.do { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-		.do form:first-child { grid-column: 1 / -1; flex-wrap: nowrap; }
+		.do form:first-child, .do .ghost { grid-column: 1 / -1; }
+		.made { flex-basis: 100%; }
 		.do form:not(:first-child) .btn { width: 100%; }
 		.do .ghost { border-color: var(--line-strong); }
 		.do form:first-child .btn { flex: 1; min-height: 44px; }

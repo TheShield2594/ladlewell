@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
-import { findTimer, parseIngredient } from '$lib/parse';
+import { lineToIngredient } from '$lib/editor';
+import { findTimer } from '$lib/parse';
 import type { Ingredient, RecipeDraft, Step } from '$lib/types';
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -18,7 +19,7 @@ function entries(v: unknown, name: string): (string | Record<string, unknown>)[]
 export function readRecipeBody(body: unknown): Partial<RecipeDraft> {
 	if (!isObject(body)) throw error(400, 'Send JSON');
 	const out: Partial<RecipeDraft> = { ...body };
-	if ('ingredients' in body) out.ingredients = entries(body.ingredients, 'ingredients').map((i) => (typeof i === 'string' ? parseIngredient(i) : (i as Ingredient)));
+	if ('ingredients' in body) out.ingredients = entries(body.ingredients, 'ingredients').map((i) => (typeof i === 'string' ? lineToIngredient(i) : (i as Ingredient)));
 	if ('steps' in body) {
 		out.steps = entries(body.steps, 'steps').map((s) => {
 			const step = typeof s === 'string' ? { text: s } : (s as unknown as Step);
