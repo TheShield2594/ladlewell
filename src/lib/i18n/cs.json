@@ -1254,5 +1254,7 @@
 	"Not recognised from its name": "Podle názvu nerozpoznáno",
 	"Only someone with this permission can change it.": "Změnit to může jen někdo, kdo toto oprávnění má.",
 	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "Nerozpoznáno: {list}. Filtr diety tento recept vynechá, dokud neuvedeš, co tyto suroviny obsahují.",
-	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Nerozpoznáno: {list}. Filtr alergenů tento recept vynechá, dokud neuvedeš, co tyto suroviny obsahují."
+	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Nerozpoznáno: {list}. Filtr alergenů tento recept vynechá, dokud neuvedeš, co tyto suroviny obsahují.",
+	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Nepodařilo se to odeslat. Zkontroluj připojení a zkus to znovu; co jsi zadal(a), tu pořád je.",
+	"The backup couldn’t be made: {message}": "Zálohu se nepodařilo vytvořit: {message}"
 }

@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
-import { readFileSync } from 'node:fs';
+import { createReadStream, statSync } from 'node:fs';
+import { Readable } from 'node:stream';
 import { backupPath } from '$lib/server/backups';
 import { requireAdmin } from '$lib/server/guards';
 
@@ -7,7 +8,7 @@ export const GET = ({ params, locals }) => {
 	requireAdmin(locals);
 	const p = backupPath(params.name);
 	if (!p) throw error(404);
-	return new Response(readFileSync(p), {
-		headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="${params.name}"` }
+	return new Response(Readable.toWeb(createReadStream(p)) as ReadableStream, {
+		headers: { 'content-type': 'application/zip', 'content-length': String(statSync(p).size), 'content-disposition': `attachment; filename="${params.name}"` }
 	});
 };

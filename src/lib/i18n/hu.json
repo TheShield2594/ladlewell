@@ -1254,5 +1254,7 @@
 	"Not recognised from its name": "A neve alapján nem felismerhető",
 	"Only someone with this permission can change it.": "Csak az módosíthatja, akinek megvan ez a jogosultsága.",
 	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "Nem felismert: {list}. Az étrendszűrő kihagyja ezt a receptet, amíg meg nem adod, mit tartalmaznak.",
-	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Nem felismert: {list}. Az allergénszűrő kihagyja ezt a receptet, amíg meg nem adod, mit tartalmaznak."
+	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Nem felismert: {list}. Az allergénszűrő kihagyja ezt a receptet, amíg meg nem adod, mit tartalmaznak.",
+	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Nem sikerült elküldeni. Ellenőrizd a kapcsolatot, és próbáld újra; amit beírtál, még itt van.",
+	"The backup couldn’t be made: {message}": "A biztonsági mentés nem készült el: {message}"
 }

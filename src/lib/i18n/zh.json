@@ -1254,5 +1254,7 @@
 	"Not recognised from its name": "无法从名称识别",
 	"Only someone with this permission can change it.": "只有拥有此权限的人才能更改。",
 	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "无法识别：{list}。在你说明它们的成分之前，饮食筛选不会显示这道食谱。",
-	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "无法识别：{list}。在你说明它们的成分之前，过敏原筛选不会显示这道食谱。"
+	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "无法识别：{list}。在你说明它们的成分之前，过敏原筛选不会显示这道食谱。",
+	"That didn’t go through. Check your connection and try again; what you entered is still here.": "未能提交。请检查网络连接后重试；你输入的内容仍在这里。",
+	"The backup couldn’t be made: {message}": "无法创建备份：{message}"
 }

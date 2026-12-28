@@ -10,7 +10,14 @@ export const load = ({ locals }) => {
 };
 
 export const actions = {
-	now: async () => ({ made: createBackup() }),
+	now: async ({ locals }) => {
+		try {
+			return { made: await createBackup() };
+		} catch (e) {
+			console.error('[backup]', e);
+			return fail(500, { backupError: translate(locals.locale, 'The backup couldn’t be made: {message}', { message: (e as Error).message }) });
+		}
+	},
 	schedule: async ({ request }) => {
 		const f = await request.formData();
 		setSetting('backupEveryHours', Math.max(0, Math.min(24 * 30, Number(f.get('every')) || 0)));
@@ -20,11 +27,11 @@ export const actions = {
 	remove: async ({ request }) => {
 		deleteBackup(String((await request.formData()).get('name')));
 	},
+	// Without JavaScript; the page otherwise sends the file to ./restore, which takes one of any size.
 	restore: async ({ request, locals }) => {
 		const file = (await request.formData()).get('file');
 		if (!(file instanceof File) || !file.size) return fail(400, { restoreError: translate(locals.locale, 'Choose a backup zip.') });
-		createBackup(); // safety net: today's state, in case the restore was a mistake
-		const err = stageRestore(new Uint8Array(await file.arrayBuffer()));
+		const err = await stageRestore(file.stream());
 		if (err) return fail(400, { restoreError: err });
 		return { staged: true };
 	},

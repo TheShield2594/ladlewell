@@ -1254,5 +1254,7 @@
 	"Not recognised from its name": "No reconocido por el nombre",
 	"Only someone with this permission can change it.": "Solo puede cambiarlo quien tiene este permiso.",
 	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "No reconocido: {list}. El filtro de dieta deja fuera esta receta hasta que indiques qué contienen.",
-	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "No reconocido: {list}. El filtro de alérgenos deja fuera esta receta hasta que indiques qué contienen."
+	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "No reconocido: {list}. El filtro de alérgenos deja fuera esta receta hasta que indiques qué contienen.",
+	"That didn’t go through. Check your connection and try again; what you entered is still here.": "No se ha podido enviar. Comprueba tu conexión e inténtalo de nuevo; lo que escribiste sigue aquí.",
+	"The backup couldn’t be made: {message}": "No se ha podido crear la copia de seguridad: {message}"
 }

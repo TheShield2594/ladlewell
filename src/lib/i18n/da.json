@@ -1254,5 +1254,7 @@
 	"Not recognised from its name": "Ikke genkendt ud fra navnet",
 	"Only someone with this permission can change it.": "Kun en person med denne tilladelse kan ændre den.",
 	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "Ikke genkendt: {list}. Kostfilteret udelader denne opskrift, indtil du angiver, hvad de indeholder.",
-	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Ikke genkendt: {list}. Allergenfilteret udelader denne opskrift, indtil du angiver, hvad de indeholder."
+	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Ikke genkendt: {list}. Allergenfilteret udelader denne opskrift, indtil du angiver, hvad de indeholder.",
+	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Det lykkedes ikke. Tjek din forbindelse, og prøv igen; det, du har skrevet, er her stadig.",
+	"The backup couldn’t be made: {message}": "Sikkerhedskopien kunne ikke laves: {message}"
 }

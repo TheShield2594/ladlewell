@@ -1,46 +1,79 @@
-import { mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'node:fs';
+import { rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { zipSync, unzipSync } from 'fflate';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { ReadableStream as NodeWebStream } from 'node:stream/web';
 import { DATA_DIR, IMAGE_DIR, db } from './db';
 import { ASSET_DIR } from './assets';
 import { BRAND_DIR } from './brand';
 import { siteSettings } from './settings';
 import { RESTORE_FILE } from './restore';
+import { isWholeZip, openZip, staleFiles, writeZip, type ZipSource } from './zip-stream';
 
 export const BACKUP_DIR = join(DATA_DIR, 'backups');
 const PENDING = join(DATA_DIR, RESTORE_FILE);
 const NAME = /^ladlewell-backup-[\dTZ-]+\.zip$/;
+/** What a backup that's still being made is called. */
+const UNFINISHED = /^\.(snapshot|partial)-/;
+
+/** Backups run one after another; this settles when the last one asked for has finished. */
+let queue: Promise<unknown> = Promise.resolve();
+let waiting = 0;
+export const backupRunning = () => waiting > 0;
 
 /**
  * A full backup: a consistent copy of the database (VACUUM INTO) plus every photo and attachment.
  * Unlike the export zip, restoring it brings back everything: users, plans, lists, journal, settings.
+ * It's written a piece at a time and gets its name only when it's complete, so a failure (a full disk, a
+ * restart) never leaves something that looks like a backup.
  */
-export function createBackup(): string {
+export function createBackup(): Promise<string> {
+	waiting++;
+	const made = queue.then(makeBackup).finally(() => waiting--);
+	queue = made.catch(() => {});
+	return made;
+}
+
+async function makeBackup(): Promise<string> {
 	mkdirSync(BACKUP_DIR, { recursive: true });
+	await Promise.all((await staleFiles(readdirSync(BACKUP_DIR).filter((f) => UNFINISHED.test(f)).map((f) => join(BACKUP_DIR, f)))).map((f) => rm(f, { force: true })));
 	const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-	const tmp = join(BACKUP_DIR, `.snapshot-${stamp}.db`);
-	db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
-	const files: Record<string, Uint8Array> = { 'ladlewell.db': readFileSync(tmp) };
-	unlinkSync(tmp);
-	for (const [dir, prefix] of [[IMAGE_DIR, 'images/'], [ASSET_DIR, 'assets/'], [BRAND_DIR, 'brand/']] as const) {
-		if (!existsSync(dir)) continue;
-		for (const f of readdirSync(dir)) files[prefix + f] = readFileSync(join(dir, f));
-	}
+	const snapshot = join(BACKUP_DIR, `.snapshot-${stamp}.db`);
+	const partial = join(BACKUP_DIR, `.partial-${stamp}.zip`);
 	const name = `ladlewell-backup-${stamp}.zip`;
-	writeFileSync(join(BACKUP_DIR, name), zipSync(files, { level: 0 }));
+	try {
+		db.exec(`VACUUM INTO '${snapshot.replace(/'/g, "''")}'`);
+		await writeZip(partial, filesToKeep(snapshot));
+		await rename(partial, join(BACKUP_DIR, name));
+	} finally {
+		await Promise.all([rm(snapshot, { force: true }), rm(partial, { force: true })]);
+	}
 	prune();
 	return name;
 }
 
+function* filesToKeep(snapshot: string): Generator<ZipSource> {
+	yield { name: 'ladlewell.db', path: snapshot };
+	for (const [dir, prefix] of [[IMAGE_DIR, 'images/'], [ASSET_DIR, 'assets/'], [BRAND_DIR, 'brand/']] as const) {
+		if (!existsSync(dir)) continue;
+		for (const f of readdirSync(dir)) yield { name: prefix + f, path: join(dir, f) };
+	}
+}
+
+const backupFiles = () => (existsSync(BACKUP_DIR) ? readdirSync(BACKUP_DIR).filter((f) => NAME.test(f)) : []);
+
 function prune() {
 	const keep = Math.max(1, siteSettings().backupKeep);
 	listBackups().slice(keep).forEach((b) => unlinkSync(join(BACKUP_DIR, b.name)));
+	// Earlier versions could leave an empty or cut-off file under a backup's name when making it failed.
+	for (const f of backupFiles()) if (!isWholeZip(join(BACKUP_DIR, f))) unlinkSync(join(BACKUP_DIR, f));
 }
 
+/** The backups that can be restored, newest first: a file that was cut off isn't one, and doesn't count as recent. */
 export function listBackups() {
-	if (!existsSync(BACKUP_DIR)) return [];
-	return readdirSync(BACKUP_DIR)
-		.filter((f) => NAME.test(f))
+	return backupFiles()
+		.filter((name) => isWholeZip(join(BACKUP_DIR, name)))
 		.map((name) => {
 			const s = statSync(join(BACKUP_DIR, name));
 			return { name, size: s.size, at: s.mtime.toISOString() };
@@ -57,22 +90,48 @@ export function deleteBackup(name: string) {
 	if (p) unlinkSync(p);
 }
 
-/** Check a backup zip and stage it; it's applied the next time the server starts, before the database opens. */
-export function stageRestore(bytes: Uint8Array): string | null {
-	let files: Record<string, Uint8Array>;
+/**
+ * Check an uploaded backup zip and stage it; it's applied the next time the server starts, before the database
+ * opens. Today's state is backed up first, in case the restore was a mistake. Returns what's wrong with the
+ * file, if anything.
+ */
+export async function stageRestore(upload: ReadableStream<Uint8Array>): Promise<string | null> {
+	const part = join(DATA_DIR, `.restore-${crypto.randomUUID()}.part`);
 	try {
-		files = unzipSync(bytes, { filter: (f) => f.name === 'ladlewell.db' });
+		const left = readdirSync(DATA_DIR).filter((f) => /^\.restore-.*\.part$/.test(f)).map((f) => join(DATA_DIR, f));
+		await Promise.all((await staleFiles(left)).map((f) => rm(f, { force: true })));
+		await pipeline(Readable.fromWeb(upload as NodeWebStream), createWriteStream(part));
+		const wrong = problemWith(part);
+		if (wrong) return wrong;
+		await createBackup();
+		await rename(part, PENDING);
+		return null;
+	} finally {
+		await rm(part, { force: true });
+	}
+}
+
+function problemWith(path: string): string | null {
+	let zip: ReturnType<typeof openZip>;
+	try {
+		zip = openZip(path);
 	} catch {
 		return 'That isn’t a zip file.';
 	}
-	const dbBytes = files['ladlewell.db'];
-	if (!dbBytes || new TextDecoder().decode(dbBytes.slice(0, 15)) !== 'SQLite format 3') return 'That zip isn’t a Ladlewell backup (no ladlewell.db inside).';
-	writeFileSync(PENDING, bytes);
-	return null;
+	try {
+		const e = zip.entries.find((x) => x.name === 'ladlewell.db');
+		if (e && zip.head(e, 15).toString('latin1') === 'SQLite format 3') return null;
+	} catch {
+		/* damaged where the database should be */
+	} finally {
+		zip.close();
+	}
+	return 'That zip isn’t a Ladlewell backup (no ladlewell.db inside).';
 }
 
 export const restorePending = () => existsSync(PENDING);
 
 export function lastBackupAt(): number {
-	return listBackups()[0] ? Date.parse(listBackups()[0].at) : 0;
+	const [latest] = listBackups();
+	return latest ? Date.parse(latest.at) : 0;
 }
