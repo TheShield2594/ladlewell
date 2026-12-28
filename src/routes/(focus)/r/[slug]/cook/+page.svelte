@@ -253,7 +253,7 @@
 			<circle cx="50" cy="50" r={R} class="fill" stroke="url(#heat)" stroke-dasharray="{C * arc * Math.max(0.001, progress)} {C}" transform="rotate(-65 50 50)" />
 			<circle cx={knob.x} cy={knob.y} r="2.3" class="knob" />
 		</svg>
-		<div class="plate-in" class:turning={running}><Plate src={r.image} alt={r.name} /></div>
+		<div class="plate-in" class:turning={running}><Plate src={r.image} alt={r.name} sizes="380px" /></div>
 	</section>
 
 	<div class="chips">

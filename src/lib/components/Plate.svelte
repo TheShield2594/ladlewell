@@ -1,12 +1,14 @@
 <script lang="ts">
 	import Logo from './Logo.svelte';
-	let { src, alt = '', small = false }: { src: string | null | undefined; alt?: string; small?: boolean } = $props();
+	import { photoSources } from '$lib/photo';
+	/** `sizes`: how wide the plate is on the page, for the browser to pick a photo that fits (a recipe card's, unless said) */
+	let { src, alt = '', small = false, sizes = small ? '48px' : '150px' }: { src: string | null | undefined; alt?: string; small?: boolean; sizes?: string } = $props();
 	let broken = $state(false);
 </script>
 
 <div class="plate" class:empty={!src || broken} class:small>
 	{#if src && !broken}
-		<img src={src.startsWith('http') || src.startsWith('/') || src.startsWith('blob:') ? src : `/images/${src}`} {alt} loading="lazy" onerror={() => (broken = true)} />
+		<img {...photoSources(src)} {sizes} {alt} loading="lazy" onerror={() => (broken = true)} />
 	{:else}
 		<span class="ph"><Logo size={small ? 20 : 44} word={false} builtin /></span>
 	{/if}

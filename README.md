@@ -60,7 +60,7 @@ Open http://localhost:3000 and create the first account. If you serve it from a 
 
 ### Develop
 
-Needs Node 22.13 or newer. It uses the built-in `node:sqlite`, so there are no native dependencies.
+Needs Node 22.13 or newer. It uses the built-in `node:sqlite`; the only native dependency is [sharp](https://sharp.pixelplumbing.com), which resizes photos and installs ready-built. Where it can't run, photos are served full size.
 
 ```bash
 npm install

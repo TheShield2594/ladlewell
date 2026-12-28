@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { photoSources } from '$lib/photo';
 	import { enhance } from '$app/forms';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -89,7 +90,7 @@
 				<div class="stack" style="gap:2px;flex:1">
 					<span class="small muted">{#if j.who}<Avatar name={j.who} image={j.avatar} size={20} />{' '}{/if}{j.kind === 'made' ? (j.who ? t('{name} made it', { name: j.who }) : t('Made it')) : j.who || j.subject} · {new Date(j.at + 'Z').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })}</span>
 					{#if j.body}<p>{j.body}</p>{:else if j.subject && j.kind !== 'made'}<p>{j.subject}</p>{/if}
-					{#if j.image}<a href="/images/{j.image}" target="_blank"><img class="jphoto" src="/images/{j.image}" alt={t('How it turned out')} loading="lazy" /></a>{/if}
+					{#if j.image}<a href="/images/{j.image}" target="_blank"><img class="jphoto" {...photoSources(j.image)} sizes="160px" alt={t('How it turned out')} loading="lazy" /></a>{/if}
 				</div>
 				{#if j.canChange}
 					<button class="icon-btn" onclick={() => (editing = j.id)} aria-label={t('Edit entry')}><Icon name="edit" size={14} /></button>

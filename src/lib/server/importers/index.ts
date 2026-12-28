@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { all, get, run, tx, uid } from '../db';
 import { attachImage, canEdit, getRecipe, householdOf, saveRecipe, setUserRecipe } from '../recipes';
 import { recipeWhere } from '../recipe-filter';
@@ -272,6 +273,8 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 	let n = 0;
 	for await (const item of bundle.recipes) {
 		n++;
+		// Saving is synchronous, so each recipe lets the requests that arrived meanwhile go first.
+		await nextTurn();
 		if (isFailure(item)) {
 			p.failed++;
 			log(importId, `✕ ${item.failed}`);
@@ -301,6 +304,7 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 	// A long import leaves time for someone to lock a recipe or change its ingredients: those stay as they are.
 	const may = new Map<string, boolean>();
 	for (const { rid, pos, key, food, text } of pendingRefs) {
+		await nextTurn();
 		if (!may.has(rid)) may.set(rid, mayUpdate(rid, userId));
 		if (!may.get(rid)) continue;
 		const { changes } = run(
@@ -311,7 +315,10 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 		if (changes) linked.add(rid);
 	}
 	// Their diet and nutrition were worked out before the recipes they use were there.
-	for (const rid of linked) refreshProfile(rid);
+	for (const rid of linked) {
+		await nextTurn();
+		refreshProfile(rid);
+	}
 	save(importId, p);
 	log(importId, `✓ ${p.created} new, ${p.updated} updated, ${p.skipped} already here, ${p.images} photos`);
 

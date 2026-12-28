@@ -11,12 +11,29 @@ import { combineProfiles, guessFood, isAllergen, isDiet, recognised, type DietPr
  * use after a start.
  */
 
+/**
+ * Remembers what `work` finds out about a food name until food records change: a library's recipes share most
+ * of their foods, and reading a name is the slow part of saving one.
+ */
+function remembered<T>(work: (name: string) => T): (name: string) => T {
+	const known = new Map<string, T>();
+	let version = foodsVersion;
+	return (name) => {
+		// Lines without a parsed food are looked up by their whole text, so there's no end to the names.
+		if (version !== foodsVersion || known.size >= 10_000) known.clear();
+		version = foodsVersion;
+		let found = known.get(name);
+		if (found === undefined) known.set(name, (found = work(name)));
+		return found;
+	};
+}
+
 /** A food's profile: its record's, where it says, otherwise worked out from all the names it goes by. */
-export function foodProfile(name: string): DietProfile {
+export const foodProfile = remembered((name): DietProfile => {
 	const r = foodRecord(name);
 	const guess = guessFood([r?.name ?? name, name, r?.plural ?? '', ...(r?.aliases ?? [])].filter(Boolean).join(' ; '));
 	return { allergens: r?.allergens ?? guess.allergens, diet: r?.diet ?? guess.diet };
-}
+});
 
 /** Foods nothing is known about: their names, for allergens and for diet (a record may say one and not the other). */
 export interface UnknownFoods {
@@ -24,10 +41,15 @@ export interface UnknownFoods {
 	diet: string[];
 }
 
+const anyNameRecognised = remembered((name) => {
+	const r = foodRecord(name);
+	return [name, r?.name, r?.plural, ...(r?.aliases ?? [])].some((n) => !!n && recognised(n));
+});
+
 /** What isn't known about a food. One name we recognise is enough (the others mean the same thing), unless only a record will do. */
 function unknownOf(name: string, recordOnly = false): { allergens: boolean; diet: boolean } {
 	const r = foodRecord(name);
-	const known = !recordOnly && [name, r?.name, r?.plural, ...(r?.aliases ?? [])].some((n) => n && recognised(n));
+	const known = !recordOnly && anyNameRecognised(name);
 	return { allergens: !r?.allergens && !known, diet: !r?.diet && !known };
 }
 

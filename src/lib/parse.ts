@@ -147,12 +147,27 @@ const MIN = 'minutes?|mins?|minuten?|minutos?|minuti|minuto|minuty|minut|minuter
 const SEC = 'seconds?|secs?|sekunden?|segundos?|secondes?|secondi|seconden|sekund[ay]?|sekunder|másodperc(?:ig|et)?|секунд[иу]?|сек';
 // Japanese and Chinese ones, which need no space or word end after them ("20分煮る").
 const CJK = '時間|小时|小時|個小時|分钟|分鐘|分間|分|秒';
-const UNIT_KIND = (u: string) => (new RegExp(`^(?:${HOUR}|時間|小时|小時|個小時)$`, 'iu').test(u) ? 3600 : new RegExp(`^(?:${SEC}|秒)$`, 'iu').test(u) ? 1 : 60);
+const UNIT_KIND = (u: string) => (new RegExp(`^(?:${HOUR}|h|時間|小时|小時|個小時)$`, 'iu').test(u) ? 3600 : new RegExp(`^(?:${SEC}|秒)$`, 'iu').test(u) ? 1 : 60);
 
-/** Pull the first timer out of an instruction, e.g. "simmer for 20 minutes" → 1200. */
+// "1h30", and "1 h 30" unless the 30 has a unit of its own ("1 h 30 min", "1 h 30 g").
+const HOUR_MINUTES = new RegExp(`(\\d)(\\s?)h\\2([0-5]\\d)(?![\\d.,/]*\\d|\\p{L}|\\s*[-‐‑–]?\\s*(?:°|%|(?:${MIN}|${SEC}|min|m|s|g|kg|mg|ml|cl|dl|l)(?!\\p{L})))`, 'giu');
 
-export function findTimer(text: string): number | null {
-	const unit = String.raw`(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|to|bis|a|à|tot|do|til|till|és|до|～|~)\s*(\d+(?:[.,]\d+)?))?\s*((?:${HOUR}|${MIN}|${SEC})(?![\p{L}])|${CJK})`;
+/** Fractions as decimals ("1 1/2", "1-1/2" and "1½" → "1.5") and "1h30" spelled out, so times read as plain numbers. */
+function plainTimes(text: string): string {
+	let s = text.replace(/⁄/g, '/');
+	for (const [ch, v] of Object.entries(UNICODE_FRACTIONS)) {
+		s = s.replace(new RegExp(`(?<![\\d.,/])(\\d{1,2})\\s*[-‐‑]?\\s*${ch}`, 'g'), (_, w) => String(+w + v)).replaceAll(ch, ` ${v}`);
+	}
+	return s
+		.replace(/(?<![\d.,/])(\d{1,2})(?:\s+|\s*[-‐‑]\s*)(\d{1,2})\/([1-9]\d?)(?![\d/])/g, (_, w, n, d) => String(+w + +n / +d))
+		.replace(/(?<![\d.,/])(\d{1,2})\/([1-9]\d?)(?![\d/])/g, (_, n, d) => String(+n / +d))
+		.replace(HOUR_MINUTES, '$1 h $3 min');
+}
+
+/** Pull the first timer out of an instruction, e.g. "simmer for 20 minutes" → 1200, "bake 1 1/2 hours" → 5400. */
+export function findTimer(instruction: string): number | null {
+	const text = plainTimes(instruction);
+	const unit = String.raw`(\d+(?:[.,]\d+)?)(?:\s*[-‐‑]?\s*(?:-|–|to|bis|a|à|tot|do|til|till|és|до|～|~)\s*(\d+(?:[.,]\d+)?))?\s*[-‐‑]?\s*((?:${HOUR}|h|${MIN}|${SEC})(?![\p{L}])|${CJK})`;
 	const m = text.match(new RegExp(`${unit}(?:\\s*(?:and|und|y|et|e|en|i|a|og|och|és|і|и|,)?\\s*${unit})*`, 'iu'));
 	if (!m) return null;
 	let total = 0;

@@ -97,6 +97,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          # Its `apk upgrade` must run on every release: a cached one would miss the fixes since.
+          no-cache-filters: runtime
 
   release:
     needs: image

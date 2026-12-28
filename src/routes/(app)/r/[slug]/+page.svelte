@@ -9,6 +9,7 @@
 	import ScalePanel from '$lib/components/ScalePanel.svelte';
 	import RepeatFields from '$lib/components/RepeatFields.svelte';
 	import RecipeAssistant from '$lib/components/RecipeAssistant.svelte';
+	import { photoSources } from '$lib/photo';
 	import { convertText } from '$lib/convert-text';
 	import { cleanScale, nextScale, scaleFromHash, withScale } from '$lib/scaling';
 	import { formatMinutes, ingredientColumns, formatQuantity, convertible, physicalOf, substitutesOf, webUrl, type UnitSystem } from '$lib/format';
@@ -154,11 +155,11 @@
 		{/if}
 	</div>
 
-	{#if landscape}<img class="banner" src={r.image?.startsWith('http') || r.image?.startsWith('/') ? r.image : `/images/${r.image}`} alt={r.name} />{/if}
+	{#if landscape && r.image}<img class="banner" {...photoSources(r.image)} sizes="(max-width: 1180px) 100vw, 1180px" alt={r.name} />{/if}
 	<div class="layout" class:landscape>
 		<h1>{r.name}</h1>
 		<div class="visual">
-			{#if !landscape}<div class="plate-big"><Plate src={r.image} alt={r.name} /></div>{/if}
+			{#if !landscape}<div class="plate-big"><Plate src={r.image} alt={r.name} sizes="360px" /></div>{/if}
 			<div class="chips">
 				{#if minutes}<span class="chip"><Icon name="clock" size={17} />{formatMinutes(minutes, locale())}</span>{/if}
 				{#if r.cookTemp}<span class="chip"><Icon name="thermo" size={17} />{convertText(r.cookTemp, units)}</span>{/if}

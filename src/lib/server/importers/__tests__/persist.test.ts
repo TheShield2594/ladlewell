@@ -157,3 +157,20 @@ describe('running an import', () => {
 		expect(get<{ allergens: string }>("SELECT allergens FROM recipes WHERE name = 'Pie'")!.allergens).toContain('milk');
 	});
 });
+
+describe('a long import', () => {
+	it('lets other requests in between recipes', async () => {
+		run("INSERT INTO imports (id, source, created_by) VALUES ('long', 'paprika', ?)", user);
+		// How many recipes were saved each time something else got a turn.
+		const seen = new Set<number>();
+		const p = { created: 0, updated: 0, skipped: 0, failed: 0, images: 0, mealPlan: 0, shoppingItems: 0, pantry: 0 };
+		let going = true;
+		const other = () => { seen.add(p.created); if (going) setImmediate(other); };
+		setImmediate(other);
+		const items = Array.from({ length: 20 }, (_, n) => recipe(`long-${n}`));
+		await applyBundle('long', { source: 'paprika', recipes: items }, user, { duplicates: 'skip', includeMealPlan: false, includePantry: false, includeShopping: false }, p);
+		going = false;
+		expect(p.created).toBe(20);
+		expect(seen.size).toBeGreaterThanOrEqual(20);
+	});
+});
