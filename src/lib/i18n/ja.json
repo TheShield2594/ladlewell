@@ -1262,5 +1262,10 @@
 	"Save anyway": "それでも保存",
 	"Open their version": "相手の内容を開く",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "買い物リストの一部の変更を保存できませんでした。リストが削除された可能性があります。",
-	"Couldn’t copy. The link is {url}": "コピーできませんでした。リンク: {url}"
+	"Couldn’t copy. The link is {url}": "コピーできませんでした。リンク: {url}",
+	"Removed {name}.": "「{name}」を削除しました。",
+	"That can’t be undone any more.": "もう元に戻せません。",
+	"Couldn’t load more recipes. Check your connection and try again.": "レシピの続きを読み込めませんでした。接続を確認して、もう一度お試しください。",
+	"Removed {n} item.": "{n}件を削除しました。",
+	"Removed {n} items.": "{n}件を削除しました。"
 }

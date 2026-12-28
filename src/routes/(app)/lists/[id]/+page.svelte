@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { t } from '$lib/i18n';
+	import { t, tn } from '$lib/i18n';
 	import { enhance, formAlert } from '$lib/enhance.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
+	import Toast from '$lib/components/Toast.svelte';
 	import { formatQuantity, unitFor, foodFor, ingredientText } from '$lib/format';
 	import type { ListOp } from '$lib/types';
 	import { offlineQueue } from '$lib/offline-queue';
@@ -116,17 +117,24 @@
 		return () => { stop(); removeEventListener('online', on); removeEventListener('offline', off); clearInterval(timer); clearInterval(live); };
 	});
 
-	/** Show a change at once and send it as soon as there's a connection. */
-	function change(op: ListOp) {
-		items = withOps(data.list.id, items, [op]);
-		queue.enqueue(op);
+	/** Show changes at once and send them as soon as there's a connection. */
+	function change(...ops: ListOp[]) {
+		items = withOps(data.list.id, items, ops);
+		queue.enqueue(...ops);
 	}
 	function toggle(i: Item) {
 		navigator.vibrate?.(8);
 		change({ op: 'check', id: i.id, checked: !i.checked });
 	}
-	function remove(i: Item) {
-		change({ op: 'delete', id: i.id });
+	/** What was deleted last, for Undo. */
+	let removed = $state<{ list: string; items: Item[] } | null>(null);
+	function remove(gone: Item[]) {
+		removed = { list: data.list.id, items: $state.snapshot(gone) as Item[] };
+		change(...gone.map((i) => ({ op: 'delete' as const, id: i.id })));
+	}
+	function undoRemove() {
+		if (removed) change(...removed.items.map((i) => ({ op: 'restore' as const, id: i.id, item: $state.snapshot(i) as Item })));
+		removed = null;
 	}
 	function add(e: SubmitEvent) {
 		e.preventDefault();
@@ -179,7 +187,7 @@
 	</div>
 
 	{#if data.recipes.length}
-		<section class="recipes" aria-label={t('Recipes on this list')}>
+		<section class="recipes bleed" aria-label={t('Recipes on this list')}>
 			{#each data.recipes as rcp (rcp.id)}
 				<span class="rchip">
 					<a href="/r/{rcp.slug}">{rcp.name}</a>{#if rcp.scale !== 1}<span class="muted small"> ×{formatQuantity(rcp.scale)}</span>{/if}
@@ -243,13 +251,13 @@
 							</form>
 						</li>
 					{:else}
-						<li draggable="true" ondragstart={() => (dragItem = i)} ondragend={() => (dragItem = null)} ondragover={(e) => e.preventDefault()}
+						<li class="item" draggable="true" ondragstart={() => (dragItem = i)} ondragend={() => (dragItem = null)} ondragover={(e) => e.preventDefault()}
 							ondrop={() => { if (dragItem && dragItem !== i && (dragItem.aisle ?? 'Other') === aisle) move(dragItem, i); dragItem = null; }}>
 							<button class="tick hit" onclick={() => toggle(i)} aria-label={t('Got {food}', { food: i.food })}></button>
 							<button class="what serif plain" onclick={() => startEdit(i)} title={t('Edit')}>{foodFor(i.food, i.quantity, i.meta)}{#if i.note}<span class="muted small">, {i.note}</span>{/if}</button>
 							{#if i.recipe_name}<a class="from small muted" href="/r/{i.recipe_slug}">{i.recipe_name}</a>{/if}
 							<span class="amt">{amount(i)}</span>
-							<button class="icon-btn x" onclick={() => remove(i)} aria-label={t('Remove {food}', { food: i.food })}><Icon name="x" size={14} /></button>
+							<button class="icon-btn x" onclick={() => remove([i])} aria-label={t('Remove {food}', { food: i.food })}><Icon name="x" size={14} /></button>
 						</li>
 					{/if}
 				{/each}
@@ -265,7 +273,7 @@
 				<h2 class="eyebrow">{t('In the basket')} · {done.length}</h2>
 				<div class="row" style="gap:6px">
 					<form method="POST" action="?/putAway" use:enhance={async () => { await queue.flush(); return async ({ result }) => { if (result.type === 'success') await invalidateAll(); }; }}><button class="btn sm" title={t('Add checked items to your pantry')}><Icon name="jar" size={16} /> {t('Put away')}</button></form>
-					<form method="POST" action="?/clear" use:enhance><button class="btn sm ghost">{t('Clear')}</button></form>
+					<button class="btn sm ghost" onclick={() => remove(done)}>{t('Clear')}</button>
 				</div>
 			</div>
 			<ul class="done">
@@ -277,6 +285,13 @@
 	{/if}
 	{#if form?.putAway != null}<p class="muted small" role="status">{t('{n} items added to your', { n: form.putAway })} <a href="/pantry">{t('pantry')}</a>.</p>{/if}
 </div>
+{#if removed && removed.list === data.list.id}
+	{@const [first, ...others] = removed.items}
+	<Toast onclose={() => (removed = null)}>
+		{others.length ? tn('Removed {n} item.', 'Removed {n} items.', removed.items.length) : t('Removed {name}.', { name: first.food })}
+		{#snippet action()}<button class="btn sm" onclick={undoRemove}>{t('Undo')}</button>{/snippet}
+	</Toast>
+{/if}
 
 <style>
 	.title-form { flex: 1; min-width: 0; }
@@ -318,6 +333,19 @@
 		.status { min-width: 44px; max-width: 110px; padding-right: 10px; text-align: right; line-height: 1.25; }
 		.adder { position: sticky; top: calc(var(--safe-t) + 58px); z-index: 10; }
 		.order-btn { margin-block: -12px; }
+	}
+	@media (max-width: 640px) {
+		/* The recipes take one line that scrolls sideways, so the items start right below. */
+		.recipes { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+		.rchip { flex: none; }
+		.rchip a { max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		/* The recipe an item is for goes under it, so the food has the width. */
+		.item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 0 12px; }
+		.item .tick { grid-column: 1; grid-row: 1; }
+		.item .what { grid-column: 2; grid-row: 1; overflow-wrap: anywhere; }
+		.item .amt { grid-column: 3; grid-row: 1; }
+		.item .x { grid-column: 4; grid-row: 1; }
+		.from { grid-column: 2 / 4; grid-row: 2; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 4px; }
 	}
 	/* In a shop, one-handed: rows tall enough to hit without looking twice. */
 	@media (pointer: coarse) {

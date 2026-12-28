@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { t, locale } from '$lib/i18n';
 	import Icon from './Icon.svelte';
 	import Plate from './Plate.svelte';
@@ -14,9 +14,32 @@
 	let input: HTMLInputElement;
 	let timer: ReturnType<typeof setTimeout>;
 
+	/** The text the results on screen are for: while someone types, they lag behind it. */
+	let shownFor: string | null = null;
+	let latest = 0;
+	let gone = false;
+
 	async function load() {
-		const res = await fetch(`/api/recipes?q=${encodeURIComponent(q)}&limit=12&sort=${q ? 'name' : 'recent'}`);
-		if (res.ok) { items = (await res.json()).items; sel = 0; }
+		clearTimeout(timer);
+		const asked = q;
+		const mine = ++latest;
+		try {
+			const res = await fetch(`/api/recipes?q=${encodeURIComponent(asked)}&limit=12&sort=${asked ? 'name' : 'recent'}`);
+			const found = res.ok ? (await res.json()).items : null;
+			// An answer that comes in after a newer question's is out of date.
+			if (!found || mine !== latest) return;
+			items = found;
+			sel = 0;
+			shownFor = asked;
+		} catch {
+			/* no connection: what's there stays */
+		}
+	}
+	/** Enter opens what matches the text as it is now, waiting for it if need be. */
+	async function openPicked() {
+		const asked = q;
+		if (shownFor !== asked) await load();
+		if (!gone && q === asked && shownFor === asked && items[sel]) onpick(items[sel].slug);
 	}
 	$effect(() => {
 		void q;
@@ -24,11 +47,12 @@
 		timer = setTimeout(load, 120);
 	});
 	onMount(() => input.focus());
+	onDestroy(() => { gone = true; clearTimeout(timer); });
 
 	function key(e: KeyboardEvent) {
 		if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, items.length - 1); e.preventDefault(); }
 		else if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); e.preventDefault(); }
-		else if (e.key === 'Enter' && items[sel]) onpick(items[sel].slug);
+		else if (e.key === 'Enter') void openPicked();
 	}
 </script>
 

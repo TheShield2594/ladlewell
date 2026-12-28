@@ -3,7 +3,7 @@ import { isoDate } from '$lib/format';
 import { ensureList, lists } from '$lib/server/shopping';
 import { listTerms } from '$lib/server/recipes';
 import {
-	addPantryText, kitchenTools, pantryItems, pantryLocations, recipeIdeas, removePantryItem, restock, setKitchenTools, updatePantryItem, useOne
+	addPantryText, kitchenTools, pantryItems, pantryLocations, recipeIdeas, removePantryItem, restock, restorePantryItem, setKitchenTools, updatePantryItem, useOne
 } from '$lib/server/pantry';
 
 export const load = ({ url, locals }) => {
@@ -47,7 +47,12 @@ export const actions = {
 		useOne(locals.user!.householdId, String((await request.formData()).get('id')));
 	},
 	remove: async ({ request, locals }) => {
-		removePantryItem(locals.user!.householdId, String((await request.formData()).get('id')));
+		const id = String((await request.formData()).get('id'));
+		const name = removePantryItem(locals.user!.householdId, id);
+		if (name) return { removed: { ids: [id], name } };
+	},
+	restore: async ({ request, locals }) => {
+		if (!restorePantryItem(locals.user!.householdId, String((await request.formData()).get('id')))) return fail(404, { gone: true });
 	},
 	restock: async ({ request, locals }) => {
 		const f = await request.formData();

@@ -1,5 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
-import { clearChecked, labelOrder, listItems, listRecipeRefs, listVersion, ownList, removeRecipeFromList, renameList, setLabelOrder, uncheckAll } from '$lib/server/shopping';
+import { labelOrder, listItems, listRecipeRefs, listVersion, ownList, removeRecipeFromList, renameList, setLabelOrder, uncheckAll } from '$lib/server/shopping';
 import { putAway } from '$lib/server/pantry';
 import { builtinAisles, labelColors } from '$lib/server/foods';
 import { aisleNames } from '$lib/server/organize';
@@ -28,10 +28,6 @@ export const actions = {
 	rename: async ({ request, params, locals }) => {
 		guard(params.id, locals);
 		renameList(params.id, String((await request.formData()).get('name') ?? ''));
-	},
-	clear: async ({ params, locals }) => {
-		guard(params.id, locals);
-		clearChecked(params.id);
 	},
 	putAway: async ({ params, locals }) => {
 		guard(params.id, locals);

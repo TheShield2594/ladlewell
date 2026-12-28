@@ -1262,5 +1262,10 @@
 	"Save anyway": "Enregistrer quand même",
 	"Open their version": "Ouvrir l’autre version",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Certaines modifications d’une liste de courses n’ont pas pu être enregistrées. Elle a peut-être été supprimée.",
-	"Couldn’t copy. The link is {url}": "Impossible de copier. Le lien est {url}"
+	"Couldn’t copy. The link is {url}": "Impossible de copier. Le lien est {url}",
+	"Removed {name}.": "« {name} » retiré.",
+	"That can’t be undone any more.": "Il n’est plus possible d’annuler.",
+	"Couldn’t load more recipes. Check your connection and try again.": "Impossible de charger d’autres recettes. Vérifiez la connexion et réessayez.",
+	"Removed {n} item.": "{n} article retiré.",
+	"Removed {n} items.": "{n} articles retirés."
 }

@@ -136,7 +136,9 @@ export const actions = {
 	},
 	// The share link is the Public switch, so it's guarded like the other recipe settings.
 	share: async ({ params, locals }) => {
-		setShared(recipeFor(locals, params.slug, { edit: true }).id, true);
+		const r = recipeFor(locals, params.slug, { edit: true });
+		setShared(r.id, true);
+		return { shared: shareToken(r.id) };
 	},
 	unshare: async ({ params, locals }) => {
 		setShared(recipeFor(locals, params.slug, { edit: true }).id, false);

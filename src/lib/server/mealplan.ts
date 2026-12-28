@@ -2,6 +2,7 @@ import { all, get, run, tx, uid } from './db';
 import { jsonList } from './json';
 import { recipeWhere, type RecipeFilter } from './recipe-filter';
 import { addRecipeToList } from './shopping';
+import { keepRemoved, putBack } from './undo';
 import { emit } from './webhooks';
 import { isIsoDate, isoDate } from '$lib/format';
 import { repeatDates, type Repeat } from '$lib/repeat';
@@ -76,12 +77,12 @@ export function addRepeatingMeal(householdId: string, userId: string, m: NewMeal
 	return { id: ids[0], count: dates.length };
 }
 
-/** Remove a repeated meal and those planned with it on later days. Returns how many went. */
-export function removeMealSeries(householdId: string, id: string): number {
+/** Remove a repeated meal and those planned with it on later days. Returns the ids of those that went. */
+export function removeMealSeries(householdId: string, id: string): string[] {
 	const m = get<{ date: string; series_id: string | null }>('SELECT date, series_id FROM meal_plan WHERE id = ? AND household_id = ?', id, householdId);
-	if (!m) return 0;
-	if (!m.series_id) return removeMeal(householdId, id) ? 1 : 0;
-	return Number(run('DELETE FROM meal_plan WHERE household_id = ? AND series_id = ? AND (date >= ? OR id = ?)', householdId, m.series_id, m.date, id).changes);
+	if (!m) return [];
+	const ids = m.series_id ? all<{ id: string }>('SELECT id FROM meal_plan WHERE household_id = ? AND series_id = ? AND (date >= ? OR id = ?)', householdId, m.series_id, m.date, id).map((r) => r.id) : [id];
+	return tx(() => ids.filter((x) => removeMeal(householdId, x)));
 }
 
 /** Plan a recipe the household's rules allow for this slot. Null when none fits. */
@@ -110,8 +111,21 @@ export function fillWeek(householdId: string, userId: string, start: string): nu
 export const moveMeal = (householdId: string, id: string, date: string, meal?: Meal | null) =>
 	run('UPDATE meal_plan SET date = ?, meal = coalesce(?, meal) WHERE id = ? AND household_id = ?', date, meal ?? null, id, householdId).changes > 0;
 
-/** False when there was no such meal in the household's plan. */
-export const removeMeal = (householdId: string, id: string) => run('DELETE FROM meal_plan WHERE id = ? AND household_id = ?', id, householdId).changes > 0;
+/** What the plan calls a meal: its recipe's name or its own title. */
+export const mealName = (householdId: string, id: string) =>
+	get<{ name: string }>('SELECT coalesce(r.name, m.title) AS name FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.id = ? AND m.household_id = ?', id, householdId)?.name ?? '';
+
+/** Take a meal off the plan; it can be put back for a day. False when there was no such meal in the household's plan. */
+export function removeMeal(householdId: string, id: string): boolean {
+	if (!get('SELECT 1 FROM meal_plan WHERE id = ? AND household_id = ?', id, householdId)) return false;
+	return tx(() => {
+		keepRemoved('meal_plan', householdId, id);
+		return run('DELETE FROM meal_plan WHERE id = ?', id).changes > 0;
+	});
+}
+
+/** Undo removeMeal and removeMealSeries. Returns how many meals came back. */
+export const restoreMeals = (householdId: string, ids: string[]) => tx(() => ids.filter((id) => putBack('meal_plan', householdId, id)).length);
 
 /** The seven days from `start`, as YYYY-MM-DD. */
 export function weekDays(start: string): string[] {

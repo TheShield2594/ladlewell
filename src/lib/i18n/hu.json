@@ -1262,5 +1262,10 @@
 	"Save anyway": "Mentés mindenképp",
 	"Open their version": "A másik változat megnyitása",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Egy bevásárlólista néhány módosítását nem sikerült menteni. Lehet, hogy a listát törölték.",
-	"Couldn’t copy. The link is {url}": "Nem sikerült másolni. A link: {url}"
+	"Couldn’t copy. The link is {url}": "Nem sikerült másolni. A link: {url}",
+	"Removed {name}.": "Eltávolítva: {name}.",
+	"That can’t be undone any more.": "Ezt már nem lehet visszavonni.",
+	"Couldn’t load more recipes. Check your connection and try again.": "Nem sikerült további recepteket betölteni. Ellenőrizd a kapcsolatot, és próbáld újra.",
+	"Removed {n} item.": "{n} tétel eltávolítva.",
+	"Removed {n} items.": "{n} tétel eltávolítva."
 }

@@ -1,16 +1,16 @@
 /** A plain reference page for the REST API. Public, like Mealie's /docs; it holds no data. */
 const ENDPOINTS: [string, string, string][] = [
-	['GET', '/api/recipes', 'Search and list. ?q= &favorites=1 (yours) or &favorites=<user name> (a household member’s, with their ratings) &tag= &category= &tool= (slugs) &food= (food names), each repeatable; a recipe matches any of a kind\'s values, or all of them with &tagMode=all, &categoryMode=all, &toolMode=all, &foodMode=all. &diet=vegan|vegetarian|pescatarian (vegetarian includes vegan) &without=<allergen> (repeatable: gluten, crustaceans, eggs, fish, peanuts, soy, milk, nuts, celery, mustard, sesame, sulphites, lupin, molluscs). diet= and without= each leave out recipes with foods they can\'t judge (see unknownFoods in one recipe). &minProtein=20 &maxCalories=600 (min or max of Calories, Protein, Fat, SaturatedFat, Carbohydrate, Sugar, Fiber, Sodium, per serving: kcal, mg of sodium, grams of the rest; recipes whose nutrition isn’t known are left out). When nothing matches q as typed, close spellings and the words in any order are tried, and the answer has close: true. &sort=recent|updated|made|name|rating|quick|random (&seed= keeps a random order across pages) &limit= &offset='],
+	['GET', '/api/recipes', 'Search and list. ?q= &favorites=1 (yours) or &favorites=<user name> (a household member’s, with their ratings) &tag= &category= &tool= (slugs) &food= (food names), each repeatable; a recipe matches any of a kind\'s values, or all of them with &tagMode=all, &categoryMode=all, &toolMode=all, &foodMode=all. &diet=vegan|vegetarian|pescatarian (vegetarian includes vegan) &without=<allergen> (repeatable: gluten, crustaceans, eggs, fish, peanuts, soy, milk, nuts, celery, mustard, sesame, sulphites, lupin, molluscs). diet= and without= each leave out recipes with foods they can\'t judge (see unknownFoods in one recipe). &minProtein=20 &maxCalories=600 (min or max of Calories, Protein, Fat, SaturatedFat, Carbohydrate, Sugar, Fiber, Sodium, per serving: kcal, mg of sodium, grams of the rest; recipes whose nutrition isn’t known are left out). When nothing matches q as typed, close spellings and the words in any order are tried, and the answer has close: true. &sort=recent|updated|made|name|rating|quick|random (&seed= keeps a random order across pages) &limit= (60 unless you say, 200 at most) &offset=. Answers {items: [{id, slug, name, description, image, totalMinutes, rating, favorite, tags}], total}'],
 	['POST', '/api/recipes', 'Create. Send a recipe (name, ingredients[] as text lines or objects, steps[] …) or {"url": "https://…"} to import from a website'],
 	['GET', '/api/recipes/{slug}', 'One recipe with ingredients, steps, notes, nutrition, tags, extras ({"key": "value"}), your rating, and allergens[] and diet worked out from ingredient names and food records. unknownFoods {allergens: [], diet: []} names the foods that could not be judged for each; null when there are no ingredients to judge'],
-	['PUT', '/api/recipes/{slug}', 'Update. Fields you leave out keep their values'],
+	['PUT', '/api/recipes/{slug}', 'Update (PATCH does the same). Fields you leave out keep their values; a list you send replaces the whole list, and ingredients[] and steps[] may be text lines, as when creating. A step gets the timer its text mentions unless it says "timerSeconds" (null: none)'],
 	['GET', '/api/foods', 'The foods your library’s recipes use, with how many recipes use each: [{name, count}]'],
 	['POST', '/api/recipes/{slug}/ask', 'Ask the AI provider about a recipe: {"question", "scale": 2, "step": 3, "history": [{"role": "user" or "assistant", "content"}]}. Answers {"answer"}'],
 	['DELETE', '/api/recipes/{slug}', 'Move to the trash (restored from the Trash page, deleted for good after 30 days); ?permanent=true deletes it now'],
-	['GET', '/api/users/{user name}/favorites', 'A household member’s favorite recipes, showing their ratings (admins: anyone’s). &limit= &offset='],
+	['GET', '/api/users/{user name}/favorites', 'A household member’s favorite recipes, showing their ratings (admins: anyone’s). ?limit= (60 unless you say, 200 at most) &offset=. Answers {user: {name, username}, items, total}'],
 	['POST', '/api/users/{user name}/image', 'Upload a profile picture (yours; admins: anyone’s): multipart with an "image" field, or the image as the body. Up to 2 MB; crop it square first.'],
 	['DELETE', '/api/users/{user name}/image', 'Remove a profile picture.'],
-	['GET', '/api/users/{user name}/ratings', 'A household member’s ratings and favorites: [{recipeId, slug, name, rating, favorite}]'],
+	['GET', '/api/users/{user name}/ratings', 'A household member’s ratings and favorites: {user: {name, username}, items: [{recipeId, slug, name, rating, favorite}]}'],
 	['GET', '/api/admin/ai-providers', 'Admins: AI providers (keys left out) and which one each task uses: {providers, tasks: {parse, import, image, ask}}'],
 	['POST', '/api/admin/ai-providers', 'Admins: add an AI provider: {name, baseUrl, model, apiKey, headers: {"Name": "value"}, params: {"temperature": 0.7}, timeoutSeconds}'],
 	['PUT', '/api/admin/ai-providers/{id}', 'Admins: change a provider; fields you leave out keep their values'],
@@ -25,7 +25,7 @@ const ENDPOINTS: [string, string, string][] = [
 	['GET', '/api/lists', 'Shopping lists with open and total counts'],
 	['GET', '/api/lists/{id}', 'A list, its items, the recipes added to it (with scale) and its store order (labelOrder)'],
 	['GET', '/api/lists/{id}/version', 'A short text that changes whenever anything on the list does: {version}'],
-	['POST', '/api/lists/{id}', 'Change items, as a JSON array of at most 500 ops: {"op":"add","id":"<uuid>","text":"2 lemons"}, {"op":"check","id","checked":true}, {"op":"edit","id","text"}, {"op":"delete","id"}, {"op":"aisle","id","aisle"}, {"op":"order","ids":[…]}, {"op":"removeRecipe","recipeId"} (takes back just what that recipe added)'],
+	['POST', '/api/lists/{id}', 'Change items, as a JSON array of at most 500 ops: {"op":"add","id":"<uuid>","text":"2 lemons"}, {"op":"check","id","checked":true}, {"op":"edit","id","text"}, {"op":"delete","id"}, {"op":"restore","id"} (undoes a delete made in the last day), {"op":"aisle","id","aisle"}, {"op":"order","ids":[…]}, {"op":"removeRecipe","recipeId"} (takes back just what that recipe added)'],
 	['GET', '/api/pantry', 'Pantry items'],
 	['POST', '/api/pantry', 'Add to the pantry: {"food", "quantity", "unit", "location", "expiresOn"}'],
 	['GET', '/api/pantry/usage/{slug}', 'Which of a recipe\'s ingredients the pantry covers, with the amount to take off. ?scale=2'],
@@ -44,7 +44,7 @@ export const GET = ({ url }) => {
 <h1>Ladlewell API</h1>
 <p>Make a token in <a href="/settings">Settings → API tokens</a> and send it with every request:</p>
 <pre>curl -H "Authorization: Bearer lw_…" ${esc(url.origin)}/api/recipes?q=dal</pre>
-<p>Requests and responses are JSON. Errors come back as <code>{"message": "…"}</code> with a 4xx status.</p>
+<p>Requests and responses are JSON. Errors come back as <code>{"message": "…"}</code> with a 4xx status, except a missing or wrong token: that is a 401 with <code>{"error": "…"}</code>.</p>
 <table>${rows}</table>
 <p>Webhooks (Settings → Webhooks) post <code>{"event", "at", "data"}</code> when things change.</p>`,
 		{ headers: { 'content-type': 'text/html; charset=utf-8' } }

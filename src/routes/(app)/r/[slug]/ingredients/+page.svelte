@@ -9,10 +9,11 @@
 	let { data } = $props();
 	const r = data.recipe;
 
-	type Row = { section: string | null; quantity: string; unit: string; food: string; note: string; subs: string; subsWas: string[]; originalText: string | null; refSlug?: string | null; refName?: string | null };
+	type Row = { section: string | null; quantity: string; quantityWas: { text: string; value: number | null }; unit: string; food: string; note: string; subs: string; subsWas: string[]; originalText: string | null; refSlug?: string | null; refName?: string | null };
 	const toRow = (i: Ingredient): Row => ({
 		section: i.section ?? null,
 		quantity: i.quantity ? formatQuantity(i.quantity) : '',
+		quantityWas: { text: i.quantity ? formatQuantity(i.quantity) : '', value: i.quantity || null },
 		unit: i.unit ?? '',
 		food: i.food ?? '',
 		note: i.note ?? '',
@@ -31,7 +32,9 @@
 		const p = parseIngredient(`${t} x`).quantity;
 		return p ?? (Number(t.replace(',', '.')) || null);
 	}
-	const source = (row: Row) => row.originalText || ingredientText({ quantity: qty(row.quantity), unit: row.unit || null, food: row.food || null, note: row.note || null });
+	/** Untouched, the amount stays exactly as it was: the box shows it rounded (0.34 reads ⅓). */
+	const amountOf = (row: Row) => (row.quantity === row.quantityWas.text ? row.quantityWas.value : qty(row.quantity));
+	const source = (row: Row) => row.originalText || ingredientText({ quantity: amountOf(row), unit: row.unit || null, food: row.food || null, note: row.note || null });
 	const unparsed = (row: Row) => !row.food.trim();
 	/** Untouched, the list stays as it was (an entry may itself contain a ";"). */
 	const substitutesOfRow = (row: Row) =>
@@ -81,7 +84,7 @@
 
 	const payload = $derived(
 		JSON.stringify({
-			ingredients: rows.map((row) => ({ section: row.section, quantity: qty(row.quantity), unit: row.unit, food: row.food, note: row.note, substitutes: substitutesOfRow(row), originalText: row.originalText })),
+			ingredients: rows.map((row) => ({ section: row.section, quantity: amountOf(row), unit: row.unit, food: row.food, note: row.note, substitutes: substitutesOfRow(row), originalText: row.originalText })),
 			links
 		})
 	);

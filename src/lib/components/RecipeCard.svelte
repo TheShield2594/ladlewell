@@ -34,7 +34,8 @@
 	.plate-wrap { width: 72%; margin: 0 auto; }
 	.plate-wrap :global(.plate) { transition: transform 0.6s var(--ease); }
 	.meta { display: grid; gap: 6px; text-align: center; justify-items: center; }
-	h3 { font-size: 18px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	/* Words longer than the card (German has them) break rather than run out of it. */
+	h3 { max-width: 100%; overflow-wrap: anywhere; hyphens: auto; font-size: 18px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 	@media (max-width: 600px) {
 		.rc { gap: 12px; padding: 16px 12px 14px; }
 		.plate-wrap { width: 82%; }

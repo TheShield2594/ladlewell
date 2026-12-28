@@ -6,10 +6,13 @@ const FRACTIONS: [number, string][] = [
 	[5 / 8, '⅝'], [2 / 3, '⅔'], [3 / 4, '¾'], [7 / 8, '⅞']
 ];
 
-/** 1.5 → "1½", 0.333 → "⅓", 2.37 → "2.37". With fraction = false: 1.5 → "1.5". */
+/** Two decimals, or two figures of something smaller: 0.012 is not "0". */
+const decimal = (q: number) => String(q < 0.1 ? Number(q.toPrecision(2)) : Math.round(q * 100) / 100);
+
+/** 1.5 → "1½", 0.333 → "⅓", 2.45 → "2.45", 0.01 → "0.01". With fraction = false: 1.5 → "1.5". */
 export function formatQuantity(q: number | null | undefined, fraction = true): string {
 	if (q == null || !Number.isFinite(q) || q === 0) return '';
-	if (!fraction) return String(Math.round(q * 100) / 100);
+	if (!fraction || q < 0.1) return decimal(q);
 	const whole = Math.floor(q + 1e-9);
 	const frac = q - whole;
 	if (frac < 0.02) return String(whole);
@@ -17,7 +20,7 @@ export function formatQuantity(q: number | null | undefined, fraction = true): s
 		if (Math.abs(frac - v) < 0.02) return whole ? `${whole}${s}` : s;
 	}
 	if (frac > 0.98) return String(whole + 1);
-	return String(Math.round(q * 100) / 100);
+	return decimal(q);
 }
 
 /** "1h 30m". Pass the page language to get the local abbreviations; English otherwise. */

@@ -49,18 +49,18 @@ describe('meal plan', () => {
 		const planned = () => plan.planEntries('home', '2028-01-01', '2028-02-28').map((m) => [m.date, m.scale]);
 		expect(planned()).toEqual([['2028-01-07', 2], ['2028-01-14', 2], ['2028-01-21', 2], ['2028-01-28', 2]]);
 		const second = plan.planEntries('home', '2028-01-14', '2028-01-14')[0];
-		expect(plan.removeMealSeries('away', second.id)).toBe(0);
+		expect(plan.removeMealSeries('away', second.id)).toEqual([]);
 		expect(plan.removeMeal('home', second.id)).toBe(true);
 		expect(planned()).toHaveLength(3);
 		const third = plan.planEntries('home', '2028-01-21', '2028-01-21')[0];
-		expect(plan.removeMealSeries('home', third.id)).toBe(2);
+		expect(plan.removeMealSeries('home', third.id)).toHaveLength(2);
 		expect(planned()).toEqual([['2028-01-07', 2]]);
-		expect(plan.removeMealSeries('home', id)).toBe(1);
+		expect(plan.removeMealSeries('home', id)).toEqual([id]);
 		// Once only: an ordinary meal, with nothing to stop.
 		const one = plan.addRepeatingMeal('home', cook, { date: '2028-02-01', meal: 'lunch', title: 'Out' }, 'monthly', '2028-02-01');
 		expect(one.count).toBe(1);
 		expect(plan.planEntries('home', '2028-02-01', '2028-02-01')[0].series_id).toBeNull();
-		expect(plan.removeMealSeries('home', one.id)).toBe(1);
+		expect(plan.removeMealSeries('home', one.id)).toEqual([one.id]);
 	});
 
 	it('knows its weeks and meals', () => {
@@ -84,8 +84,7 @@ describe('shopping list operations', () => {
 		]);
 		shopping.applyListOps('ops', [{ op: 'edit', id: 'x1', text: '3 limes' }, { op: 'check', id: 'x2', checked: true }, { op: 'aisle', id: 'x1', aisle: ' Fruit ' }]);
 		expect(get('SELECT quantity, food, aisle FROM shopping_items WHERE id = ?', 'x1')).toEqual({ quantity: 3, food: 'limes', aisle: 'Fruit' });
-		expect(shopping.clearChecked('ops')).toBe(1);
-		shopping.applyListOps('ops', [{ op: 'delete', id: 'x1' }]);
+		shopping.applyListOps('ops', [{ op: 'delete', id: 'x2' }, { op: 'delete', id: 'x1' }]);
 		expect(shopping.listItems('ops')).toEqual([]);
 	});
 });

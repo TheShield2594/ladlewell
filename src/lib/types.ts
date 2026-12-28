@@ -168,6 +168,8 @@ export type ListOp =
 	| { op: 'add'; id: string; text: string }
 	| { op: 'check'; id: string; checked: boolean }
 	| { op: 'delete'; id: string }
+	/** Undo a delete. The server puts back the row it kept; `item` is for the page to show until then. */
+	| { op: 'restore'; id: string; item?: import('$lib/server/shopping').ListItem }
 	| { op: 'edit'; id: string; text: string }
 	| { op: 'aisle'; id: string; aisle: string | null; remember?: boolean }
 	| { op: 'order'; ids: string[] }

@@ -6,6 +6,7 @@ import { builtinAisle, foodKey, foodRecord, invalidate as invalidateFoods, metaF
 import { convertTo } from '$lib/format';
 import { parseIngredient } from '$lib/parse';
 import { setAisle } from './organize';
+import { keepRemoved, putBack } from './undo';
 import type { IngredientMeta, ListOp } from '$lib/types';
 
 /** Shopping lists, the meal plan and the pantry belong to a household; recipes are shared by everyone on the server. */
@@ -255,6 +256,34 @@ export function applyListOps(listId: string, ops: ListOp[]): number {
 	return n;
 }
 
+const householdOfList = (listId: string) => get<{ h: string }>('SELECT household_id AS h FROM shopping_lists WHERE id = ?', listId)?.h;
+
+/** What a recipe put into a row, and how the list has that recipe (see shopping_list_recipes). */
+type Source = { recipe_id: string; quantity: number | null; scale: number | null };
+
+/** Take a row off a list; it can be put back for a day, still belonging to the recipes that added it. */
+function removeItem(listId: string, id: string): boolean {
+	const hid = householdOfList(listId);
+	if (!hid || !get('SELECT 1 FROM shopping_items WHERE id = ? AND list_id = ?', id, listId)) return false;
+	keepRemoved('shopping_items', hid, id, all<Source>(
+		'SELECT s.recipe_id, s.quantity, l.scale FROM shopping_item_sources s LEFT JOIN shopping_list_recipes l ON l.recipe_id = s.recipe_id AND l.list_id = ? WHERE s.item_id = ?', listId, id
+	));
+	return run('DELETE FROM shopping_items WHERE id = ?', id).changes > 0;
+}
+
+/** Undo removeItem. The list forgets a recipe once its last row goes, so that comes back too. */
+function restoreItem(listId: string, id: string): boolean {
+	const hid = householdOfList(listId);
+	const back = hid && putBack<Source[]>('shopping_items', hid, id, (row) => row.list_id === listId);
+	if (!back) return false;
+	for (const s of back.also) {
+		if (!get('SELECT 1 FROM recipes WHERE id = ?', s.recipe_id)) continue;
+		run('INSERT INTO shopping_item_sources (item_id, recipe_id, quantity) VALUES (?,?,?)', id, s.recipe_id, s.quantity);
+		if (s.scale != null) run('INSERT OR IGNORE INTO shopping_list_recipes (list_id, recipe_id, scale) VALUES (?,?,?)', listId, s.recipe_id, s.scale);
+	}
+	return true;
+}
+
 function applyOp(listId: string, o: ListOp): boolean {
 	switch (o.op) {
 		case 'add': {
@@ -274,7 +303,9 @@ function applyOp(listId: string, o: ListOp): boolean {
 		case 'check':
 			return run('UPDATE shopping_items SET checked = ? WHERE id = ? AND list_id = ?', o.checked, o.id, listId).changes > 0;
 		case 'delete':
-			return run('DELETE FROM shopping_items WHERE id = ? AND list_id = ?', o.id, listId).changes > 0;
+			return removeItem(listId, o.id);
+		case 'restore':
+			return restoreItem(listId, o.id);
 		case 'aisle': {
 			const aisle = o.aisle?.trim() || null;
 			const item = get<{ food: string | null }>('SELECT food FROM shopping_items WHERE id = ? AND list_id = ?', o.id, listId);
@@ -295,5 +326,4 @@ function applyOp(listId: string, o: ListOp): boolean {
 export const renameList = (listId: string, name: string) => {
 	if (name.trim()) run('UPDATE shopping_lists SET name = ? WHERE id = ?', name.trim(), listId);
 };
-export const clearChecked = (listId: string) => run('DELETE FROM shopping_items WHERE list_id = ? AND checked = 1', listId).changes;
 export const uncheckAll = (listId: string) => run('UPDATE shopping_items SET checked = 0 WHERE list_id = ?', listId).changes;

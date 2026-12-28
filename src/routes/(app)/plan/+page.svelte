@@ -8,6 +8,7 @@
 	import Plate from '$lib/components/Plate.svelte';
 	import RecipePicker from '$lib/components/RecipePicker.svelte';
 	import RepeatFields from '$lib/components/RepeatFields.svelte';
+	import UndoToast from '$lib/components/UndoToast.svelte';
 	import { overlay } from '$lib/overlay';
 	import { isoDate } from '$lib/format';
 	import { withScale } from '$lib/scaling';
@@ -169,6 +170,8 @@
 		{/each}
 	</div>
 </div>
+
+{#if form?.removed}<UndoToast removed={form.removed} />{/if}
 
 {#if actingOn}
 	<div class="sheet-veil dim" onclick={() => (acting = null)} role="presentation"></div>

@@ -402,6 +402,17 @@ export const MIGRATIONS: Migration[] = [
 	CREATE INDEX recipe_terms_term ON recipe_terms(term_id, recipe_id);
 	CREATE INDEX recipes_name ON recipes(name COLLATE NOCASE);
 	CREATE INDEX recipes_external_id ON recipes(external_id) WHERE external_id IS NOT NULL;
+	`,
+	/* 22: list items, pantry items and planned meals deleted in the last day (JSON), so Undo can put them back, see undo.ts */ `
+	CREATE TABLE removed_rows (
+		kind TEXT NOT NULL,
+		household_id TEXT NOT NULL,
+		id TEXT NOT NULL,
+		data TEXT NOT NULL,
+		removed_at TEXT NOT NULL DEFAULT (datetime('now')),
+		PRIMARY KEY (kind, household_id, id)
+	);
+	CREATE INDEX removed_rows_at ON removed_rows(removed_at);
 	`
 ];
 

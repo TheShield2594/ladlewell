@@ -1262,5 +1262,10 @@
 	"Save anyway": "Lagre likevel",
 	"Open their version": "Åpne den andre versjonen",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Noen endringer i en handleliste kunne ikke lagres. Den kan ha blitt slettet.",
-	"Couldn’t copy. The link is {url}": "Kunne ikke kopiere. Lenken er {url}"
+	"Couldn’t copy. The link is {url}": "Kunne ikke kopiere. Lenken er {url}",
+	"Removed {name}.": "{name} er fjernet.",
+	"That can’t be undone any more.": "Det kan ikke angres lenger.",
+	"Couldn’t load more recipes. Check your connection and try again.": "Kunne ikke laste flere oppskrifter. Sjekk tilkoblingen og prøv igjen.",
+	"Removed {n} item.": "{n} vare fjernet.",
+	"Removed {n} items.": "{n} varer fjernet."
 }

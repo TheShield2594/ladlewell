@@ -20,6 +20,9 @@ export function withOps(listId: string, items: ListItem[], ops: ListOp[]): ListI
 			if (!out.some((i) => i.id === o.id)) out.push({ id: o.id, list_id: listId, checked: 0, ...typed(o.text), aisle: null, position: 9999, recipe_id: null, from_recipe: 0, recipe_name: null, recipe_slug: null });
 		} else if (o.op === 'check') change(o.id, { checked: o.checked ? 1 : 0 });
 		else if (o.op === 'delete') out = out.filter((i) => i.id !== o.id);
+		else if (o.op === 'restore') {
+			if (o.item && !out.some((i) => i.id === o.id)) out.push({ ...o.item });
+		}
 		// The food or unit may have changed, so its display details wait for the server's copy.
 		else if (o.op === 'edit') change(o.id, { ...typed(o.text), meta: undefined });
 		else if (o.op === 'aisle') change(o.id, { aisle: o.aisle });
