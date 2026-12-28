@@ -161,7 +161,6 @@ const BUILTIN: PromptInfo[] = [
 	}
 ];
 
-export const promptNames = () => BUILTIN.map((p) => p.name);
 export const builtinPrompt = (name: string) => BUILTIN.find((p) => p.name === name) ?? null;
 
 /** A prompt as used: the saved override, or the built-in text. */

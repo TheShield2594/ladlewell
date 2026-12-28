@@ -1267,5 +1267,8 @@
 	"That can’t be undone any more.": "To už nejde vrátit zpět.",
 	"Couldn’t load more recipes. Check your connection and try again.": "Další recepty se nepodařilo načíst. Zkontrolujte připojení a zkuste to znovu.",
 	"Removed {n} item.": "Odebrána {n} položka.",
-	"Removed {n} items.": "Odebrané položky: {n}."
+	"Removed {n} items.": "Odebrané položky: {n}.",
+	"{site} meal plan": "{site}: jídelníček",
+	"Ready in {n} min": "Hotovo za {n} min",
+	"The PDF will leave out some letters, because its font doesn’t have them.": "V PDF budou některá písmena chybět, protože je jeho písmo neobsahuje."
 }

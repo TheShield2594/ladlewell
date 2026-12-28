@@ -1267,5 +1267,8 @@
 	"That can’t be undone any more.": "Ezt már nem lehet visszavonni.",
 	"Couldn’t load more recipes. Check your connection and try again.": "Nem sikerült további recepteket betölteni. Ellenőrizd a kapcsolatot, és próbáld újra.",
 	"Removed {n} item.": "{n} tétel eltávolítva.",
-	"Removed {n} items.": "{n} tétel eltávolítva."
+	"Removed {n} items.": "{n} tétel eltávolítva.",
+	"{site} meal plan": "{site}: étrend",
+	"Ready in {n} min": "{n} perc alatt kész",
+	"The PDF will leave out some letters, because its font doesn’t have them.": "A PDF-ből kimarad néhány betű, mert a betűtípusa nem tartalmazza őket."
 }

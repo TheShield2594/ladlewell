@@ -1267,5 +1267,8 @@
 	"That can’t be undone any more.": "Il n’est plus possible d’annuler.",
 	"Couldn’t load more recipes. Check your connection and try again.": "Impossible de charger d’autres recettes. Vérifiez la connexion et réessayez.",
 	"Removed {n} item.": "{n} article retiré.",
-	"Removed {n} items.": "{n} articles retirés."
+	"Removed {n} items.": "{n} articles retirés.",
+	"{site} meal plan": "{site} : menu",
+	"Ready in {n} min": "Prêt en {n} min",
+	"The PDF will leave out some letters, because its font doesn’t have them.": "Certaines lettres manqueront dans le PDF, car sa police ne les contient pas."
 }

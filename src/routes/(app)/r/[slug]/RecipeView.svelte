@@ -15,7 +15,7 @@
 	import { photoSources } from '$lib/photo';
 	import { convertText } from '$lib/convert-text';
 	import { cleanScale, nextScale, scaleFromHash, withScale } from '$lib/scaling';
-	import { formatMinutes, formatSeconds, ingredientColumns, formatQuantity, convertible, physicalOf, isoDate, substitutesOf, webUrl, type UnitSystem } from '$lib/format';
+	import { formatMinutes, formatSeconds, ingredientColumns, formatQuantity, convertible, physicalOf, isoDate, substitutesOf, termSlug, webUrl, type UnitSystem } from '$lib/format';
 	import { onMount, untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { keepCookMode, rememberRecipe } from '$lib/pwa.svelte';
@@ -142,6 +142,7 @@
 				<form method="POST" action="?/duplicate" use:enhance><button><Icon name="plus" size={18} /> {t('Duplicate')}</button></form>
 				<button onclick={() => print()}><Icon name="book" size={18} /> {t('Print')}</button>
 				<a href="/r/{r.slug}/pdf" download data-sveltekit-reload><Icon name="download" size={18} /> {t('Download PDF')}</a>
+				{#if data.pdfGaps}<p class="small muted" style="padding:0 12px 8px; max-width:260px">{t('The PDF will leave out some letters, because its font doesn’t have them.')}</p>{/if}
 				{#if data.canEdit}<button onclick={() => (panel = 'settings')}><Icon name="settings" size={18} /> {t('Recipe settings')}</button>{/if}
 				{#if data.share}
 					<button onclick={() => copyShare(data.share!)}><Icon name="link" size={18} /> {t('Copy share link')}</button>
@@ -228,8 +229,8 @@
 				{#if r.description}<p class="desc">{r.description}</p>{/if}
 				{#if r.tags.length || r.categories.length}
 					<div class="row" style="gap:6px">
-						{#each r.categories as c}<a class="chip soft sm-chip" href="/?category={encodeURIComponent(c.toLowerCase().replace(/[^a-z0-9]+/g, '-'))}">{c}</a>{/each}
-						{#each r.tags as tag}<a class="chip soft sm-chip" href="/?tag={encodeURIComponent(tag.toLowerCase().replace(/[^a-z0-9]+/g, '-'))}">#{tag}</a>{/each}
+						{#each r.categories as c}<a class="chip soft sm-chip" href="/?category={encodeURIComponent(termSlug(c))}">{c}</a>{/each}
+						{#each r.tags as tag}<a class="chip soft sm-chip" href="/?tag={encodeURIComponent(termSlug(tag))}">#{tag}</a>{/each}
 					</div>
 				{/if}
 			</header>

@@ -1,6 +1,6 @@
 import { all, get, run, tx } from './db';
 import { foodProfile } from './diet';
-import { slugify } from '$lib/format';
+import { termSlug } from '$lib/format';
 import { EMPTY_FOOD, canonFood, canonUnit, foodRecord, foodRecords, renameRecord, saveFood, unitRecords } from './foods';
 
 export type TermKind = 'tag' | 'category' | 'tool';
@@ -64,7 +64,7 @@ export function renameTerm(id: string, name: string) {
 	const t = get<{ kind: TermKind; slug: string }>('SELECT kind, slug FROM terms WHERE id = ?', id);
 	const clean = name.trim().replace(/\s+/g, ' ');
 	if (!t || !clean) return;
-	const slug = slugify(clean);
+	const slug = termSlug(clean);
 	tx(() => {
 		const other = get<{ id: string }>('SELECT id FROM terms WHERE kind = ? AND slug = ? AND id != ?', t.kind, slug, id);
 		if (other) mergeTerms(id, other.id);

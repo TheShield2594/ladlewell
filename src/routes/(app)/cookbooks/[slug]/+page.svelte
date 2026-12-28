@@ -43,6 +43,8 @@
 		</div>
 	</div>
 
+	{#if data.results.total && data.pdfGaps}<p class="small muted">{t('The PDF will leave out some letters, because its font doesn’t have them.')}</p>{/if}
+
 	{#if data.editing}
 		{#if form?.error}<p class="err small" role="alert">{form.error}</p>{/if}
 	<CookbookForm action="?/save" name={b.name} description={b.description} filter={b.filter} terms={data.terms} households={data.households} household={b.householdId} isPublic={b.public} explore={data.explore} />

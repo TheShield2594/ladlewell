@@ -1267,5 +1267,8 @@
 	"That can’t be undone any more.": "Це вже не можна скасувати.",
 	"Couldn’t load more recipes. Check your connection and try again.": "Не вдалося завантажити більше рецептів. Перевірте з’єднання та спробуйте ще раз.",
 	"Removed {n} item.": "Вилучено {n} позицію.",
-	"Removed {n} items.": "Вилучено позицій: {n}."
+	"Removed {n} items.": "Вилучено позицій: {n}.",
+	"{site} meal plan": "{site}: план харчування",
+	"Ready in {n} min": "Готово за {n} хв",
+	"The PDF will leave out some letters, because its font doesn’t have them.": "У PDF бракуватиме деяких літер, бо їх немає в його шрифті."
 }

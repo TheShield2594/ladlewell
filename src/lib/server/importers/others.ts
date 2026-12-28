@@ -2,12 +2,11 @@
 import { cleanText, findTimer, parseDuration, parseIngredient, parseServings } from '$lib/parse';
 import type { RecipeDraft } from '$lib/types';
 import { contentId, identify } from './identity';
+import { lines } from './shared';
 import type { ImportBundle, ImportItem } from './types';
 import { gunzip, isGzip, json, text, unzip, type Files } from './zip';
 
 type O = Record<string, any>;
-
-const lines = (s: unknown) => String(s ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
 /** One entry of an archive. A damaged one is counted and named in the import's log; the rest still come in. */
 function readable(name: string, read: () => ImportItem | null): ImportItem | null {

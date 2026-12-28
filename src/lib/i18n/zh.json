@@ -1267,5 +1267,8 @@
 	"That can’t be undone any more.": "已无法撤销。",
 	"Couldn’t load more recipes. Check your connection and try again.": "无法加载更多食谱。请检查网络连接后重试。",
 	"Removed {n} item.": "已移除 {n} 项。",
-	"Removed {n} items.": "已移除 {n} 项。"
+	"Removed {n} items.": "已移除 {n} 项。",
+	"{site} meal plan": "{site} 膳食计划",
+	"Ready in {n} min": "{n} 分钟即可完成",
+	"The PDF will leave out some letters, because its font doesn’t have them.": "PDF 会缺少部分文字，因为其字体不包含这些字符。"
 }

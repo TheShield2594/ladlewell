@@ -1267,5 +1267,8 @@
 	"That can’t be undone any more.": "Dat kan niet meer ongedaan worden gemaakt.",
 	"Couldn’t load more recipes. Check your connection and try again.": "Meer recepten laden is niet gelukt. Controleer je verbinding en probeer het opnieuw.",
 	"Removed {n} item.": "{n} item verwijderd.",
-	"Removed {n} items.": "{n} items verwijderd."
+	"Removed {n} items.": "{n} items verwijderd.",
+	"{site} meal plan": "{site}: maaltijdplan",
+	"Ready in {n} min": "Klaar in {n} min",
+	"The PDF will leave out some letters, because its font doesn’t have them.": "In de pdf ontbreken sommige letters, omdat het lettertype ze niet heeft."
 }

@@ -290,3 +290,42 @@ describe('recipes that share a source or a name', () => {
 		expect(await run1(html())).toEqual([0, 0, 2]);
 	});
 });
+
+describe('running an import again', () => {
+	const someone = auth.createUser('again@x.test', 'Again', 'password1');
+	const options = { duplicates: 'skip' as const, includeMealPlan: true, includeShopping: true, includePantry: true };
+	const progress = () => ({ created: 0, updated: 0, skipped: 0, failed: 0, images: 0, mealPlan: 0, shoppingItems: 0, pantry: 0 });
+	const item = (food: string, more = {}) => ({ quantity: 1, unit: null, food, note: null, checked: false, aisle: null, ...more });
+	const stock = (food: string, quantity: number) => ({ food, quantity, unit: 'kg', minimumQuantity: null, location: null, expiresOn: null, note: null });
+	const id = '0b5fca8e-6f0b-4d55-9d0c-1f2e3a4b5c6d';
+	const from = async (source: string, items: ImportedRecipe[], extras?: object, how = {}) => {
+		const p = progress();
+		await applyBundle('none', { source, recipes: items, ...(extras ? { extras: async () => extras } : {}) } as never, someone, { ...options, ...how }, p);
+		return p;
+	};
+
+	it('leaves the pantry, lists and plan as they are', async () => {
+		const extras = {
+			pantry: [stock('rice', 2), stock('rice', 5), stock('beans', 1)],
+			shoppingLists: [{ name: 'Weekly', items: [item('milk'), item('milk', { quantity: 3 }), item('eggs')] }, { name: 'Weekly', items: [item('milk')] }],
+			mealPlan: [{ date: '2026-05-01', meal: 'dinner', recipeExternalId: id.replaceAll('-', ''), title: '', note: '' }]
+		};
+		expect(await from('mealie-api', [recipe(id)], extras)).toMatchObject({ created: 1, pantry: 3, shoppingItems: 4, mealPlan: 1 });
+		run("UPDATE pantry_items SET quantity = 0.5 WHERE food = 'beans'");
+		const again = { ...extras, pantry: [...extras.pantry, stock('lentils', 1)], shoppingLists: [{ name: 'Weekly', items: [item('milk'), item('bread')] }] };
+		expect(await from('mealie-backup', [recipe(id.replaceAll('-', ''))], again)).toMatchObject({ created: 0, skipped: 1, pantry: 1, shoppingItems: 1, mealPlan: 0 });
+		expect(all("SELECT food, quantity FROM pantry_items ORDER BY food, quantity")).toEqual([{ food: 'beans', quantity: 0.5 }, { food: 'lentils', quantity: 1 }, { food: 'rice', quantity: 2 }, { food: 'rice', quantity: 5 }]);
+		expect(all("SELECT name FROM shopping_lists WHERE name LIKE 'Weekly%'")).toEqual([{ name: 'Weekly' }]);
+		expect(all('SELECT food FROM shopping_items ORDER BY position').map((r) => r.food)).toEqual(['milk', 'milk', 'eggs', 'milk', 'bread']);
+	});
+
+	it('knows a recipe that comes back in Ladlewell’s own export, and still knows it from Mealie', async () => {
+		const { id: ours } = get<{ id: string }>("SELECT id FROM recipes WHERE external_id = ?", id)!;
+		expect(await from('ladlewell', [recipe(ours)])).toMatchObject({ created: 0, skipped: 1 });
+		expect(await from('ladlewell', [recipe(ours)], undefined, { duplicates: 'update' })).toMatchObject({ created: 0, updated: 1 });
+		expect(await from('mealie-json', [recipe(id)])).toMatchObject({ created: 0, skipped: 1 });
+		// From another server it's new once, and known after that.
+		expect(await from('ladlewell', [recipe('elsewhere')])).toMatchObject({ created: 1 });
+		expect(await from('ladlewell', [recipe('elsewhere')])).toMatchObject({ created: 0, skipped: 1 });
+	});
+});

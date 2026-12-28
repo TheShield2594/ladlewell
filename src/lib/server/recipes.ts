@@ -1,6 +1,6 @@
 import { all, get, run, tx, uid } from './db';
 import { jsonListStrict } from './json';
-import { slugify } from '$lib/format';
+import { slugify, termSlug } from '$lib/format';
 import { cleanExtras } from '$lib/extras';
 import { importFoodSubstitutes, metaFor, normalizeIngredient } from './foods';
 import { randomToken } from './settings';
@@ -28,7 +28,7 @@ function uniqueSlug(name: string, exceptId?: string): string {
 
 export function termId(kind: 'tag' | 'category' | 'tool', name: string): string {
 	const clean = name.trim().replace(/\s+/g, ' ');
-	const slug = slugify(clean);
+	const slug = termSlug(clean);
 	const hit = get<{ id: string }>('SELECT id FROM terms WHERE kind = ? AND slug = ?', kind, slug);
 	if (hit) return hit.id;
 	const id = uid();
@@ -145,9 +145,11 @@ const cleanList = (v: unknown): string[] =>
 /** The sub-recipe an ingredient line names: one the recipe's own household may see. */
 function resolveRef(key: string, selfId: string): string | null {
 	const k = key.trim();
+	// A name in another script has no letters left in its slug, which would then name some other recipe.
+	const slug = slugify(k) === termSlug(k) ? slugify(k) : k;
 	const v = recipeWhere({ visibleTo: get<{ h: string | null }>('SELECT household_id AS h FROM recipes WHERE id = ?', selfId)?.h });
 	const hit = get<{ id: string }>(
-		`SELECT r.id FROM recipes r WHERE (r.slug = ? OR r.slug = ? OR r.name = ? COLLATE NOCASE) AND r.id != ? AND ${v.sql}`, k, slugify(k), k, selfId, ...v.params
+		`SELECT r.id FROM recipes r WHERE (r.slug = ? OR r.slug = ? OR r.name = ? COLLATE NOCASE) AND r.id != ? AND ${v.sql}`, k, slug, k, selfId, ...v.params
 	);
 	return hit?.id ?? null;
 }

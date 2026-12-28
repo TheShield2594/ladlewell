@@ -14,7 +14,6 @@ colors:
   line-strong: "rgba(17, 16, 16, 0.55)"
   ember: "#e0683c"
   ember-soft: "#f2b38a"
-  sage: "#6f7d5c"
   danger: "#a63a2b"
   dark-page: "#171311"
   dark-surface: "#211b18"

@@ -1267,5 +1267,8 @@
 	"That can’t be undone any more.": "Das lässt sich nicht mehr rückgängig machen.",
 	"Couldn’t load more recipes. Check your connection and try again.": "Weitere Rezepte konnten nicht geladen werden. Prüfe die Verbindung und versuche es noch einmal.",
 	"Removed {n} item.": "{n} Artikel entfernt.",
-	"Removed {n} items.": "{n} Artikel entfernt."
+	"Removed {n} items.": "{n} Artikel entfernt.",
+	"{site} meal plan": "{site}: Essensplan",
+	"Ready in {n} min": "Fertig in {n} Min.",
+	"The PDF will leave out some letters, because its font doesn’t have them.": "Im PDF werden einige Buchstaben fehlen, weil seine Schrift sie nicht enthält."
 }

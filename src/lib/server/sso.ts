@@ -297,9 +297,3 @@ export async function ldapSignIn(c: LdapConfig, login: string, password: string)
 		await client.unbind().catch(() => {});
 	}
 }
-
-export const ssoSummary = () => {
-	const o = oidcConfig();
-	const l = ldapConfig();
-	return { oidc: o ? { name: o.providerName, autoRedirect: o.autoRedirect } : null, ldap: !!l, signup: siteSettings().allowSignup };
-};

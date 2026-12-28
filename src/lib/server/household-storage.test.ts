@@ -39,13 +39,19 @@ describe('calendar links', () => {
 		expect(ical.icalToken(ana)).toBeNull();
 		const first = ical.rotateIcalToken(ana);
 		const second = ical.rotateIcalToken(ana);
-		expect(ical.householdForIcalToken(first)).toBeNull();
-		expect(ical.householdForIcalToken(second)).toBe('home');
+		expect(ical.icalOwner(first)).toBeNull();
+		expect(ical.icalOwner(second)).toEqual({ householdId: 'home', locale: null });
 		run("INSERT INTO meal_plan (id, date, meal, title, household_id) VALUES ('m1', date('now'), 'dinner', 'Leftovers', 'home')");
 		expect(ical.mealPlanFeed('home', 'https://x.test')).toContain('SUMMARY:Dinner: Leftovers');
+		run("UPDATE meal_plan SET title = ?, note = ? WHERE id = 'm1'", 'Борщ; хліб, сметана', 'Дуже довга примітка про борщ, яка не вміщується в один рядок');
+		const feed = ical.mealPlanFeed('home', 'https://x.test', 'uk');
+		const unfolded = feed.replaceAll('\r\n ', '');
+		expect(unfolded).toContain('SUMMARY:Вечеря: Борщ\\; хліб\\, сметана\r\n');
+		expect(unfolded).toContain('в один рядок\r\n');
+		expect(feed.split('\r\n').every((l) => Buffer.byteLength(l) <= 75)).toBe(true);
 		ical.clearIcalToken(ana);
-		expect(ical.householdForIcalToken(second)).toBeNull();
-		expect(ical.householdForIcalToken('')).toBeNull();
+		expect(ical.icalOwner(second)).toBeNull();
+		expect(ical.icalOwner('')).toBeNull();
 	});
 });
 

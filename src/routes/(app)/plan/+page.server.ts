@@ -1,12 +1,11 @@
 import { fail } from '@sveltejs/kit';
 import { ensureList, lists } from '$lib/server/shopping';
-import { isIsoDate, isRealDay, isoDate } from '$lib/format';
+import { isIsoDate, isoDate } from '$lib/format';
 import { findRecipeId, hasRecipes, listRecipeFoods, listTerms } from '$lib/server/recipes';
 import { allHouseholds } from '$lib/server/households';
-import { isRepeat } from '$lib/repeat';
 import { translate } from '$lib/i18n/core';
 import {
-	addMeal, addMealRule, addRepeatingMeal, addWeekToList, fillWeek, isMeal, mealName, mealRules, moveMeal, planEntries, planRandomMeal, removeMeal, removeMealRule, removeMealSeries, restoreMeals, ruleIsEmpty, splitFoods, weekDays
+	addMealRule, addWeekToList, fillWeek, isMeal, mealName, mealRules, moveMeal, planEntries, planMeal, planRandomMeal, removeMeal, removeMealRule, removeMealSeries, restoreMeals, ruleIsEmpty, slotFromForm, splitFoods, weekDays
 } from '$lib/server/mealplan';
 
 /** The Monday of the week a date is in (today's week by default), as YYYY-MM-DD. */
@@ -32,21 +31,14 @@ export const actions = {
 	add: async ({ request, locals }) => {
 		const t = (key: string) => translate(locals.locale, key); // named t so scripts/i18n.mjs extracts the keys
 		const f = await request.formData();
-		const date = f.get('date');
-		const meal = f.get('meal') ?? 'dinner';
-		if (!isRealDay(date) || !isMeal(meal)) return fail(400);
+		const slot = slotFromForm(f);
+		if ('wrong' in slot) return slot.wrong === 'until' ? fail(400, { error: t('Pick the last day to repeat on.') }) : fail(400);
 		const recipe = String(f.get('recipe') ?? '');
 		const recipeId = recipe ? findRecipeId(recipe, locals.user!.householdId) : null;
 		const title = String(f.get('title') ?? '').trim();
 		if (!recipeId && !title) return fail(400, { error: t('Pick a recipe or write a note.') });
-		const repeat = f.get('repeat');
-		const entry = { date, meal, recipeId, title };
-		if (isRepeat(repeat)) {
-			const until = f.get('until');
-			if (!isRealDay(until) || until < date) return fail(400, { error: t('Pick the last day to repeat on.') });
-			return { repeated: addRepeatingMeal(locals.user!.householdId, locals.user!.id, entry, repeat, until).count };
-		}
-		addMeal(locals.user!.householdId, locals.user!.id, entry);
+		const { count } = planMeal(locals.user!.householdId, locals.user!.id, slot, { recipeId, title });
+		if (slot.repeat) return { repeated: count };
 	},
 	random: async ({ request, locals }) => {
 		const t = (key: string) => translate(locals.locale, key); // named t so scripts/i18n.mjs extracts the keys

@@ -6,9 +6,9 @@ import { removeImage } from '../images';
 import { emit } from '../webhooks';
 import { createList } from '../shopping';
 import { refreshProfile } from '../diet';
-import { invalidate as invalidateFoods } from '../foods';
+import { foodKey, invalidate as invalidateFoods, unitKey } from '../foods';
 import { likeness } from './identity';
-import { isFailure, type ImportBundle, type ImportOptions, type ImportedRecipe } from './types';
+import { isFailure, type ImportedShoppingList, type ImportBundle, type ImportOptions, type ImportedRecipe } from './types';
 import { isZip, isGzip, json, text, unzip, type Files } from './zip';
 import { isMealieBackup, looksLikeMealieRecipe, mealieBackup, mealieExport, mealieJson } from './mealie';
 import { isNextcloud, nextcloud, schemaJson } from './schemaorg';
@@ -228,13 +228,26 @@ function mayUpdate(recipeId: string, userId: string): boolean {
 	return !!r && !!u && canEdit(r, { id: userId, isAdmin: !!u.is_admin, householdId: u.household_id });
 }
 
-/** The recipe an item is already here as, if any; `sure` is false when only its name and page say so. */
-function findKnown(item: ImportedRecipe, ctx: PersistContext): { id: string; sure: boolean } | undefined {
+/** An id as another app may write it: Mealie's backups leave out the dashes its API has. The id as given comes first. */
+function idForms(id: string): string[] {
+	const hex = /^[0-9a-f]{8}-?([0-9a-f]{4}-?){3}[0-9a-f]{12}$/i.test(id) ? id.replace(/-/g, '').toLowerCase() : null;
+	return hex ? [...new Set([id, hex, hex.replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')])] : [id];
+}
+
+/**
+ * The recipe an item is already here as, if any; `sure` is false when only its name and page say so. `own` is set for
+ * a recipe that comes back from Ladlewell's own export, which knows it by its id here.
+ */
+function findKnown(item: ImportedRecipe, ctx: PersistContext): { id: string; sure: boolean; own?: boolean } | undefined {
 	// Only a recipe the importer's household may see counts as already here: another library's copy is left alone.
 	const v = recipeWhere({ visibleTo: householdOf(ctx.userId) });
 	const from = ctx.source.split('-')[0] + '%';
-	const exact = get<{ id: string }>(`SELECT r.id FROM recipes r WHERE r.import_source LIKE ? AND r.external_id = ? AND ${v.sql}`, from, item.externalId, ...v.params);
-	if (exact) return { id: exact.id, sure: true };
+	if (ctx.source === 'ladlewell') {
+		const own = get<{ id: string }>(`SELECT r.id FROM recipes r WHERE r.id = ? AND ${v.sql}`, item.externalId, ...v.params);
+		if (own) return { id: own.id, sure: true, own: true };
+	}
+	const exact = byExternalId(item.externalId, { sql: `r.import_source LIKE ? AND ${v.sql}`, params: [from, ...v.params] });
+	if (exact) return { id: exact, sure: true };
 	if (!item.formerIds?.length) return undefined;
 	// An older id may have been shared, so the name has to fit too (the id may be the name, before it was changed here).
 	const older = all<{ id: string }>(
@@ -267,7 +280,8 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 			// Most apps have no cooking temperature: one added here stays unless the import brings its own.
 			const draft = updating && item.draft.cookTemp === undefined ? { ...item.draft, cookTemp: getRecipe(existing.id)?.cookTemp } : item.draft;
 			const { id } = saveRecipe(draft, { id: updating ? existing.id : undefined, userId: ctx.userId, importSource: ctx.source, externalId: item.externalId, slug: item.slug });
-			if (updating) run('UPDATE recipes SET external_id = ? WHERE id = ?', item.externalId, id);
+			// Its own export doesn't change which app a recipe came from, or its id there.
+			if (updating && !existing.own) run('UPDATE recipes SET external_id = ? WHERE id = ?', item.externalId, id);
 			if (item.rating || item.favorite) setUserRecipe(ctx.userId, id, { rating: item.rating || undefined, favorite: item.favorite || undefined });
 			if (item.journal?.length) {
 				// Only what this person's earlier import brought is replaced; what people wrote here stays.
@@ -304,7 +318,7 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 	const persist = async (item: ImportedRecipe) => {
 		try {
 			const saved = await persistImportedRecipe(item, ctx);
-			idMap.set(item.externalId, saved.id);
+			for (const form of idForms(item.externalId)) idMap.set(form, saved.id);
 			ctx.seen!.set(saved.id, item.externalId);
 			p[saved.outcome]++;
 			if (saved.image) p.images++;
@@ -376,47 +390,97 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 
 	// Plans, lists and the pantry land in the household of whoever runs the import
 	const hid = get<{ h: string }>('SELECT household_id AS h FROM users WHERE id = ?', userId)?.h ?? 'home';
+	let here = 0; // plan entries, list items and pantry items that were already here
 	tx(() => {
 		if (options.includeMealPlan)
 			for (const m of extras.mealPlan ?? []) {
-				const recipeId = m.recipeExternalId ? (idMap.get(m.recipeExternalId) ?? findByExternal(m.recipeExternalId, hid)) : null;
+				const recipeId = m.recipeExternalId ? (idMap.get(m.recipeExternalId) ?? byExternalId(m.recipeExternalId, recipeWhere({ visibleTo: hid }))) : null;
 				if (!recipeId && !m.title && !m.note) continue;
 				const dupe = get('SELECT 1 FROM meal_plan WHERE household_id = ? AND date = ? AND meal = ? AND coalesce(recipe_id, \'\') = coalesce(?, \'\') AND title = ?', hid, m.date, m.meal, recipeId, m.title);
-				if (dupe) continue;
+				if (dupe) {
+					here++;
+					continue;
+				}
 				run('INSERT INTO meal_plan (id, date, meal, recipe_id, title, note, scale, created_by, household_id) VALUES (?,?,?,?,?,?,?,?,?)',
 					uid(), m.date, m.meal, recipeId, m.title, m.note, m.scale ?? 1, userId, hid);
 				p.mealPlan++;
 			}
-		if (options.includeShopping)
-			for (const l of extras.shoppingLists ?? []) {
-				const name = get('SELECT 1 FROM shopping_lists WHERE household_id = ? AND name = ?', hid, l.name) ? `${l.name} (imported)` : l.name;
-				const listId = createList(hid, name);
-				l.items.forEach((i, pos) => {
-					if (!i.food && !i.note) return;
-					run('INSERT INTO shopping_items (id, list_id, position, checked, quantity, unit, food, note, aisle) VALUES (?,?,?,?,?,?,?,?,?)',
-						uid(), listId, pos, i.checked, i.quantity, i.unit, i.food, i.note, i.aisle);
-					p.shoppingItems++;
-				});
-			}
-		if (options.includePantry)
+		if (options.includeShopping) {
+			const { added, skipped } = importLists(hid, extras.shoppingLists ?? []);
+			p.shoppingItems += added;
+			here += skipped;
+		}
+		if (options.includePantry) {
+			const has = already(all<{ food: string; unit: string | null }>('SELECT food, unit FROM pantry_items WHERE household_id = ?', hid).map(pantryKey));
 			for (const i of extras.pantry ?? []) {
+				// What's here stays as it is: its amount has most likely been kept up here since.
+				if (has(pantryKey(i))) {
+					here++;
+					continue;
+				}
 				run('INSERT INTO pantry_items (id, food, quantity, unit, minimum_quantity, location, expires_on, note, household_id) VALUES (?,?,?,?,?,?,?,?,?)',
 					uid(), i.food, i.quantity, i.unit, i.minimumQuantity, i.location, i.expiresOn ? String(i.expiresOn).slice(0, 10) : null, i.note, hid);
 				p.pantry++;
 			}
+		}
 	});
 	const bits = [
 		options.includeMealPlan && `${p.mealPlan} meal-plan entries`,
 		options.includeShopping && `${p.shoppingItems} shopping items`,
 		options.includePantry && `${p.pantry} pantry items`
 	].filter(Boolean);
-	if (bits.length) log(importId, `✓ ${bits.join(', ')}`);
+	if (bits.length) log(importId, `✓ ${bits.join(', ')}${here ? ` (${here} already here)` : ''}`);
 	save(importId, p);
 }
 
-function findByExternal(ext: string, householdId: string): string | null {
-	const v = recipeWhere({ visibleTo: householdId });
-	return get<{ id: string }>(`SELECT r.id FROM recipes r WHERE r.external_id = ? AND ${v.sql}`, ext, ...v.params)?.id ?? null;
+/** The recipe with an id from another app, however that writes it; the very same spelling wins. */
+function byExternalId(ext: string, where: { sql: string; params: unknown[] }): string | null {
+	const forms = idForms(ext);
+	return get<{ id: string }>(
+		`SELECT r.id FROM recipes r WHERE r.external_id IN (${forms.map(() => '?').join(',')}) AND ${where.sql} ORDER BY r.external_id = ? DESC, r.created_at, r.rowid`, ...forms, ...where.params, ext
+	)?.id ?? null;
+}
+
+/** Counts what's already here by a key, so each imported row can be matched to one of them. True while there are any left. */
+function already(keys: string[]) {
+	const left = new Map<string, number>();
+	for (const k of keys) left.set(k, (left.get(k) ?? 0) + 1);
+	return (key: string) => {
+		const n = left.get(key) ?? 0;
+		if (n) left.set(key, n - 1);
+		return n > 0;
+	};
+}
+
+const pantryKey = (i: { food: string; unit: string | null }) => JSON.stringify([foodKey(i.food), unitKey(i.unit)]);
+const listKey = (i: { food: string | null; unit: string | null; note: string | null }) => JSON.stringify([i.food ? foodKey(i.food) : '', unitKey(i.unit), (i.note ?? '').trim().toLowerCase()]);
+
+/** Add lists to a household's. One of the same name gets the items it doesn't have, so an import can be run again. Returns how many items were added. */
+function importLists(householdId: string, lists: ImportedShoppingList[]): { added: number; skipped: number } {
+	const here = new Map<string, { id: string; has: (key: string) => boolean }>();
+	let [added, skipped] = [0, 0];
+	for (const l of lists) {
+		let list = here.get(l.name);
+		if (!list) {
+			// Earlier versions put a second import in a list of its own, called "… (imported)".
+			const same = all<{ id: string }>('SELECT id FROM shopping_lists WHERE household_id = ? AND name IN (?, ?) ORDER BY name = ? DESC, created_at, rowid', householdId, l.name, `${l.name} (imported)`, l.name).map((r) => r.id);
+			const items = same.flatMap((id) => all<{ food: string | null; unit: string | null; note: string | null }>('SELECT food, unit, note FROM shopping_items WHERE list_id = ?', id));
+			list = { id: same[0] ?? createList(householdId, l.name), has: already(items.map(listKey)) };
+			here.set(l.name, list);
+		}
+		let pos = get<{ p: number }>('SELECT coalesce(max(position), -1) + 1 AS p FROM shopping_items WHERE list_id = ?', list.id)!.p;
+		for (const i of l.items) {
+			if (!i.food && !i.note) continue;
+			if (list.has(listKey(i))) {
+				skipped++;
+				continue;
+			}
+			run('INSERT INTO shopping_items (id, list_id, position, checked, quantity, unit, food, note, aisle) VALUES (?,?,?,?,?,?,?,?,?)',
+				uid(), list.id, pos++, i.checked, i.quantity, i.unit, i.food, i.note, i.aisle);
+			added++;
+		}
+	}
+	return { added, skipped };
 }
 
 type ImportRow = { id: string; source: string; status: string; summary: string | null; log: string; created_by: string | null; created_at: string; finished_at: string | null };

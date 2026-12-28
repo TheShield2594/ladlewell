@@ -4,13 +4,35 @@ import { recipeWhere, type RecipeFilter } from './recipe-filter';
 import { addRecipeToList } from './shopping';
 import { keepRemoved, putBack } from './undo';
 import { emit } from './webhooks';
-import { isIsoDate, isoDate } from '$lib/format';
-import { repeatDates, type Repeat } from '$lib/repeat';
+import { isIsoDate, isRealDay, isoDate } from '$lib/format';
+import { isRepeat, repeatDates, type Repeat } from '$lib/repeat';
 import { MEALS, type Meal } from '$lib/types';
 
 /* ---------- the plan ---------- */
 
 export const isMeal = (m: unknown): m is Meal => (MEALS as readonly unknown[]).includes(m);
+
+/** When a meal is planned: its day and meal, and how it repeats, if it does. */
+export interface MealSlot { date: string; meal: Meal; repeat: { every: Repeat; until: string } | null }
+
+/** The slot in a form or an API call (dinner, once, unless it says otherwise), or which part of it isn't right. */
+export function readSlot(v: { date: unknown; meal: unknown; repeat: unknown; until: unknown }): MealSlot | { wrong: 'date' | 'meal' | 'repeat' | 'until' } {
+	const { date, repeat, until } = v;
+	const meal = v.meal ?? 'dinner';
+	if (!isRealDay(date)) return { wrong: 'date' };
+	if (!isMeal(meal)) return { wrong: 'meal' };
+	if (repeat == null) return { date, meal, repeat: null };
+	if (!isRepeat(repeat)) return { wrong: 'repeat' };
+	if (!isRealDay(until) || until < date) return { wrong: 'until' };
+	return { date, meal, repeat: { every: repeat, until } };
+}
+
+/** The slot a plan form asks for; "Just once" sends an empty repeat. */
+export const slotFromForm = (f: FormData) => readSlot({ date: f.get('date'), meal: f.get('meal'), repeat: f.get('repeat') || null, until: f.get('until') });
+
+/** Plan a meal in a slot, as often as it repeats. */
+export const planMeal = (householdId: string, userId: string, { date, meal, repeat }: MealSlot, m: Omit<NewMeal, 'date' | 'meal'>) =>
+	repeat ? addRepeatingMeal(householdId, userId, { ...m, date, meal }, repeat.every, repeat.until) : { id: addMeal(householdId, userId, { ...m, date, meal }), count: 1 };
 
 /** A planned meal: a recipe (with its scale) or a free-text title such as "Leftovers". */
 export interface PlannedMeal {
