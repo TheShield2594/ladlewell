@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -43,6 +43,16 @@ describe('smaller versions of photos', () => {
 		await sizedPhoto(name, 480);
 		removeImage(name);
 		expect(kept().filter((f) => f.startsWith(name))).toEqual([]);
+		// Removed while a smaller version was being made, or by a restore that knows nothing of them
+		const quick = storeImage('quick', await photo(601, 400))!;
+		const making = sizedPhoto(quick, 480);
+		removeImage(quick);
+		await making;
+		expect(kept().filter((f) => f.startsWith(quick))).toEqual([]);
+		const restored = storeImage('restored', await photo(602, 400))!;
+		await sizedPhoto(restored, 480);
+		rmSync(join(IMAGE_DIR, restored));
+		await expect(ask(restored, '480')).rejects.toMatchObject({ status: 404 });
 		writeFileSync(join(SIZES_DIR, 'lost-1.jpg.480.webp'), 'x');
 		cleanOrphans();
 		expect(kept()).not.toContain('lost-1.jpg.480.webp');

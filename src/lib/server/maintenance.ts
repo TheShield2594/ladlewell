@@ -4,7 +4,8 @@ import { all, db, DATA_DIR, IMAGE_DIR, run } from './db';
 import { ASSET_DIR } from './assets';
 import { cleanSizes, SIZES_DIR } from './photo-sizes';
 
-const dirSize = (dir: string) => (existsSync(dir) ? readdirSync(dir).reduce((n, f) => n + statSync(join(dir, f)).size, 0) : 0);
+// A file may go between listing and measuring it, as photos' smaller versions do while they're written.
+const dirSize = (dir: string) => (existsSync(dir) ? readdirSync(dir).reduce((n, f) => n + (statSync(join(dir, f), { throwIfNoEntry: false })?.size ?? 0), 0) : 0);
 
 function orphans() {
 	const usedImages = new Set(all<{ f: string }>('SELECT image AS f FROM recipes WHERE image IS NOT NULL UNION SELECT image FROM journal WHERE image IS NOT NULL UNION SELECT avatar FROM users WHERE avatar IS NOT NULL').map((r) => r.f));

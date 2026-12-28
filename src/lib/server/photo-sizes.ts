@@ -64,7 +64,7 @@ async function make(name: string, width: PhotoWidth, format: Format): Promise<Bu
 			img.resize({ width, withoutEnlargement: true });
 			const bytes = await (format === 'jpg' ? img.flatten({ background: '#fff' }).jpeg({ quality: 82 }) : img.webp({ quality: 78 })).toBuffer();
 			// Kept only while the photo is still there: it may have been removed meanwhile. A full disk only means making it again.
-			if (existsSync(original)) await keep(sizedName(name, width, format), bytes).catch(() => {});
+			if (existsSync(original)) await keep(original, sizedName(name, width, format), bytes).catch(() => {});
 			return bytes;
 		} catch {
 			return null; // not a photo sharp can read
@@ -73,12 +73,14 @@ async function make(name: string, width: PhotoWidth, format: Format): Promise<Bu
 }
 
 /** Written under another name first, so nobody reads half a file. */
-async function keep(file: string, bytes: Buffer) {
+async function keep(original: string, file: string, bytes: Buffer) {
 	mkdirSync(SIZES_DIR, { recursive: true });
 	const tmp = join(SIZES_DIR, `${crypto.randomUUID()}.tmp`);
 	try {
 		await writeFile(tmp, bytes);
 		await rename(tmp, join(SIZES_DIR, file));
+		// Removed while this was being written: its smaller versions were cleared before this one arrived.
+		if (!existsSync(original)) rmSync(join(SIZES_DIR, file), { force: true });
 	} finally {
 		rmSync(tmp, { force: true });
 	}
@@ -86,6 +88,8 @@ async function keep(file: string, bytes: Buffer) {
 
 /** A stored photo at most `width` pixels wide, or null when it can't be resized (the original is what there is). */
 export async function sizedPhoto(name: string, width: PhotoWidth, format: Format = 'webp'): Promise<Buffer | null> {
+	// A smaller version never outlives its photo, however that went (a restored backup may not have it).
+	if (!existsSync(join(IMAGE_DIR, name))) return null;
 	const file = sizedName(name, width, format);
 	const kept = await readFile(join(SIZES_DIR, file)).catch(() => null);
 	if (kept) return kept;

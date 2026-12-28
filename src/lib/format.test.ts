@@ -61,6 +61,12 @@ describe('findTimer in other languages', async () => {
 		['Cuire 1 h 30 min', 5400],
 		['Cuire 1 h', 3600],
 		['Cuire 1 h 30 g de beurre', 3600],
+		['Cuire 1 h 30 grammes de beurre', 3600],
+		['Cuire 1 h à 2 heures', 7200],
+		['Cuire 1h30 à 2 heures', 7200],
+		['Cuire 1h30-2h', 7200],
+		['bake 45 minutes to 1 hour', 3600],
+		['rest 1 hour to 10 minutes before serving', 3600],
 		['add 1/2 cup water, then simmer 20 minutes', 1200],
 		['cut into 1/2-inch pieces', null],
 		['use a 9 inch pan', null]

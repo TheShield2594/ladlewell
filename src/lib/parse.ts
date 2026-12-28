@@ -149,8 +149,9 @@ const SEC = 'seconds?|secs?|sekunden?|segundos?|secondes?|secondi|seconden|sekun
 const CJK = '時間|小时|小時|個小時|分钟|分鐘|分間|分|秒';
 const UNIT_KIND = (u: string) => (new RegExp(`^(?:${HOUR}|h|時間|小时|小時|個小時)$`, 'iu').test(u) ? 3600 : new RegExp(`^(?:${SEC}|秒)$`, 'iu').test(u) ? 1 : 60);
 
+const AMOUNT = 'g|gr|kg|mg|ml|cl|dl|l|oz|lbs?|tsp|tbsp|cups?|(?:kilo|milli)?gram(?:s|me|mes|m|mi|mo|mos|os|o|i)?|kilos?|(?:milli|centi|d[eé]ci)?lit(?:er|re|ro|ri)s?|cuill[eè]res?|tasses?';
 // "1h30", and "1 h 30" unless the 30 has a unit of its own ("1 h 30 min", "1 h 30 g").
-const HOUR_MINUTES = new RegExp(`(\\d)(\\s?)h\\2([0-5]\\d)(?![\\d.,/]*\\d|\\p{L}|\\s*[-‐‑–]?\\s*(?:°|%|(?:${MIN}|${SEC}|min|m|s|g|kg|mg|ml|cl|dl|l)(?!\\p{L})))`, 'giu');
+const HOUR_MINUTES = new RegExp(`(\\d)(\\s?)h\\2([0-5]\\d)(?![\\d.,/]*\\d|\\p{L}|\\s*[-‐‑–]?\\s*(?:°|%|(?:${MIN}|${SEC}|m|s|${AMOUNT})(?!\\p{L})))`, 'giu');
 
 /** Fractions as decimals ("1 1/2", "1-1/2" and "1½" → "1.5") and "1h30" spelled out, so times read as plain numbers. */
 function plainTimes(text: string): string {
@@ -168,14 +169,17 @@ function plainTimes(text: string): string {
 export function findTimer(instruction: string): number | null {
 	const text = plainTimes(instruction);
 	const unit = String.raw`(\d+(?:[.,]\d+)?)(?:\s*[-‐‑]?\s*(?:-|–|to|bis|a|à|tot|do|til|till|és|до|～|~)\s*(\d+(?:[.,]\d+)?))?\s*[-‐‑]?\s*((?:${HOUR}|h|${MIN}|${SEC})(?![\p{L}])|${CJK})`;
-	const m = text.match(new RegExp(`${unit}(?:\\s*(?:and|und|y|et|e|en|i|a|og|och|és|і|и|,)?\\s*${unit})*`, 'iu'));
+	const time = `${unit}(?:\\s*(?:and|und|y|et|e|en|i|a|og|och|és|і|и|,)?\\s*${unit})*`;
+	const m = text.match(new RegExp(time, 'iu'));
 	if (!m) return null;
-	let total = 0;
-	for (const part of m[0].matchAll(new RegExp(unit, 'giu'))) {
-		const n = parseFloat((part[2] ?? part[1]).replace(',', '.'));
-		total += n * UNIT_KIND(part[3]);
-	}
-	return Math.round(total) || null;
+	const seconds = (s: string) => {
+		let total = 0;
+		for (const part of s.matchAll(new RegExp(unit, 'giu'))) total += parseFloat((part[2] ?? part[1]).replace(',', '.')) * UNIT_KIND(part[3]);
+		return total;
+	};
+	// A range with a unit on both sides ("1 h à 2 heures", "45 minutes to 1 hour") counts as its longer end, as "10 to 12 minutes" does.
+	const end = text.slice(m.index! + m[0].length).match(new RegExp(`^(?:[-–]|\\s*(?:to|bis|à|tot|do|til|till|до|～|~)\\s*)(${time})`, 'iu'));
+	return Math.round(Math.max(seconds(m[0]), end ? seconds(end[1]) : 0)) || null;
 }
 
 /** Strip HTML tags and decode the handful of entities recipe sites love. */
