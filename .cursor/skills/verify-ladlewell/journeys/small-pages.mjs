@@ -67,6 +67,7 @@ export default async ({ page, step, shot, save, expect, url }) => {
   await de.locator('select[name="locale"]').selectOption('fr');
   await de.getByRole('link', { name: 'Recettes' }).first().waitFor();
   save('german-console', errors);
-  expect(!errors.some((e) => /hydrat|mismatch|TypeError/i.test(e)), 'nothing went wrong on the way');
+  // Svelte's own warnings name hydration. Chromium's "service worker resource mismatch" only says a preload wasn't used.
+  expect(!errors.some((e) => /hydrat|TypeError/i.test(e)), 'nothing went wrong on the way');
   await german.close();
 };
