@@ -24,7 +24,7 @@ setHouseholdPreferences('friend', { ...householdPreferences('friend'), separateL
 const save = (name: string, userId: string, tags: string[] = []) =>
 	recipes.saveRecipe({ name, tags, ingredients: [{ food: 'leek' }], steps: [] }, { userId }).id;
 const home = save('Home pie', ana, ['pie']);
-const next = save('Next door stew', ned);
+save('Next door stew', ned);
 const friend = save('Friend curry', fay, ['secret']);
 const names = (userId: string) => recipes.listRecipes(userId).items.map((r) => r.name).sort();
 const locals = (id: string, householdId: string, isAdmin = false) => ({ user: { id, householdId, isAdmin }, locale: 'en' }) as unknown as App.Locals;

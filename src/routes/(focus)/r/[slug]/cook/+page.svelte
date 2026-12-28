@@ -95,7 +95,7 @@
 			units = (localStorage.getItem('units') as UnitSystem) || 'original';
 			size = Math.min(SIZES.length - 1, Math.max(0, Number(localStorage.getItem('cookText')) || 0));
 		} catch { /* private mode: as written */ }
-		const lock = async () => { try { wake = await (navigator as any).wakeLock?.request('screen'); } catch {} };
+		const lock = async () => { try { wake = await (navigator as any).wakeLock?.request('screen'); } catch { /* the screen may go dark, then */ } };
 		lock();
 		const vis = () => { if (document.visibilityState === 'visible') lock(); };
 		document.addEventListener('visibilitychange', vis);

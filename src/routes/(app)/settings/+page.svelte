@@ -74,6 +74,7 @@
 		{:else if form?.totpSetup}
 			<p class="muted">{t('Scan this with an authenticator app (such as 2FAS, Aegis, Google Authenticator or your password manager), then type the code it shows.')}</p>
 			<div class="setup">
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -- an SVG the server draws -->
 				<a class="qr" href={form.totpSetup.url} aria-label={t('Open in an authenticator app on this device')}>{@html form.totpSetup.qr}</a>
 				<div class="stack" style="gap:8px">
 					<span class="small muted">{t('Or enter this key by hand:')}</span>

@@ -36,8 +36,8 @@ function fakeServer(opts: { starttls?: { key: string; cert: string }; auth?: 'PL
 					continue;
 				}
 				log.push(line);
-				if (loginStep === 1) (loginStep = 2), say('334 UGFzc3dvcmQ6');
-				else if (loginStep === 2) (loginStep = 0), say('235 ok');
+				if (loginStep === 1) { loginStep = 2; say('334 UGFzc3dvcmQ6'); }
+				else if (loginStep === 2) { loginStep = 0; say('235 ok'); }
 				else if (line.startsWith('EHLO')) ehlo(secure);
 				else if (line === 'STARTTLS' && opts.starttls) {
 					say('220 go');
@@ -47,9 +47,9 @@ function fakeServer(opts: { starttls?: { key: string; cert: string }; auth?: 'PL
 					secure = true;
 					t.on('data', onData);
 				} else if (line.startsWith('AUTH PLAIN')) say('235 ok');
-				else if (line === 'AUTH LOGIN') (loginStep = 1), say('334 VXNlcm5hbWU6');
-				else if (line === 'DATA') (inData = true), say('354 go');
-				else if (line === 'QUIT') say('221 bye'), sock.end();
+				else if (line === 'AUTH LOGIN') { loginStep = 1; say('334 VXNlcm5hbWU6'); }
+				else if (line === 'DATA') { inData = true; say('354 go'); }
+				else if (line === 'QUIT') { say('221 bye'); sock.end(); }
 				else say('250 ok');
 			}
 		};

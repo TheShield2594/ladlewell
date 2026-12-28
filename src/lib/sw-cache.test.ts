@@ -91,13 +91,13 @@ describe('putIfCurrent', () => {
 	}
 	it('writes when nothing was cleared', async () => {
 		const c = fakeCache(1);
-		let gen = 0;
+		const gen = 0;
 		expect(await putIfCurrent(c, '/offline', new Response('a'), 0, () => gen)).toBe(true);
 		expect(c.store.has('/offline')).toBe(true);
 	});
 	it('does not write a response fetched before a clear', async () => {
 		const c = fakeCache(1);
-		let gen = 1;
+		const gen = 1;
 		expect(await putIfCurrent(c, '/offline', new Response('a'), 0, () => gen)).toBe(false);
 		expect(c.store.has('/offline')).toBe(false);
 	});
@@ -139,7 +139,7 @@ describe('cacheWrites', () => {
 	});
 	it('reads don\'t wait for writes made since the clear', async () => {
 		const c = slowCache();
-		let gen = 1;
+		const gen = 1;
 		const writes = cacheWrites(() => gen);
 		const write = writes.put(c, '/offline', new Response('current'), 1);
 		let settled = false;

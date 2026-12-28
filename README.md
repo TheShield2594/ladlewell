@@ -69,7 +69,7 @@ Needs Node 22.13 or newer. It uses the built-in `node:sqlite`; the only native d
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # importer and parser tests
+npm test           # unit and route tests
 npm run check      # type-check
 ```
 
@@ -144,3 +144,9 @@ The palette is ink `#111010`, cream `#FFFAEF` and blush `#F5E2D4`, with a single
 SvelteKit 2 + Svelte 5, Node's built-in SQLite, no ORM, sharp for resizing photos, and fflate for archives. It ships as one small Node server.
 
 See [PARITY.md](PARITY.md) for how this compares, feature by feature, with the Mealie fork it replaces.
+
+## Contributing and license
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to set up, test and propose a change, and [SECURITY.md](SECURITY.md) for reporting a security problem.
+
+Ladlewell is free software under the [GNU Affero General Public License](LICENSE), version 3 or later. If you run a changed version for other people, offer them its source.

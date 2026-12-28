@@ -24,7 +24,7 @@ const recipes = [
 		description: 'Filet mignon is one of the most beautiful and tender beef steaks. Cooked sous vide, it is juicy and soft with perfect doneness from edge to edge.',
 		cats: ['Dinner'], tags: ['Sous vide', 'Date night'],
 		ing: [['Steak', 1, null, 'beef filet mignon', ''], [null, 0, null, 'salt', 'to taste'], [null, 0, null, 'black pepper', 'to taste'], [null, 2, 'clove', 'garlic', 'crushed'], [null, 2, null, 'rosemary sprigs', ''],
-			['Potatoes', 500, 'gram', 'baby potatoes', 'halved'], [null, 2, 'tablespoon', 'olive oil', ''], [null, 'raw', '30 g butter'], ],
+			['Potatoes', 500, 'gram', 'baby potatoes', 'halved'], [null, 2, 'tablespoon', 'olive oil', ''], [null, 'raw', '30 g butter'] ],
 		steps: [['', 'Heat the water bath to 54°C.'], ['', 'Season the steak, add garlic and rosemary, and vacuum seal the bag.'], ['', 'Cook in the water bath for 1 hour 30 minutes.'], ['', 'Meanwhile roast the potatoes with olive oil at 220°C for 35 minutes.'], ['Finish', 'Pat the steak very dry and sear in a smoking-hot pan with butter, 45 seconds a side.'], ['', 'Rest for 2 minutes, slice and serve.']],
 		notes: [['Tip', 'Dry the steak thoroughly; a wet surface will not brown.']], rating: 5, fav: true
 	},

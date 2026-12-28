@@ -28,6 +28,8 @@ ENV NODE_ENV=production \
 COPY --from=build /app/build ./build
 COPY --from=build /app/node_modules ./node_modules
 COPY package.json ./
+# A new volume takes its owner from here; made by Docker it would be root's, and the app couldn't write to it.
+RUN mkdir /data && chown node:node /data
 VOLUME /data
 EXPOSE 3000
 # /healthz answers once the server is up and its database reads; busybox wget is in the base image.

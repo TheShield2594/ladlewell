@@ -82,4 +82,3 @@ export function householdSummaries(viewer: { isAdmin: boolean; householdId: stri
 		 (SELECT count(*) FROM shopping_lists WHERE household_id = h.id) AS lists FROM households h ${s.where && `WHERE ${s.where}`} ORDER BY h.created_at`, ...s.params
 	);
 }
-

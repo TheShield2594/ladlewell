@@ -32,6 +32,8 @@
 
 	const clock = localToday(untrack(() => today));
 	/** The day picked in "I made this"; the hidden offset goes with it, so the entry lands on that day here. */
+	// Not a $derived, which the server would fill in with its own day.
+	// eslint-disable-next-line svelte/prefer-writable-derived
 	let madeDay = $state('');
 	$effect(() => { madeDay = open ? clock.value : ''; });
 	const pantryAmount = (q: number | null, unit: string | null) => (q == null ? '' : [formatQuantity(q), unit].filter(Boolean).join(' '));

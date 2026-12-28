@@ -89,7 +89,7 @@ describe('moving to another server with the export', () => {
 		await load(bytes, 'update');
 		expect(kitchen()).toEqual(before);
 		await load(bytes, 'copy');
-		expect(get<{ n: number }>("SELECT count(*) AS n FROM journal")!.n).toBe(4);
+		expect(get<{ n: number }>('SELECT count(*) AS n FROM journal')!.n).toBe(4);
 	});
 
 	it('leaves the journal and the household out of some recipes sent on', async () => {

@@ -24,6 +24,7 @@ export function parseJsonLd(raw: string): unknown {
 	} catch (e) {
 		const escaped = (c: string) => JSON.stringify(c).slice(1, -1);
 		const fixed = src.replace(/"[^"\\]*(?:\\[\s\S][^"\\]*)*"/g, (s) =>
+			// eslint-disable-next-line no-control-regex
 			s.replace(/\\([\s\S])|[\u0000-\u001f]/g, (m, next?: string) => (next === undefined ? escaped(m) : next < ' ' ? escaped(next) : m))
 		);
 		if (fixed === src) throw e;

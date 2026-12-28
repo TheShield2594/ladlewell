@@ -35,13 +35,45 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: The tag is the version in package.json
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::The tag is $TAG, but package.json says $version."
+            exit 1
+          fi
       - run: npm ci
+      - run: npm run lint
       - run: npm run check
       - run: npm test
       - run: node scripts/i18n.mjs --check
 
+  # The same journeys as in ci.yml, on the tagged commit.
+  journeys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright and Chromium
+        run: |
+          npm install -g playwright@1.63.0
+          npx -y playwright@1.63.0 install --with-deps chromium
+          echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
+      - name: Run journeys
+        run: .cursor/skills/verify-ladlewell/scripts/run-journeys.sh
+
   image:
-    needs: test
+    needs: [test, journeys]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:

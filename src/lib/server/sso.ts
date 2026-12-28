@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { get, run } from './db';
 import { env, envFlag } from './json';
 import { createUser, userCount } from './auth';
-import { siteSettings } from './settings';
 
 /* Sign-in with an identity provider (OIDC) or a directory (LDAP).
    Settings use the same environment variable names as Mealie, so an existing setup carries over. */

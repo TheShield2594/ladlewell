@@ -1,5 +1,5 @@
 // Tags in other scripts stay apart and their chips find their recipes; the PDF keeps Cyrillic and the page says when it can't.
-export default async ({ page, api, shot, expect }) => {
+export default async ({ page, shot, expect }) => {
   const add = (body) => page.request.post(new URL('/api/recipes', page.url()).href, { data: { steps: ['Готувати.'], ...body } }).then((r) => r.json());
   await page.goto('/');
   const soup = await add({ name: 'Борщ', ingredients: ['буряк'], tags: ['суп', 'Crème brûlée'] });
