@@ -24,6 +24,8 @@ export interface OfflineQueueOpts {
 	onDrained?: () => void | Promise<void>;
 	/** Called when the server turned the ops down for good (the list is gone, say) and they were dropped. */
 	onRefused?: (status: number) => void | Promise<void>;
+	/** Called when the server took the ops, but had already forgotten items that an Undo among them asked for. */
+	onGone?: (ids: string[]) => void;
 }
 
 /** The most ops the server takes in one request. */
@@ -175,10 +177,12 @@ export function offlineQueue(opts: OfflineQueueOpts) {
 					}
 					// Sent on to a sign-in page, it reached no list.
 					if (!res.ok || res.redirected) return;
-					const at = (await res.json().catch(() => null))?.at;
+					const { at, gone } = (await res.json().catch(() => null)) ?? {};
+					const lost: string[] = Array.isArray(gone) ? gone : [];
 					// Ops queued while the POST was in flight sit after the ones just sent, so keep those.
 					const left = shift(id, batch);
-					if (typeof at === 'number') remember(id, { at, ops: batch });
+					if (typeof at === 'number') remember(id, { at, ops: batch.filter((o) => !(o.op === 'restore' && lost.includes(o.id))) });
+					if (lost.length) opts.onGone?.(lost);
 					if (!current()) continue;
 					report(left);
 					opts.onOnline?.(true);
@@ -218,7 +222,7 @@ export function offlineQueue(opts: OfflineQueueOpts) {
 }
 
 /** Send what this person left waiting, on every list, whichever page is open. */
-export async function sendQueues(user: string, opts: { store?: QueueStore & { length: number; key(n: number): string | null }; fetch?: typeof fetch; onRefused?: (status: number) => void } = {}): Promise<void> {
+export async function sendQueues(user: string, opts: { store?: QueueStore & { length: number; key(n: number): string | null }; fetch?: typeof fetch; onRefused?: (status: number) => void; onGone?: (ids: string[]) => void } = {}): Promise<void> {
 	const store = opts.store ?? localStorage;
 	const own = `:${user}`;
 	const ids = Array.from({ length: store.length }, (_, n) => store.key(n) ?? '').filter((k) => k.startsWith(QUEUE) && k.endsWith(own)).map((k) => k.slice(QUEUE.length, -own.length));

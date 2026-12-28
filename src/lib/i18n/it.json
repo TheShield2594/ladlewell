@@ -1258,7 +1258,6 @@
 	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Invio non riuscito. Controlla la connessione e riprova; quello che hai scritto è ancora qui.",
 	"The backup couldn’t be made: {message}": "Impossibile creare il backup: {message}",
 	"Leave without saving? What you typed will be lost.": "Uscire senza salvare? Quello che hai scritto andrà perso.",
-	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Qualcun altro ha salvato questa ricetta mentre la modificavi. Se salvi di nuovo, la tua versione sostituirà la sua.",
 	"Save anyway": "Salva comunque",
 	"Open their version": "Apri l’altra versione",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Non è stato possibile salvare alcune modifiche a una lista della spesa. Potrebbe essere stata eliminata.",
@@ -1271,5 +1270,19 @@
 	"{site} meal plan": "{site}: piano dei pasti",
 	"Ready in {n} min": "Pronto in {n} min",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "Nel PDF mancheranno alcune lettere, perché il suo carattere non le include.",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "L’esportazione porta su un altro server le ricette con foto e allegati, i diari, il piano dei pasti, le liste della spesa, la dispensa e i ricettari. Le ricette nel cestino, i dati di alimenti e unità, le regole del piano, i link di condivisione e le valutazioni degli altri restano fuori; un backup conserva tutto."
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "L’esportazione porta su un altro server le ricette con foto e allegati, i diari, il piano dei pasti, le liste della spesa, la dispensa e i ricettari. Le ricette nel cestino, i dati di alimenti e unità, le regole del piano, i link di condivisione e le valutazioni degli altri restano fuori; un backup conserva tutto.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours; theirs stays in the recipe’s edit history.": "Qualcun altro ha salvato questa ricetta mentre la modificavi. Se salvi di nuovo, la tua versione sostituirà la sua. La sua resta nella cronologia delle modifiche della ricetta.",
+	"Edit history": "Cronologia delle modifiche",
+	"That version isn’t kept any more.": "Quella versione non è più conservata.",
+	"Details": "Dettagli",
+	"The last {n} versions of this recipe are kept. Restoring one counts as an edit too, so you can go back again. Settings, ratings, the journal and attachments stay as they are.": "Vengono conservate le ultime {n} versioni di questa ricetta. Anche ripristinarne una conta come modifica, quindi puoi tornare indietro. Impostazioni, valutazioni, diario e allegati restano come sono.",
+	"Before the edit by {name} on {date}": "Prima della modifica di {name} del {date}",
+	"Before the edit on {date}": "Prima della modifica del {date}",
+	"Different from now: {what}": "Diverso da ora: {what}",
+	"Show this version": "Mostra questa versione",
+	"No earlier versions yet. Each time this recipe is edited, the version before the edit is kept here.": "Ancora nessuna versione precedente. A ogni modifica di questa ricetta, la versione precedente viene conservata qui.",
+	"A restore couldn’t be applied, so nothing was changed: {message}": "Non è stato possibile applicare un ripristino, quindi non è cambiato nulla: {message}",
+	"Dismiss": "Ignora",
+	"The last backup failed on {date}: {message}": "L’ultimo backup non è riuscito il {date}: {message}",
+	"What failed last time": "Cosa non è riuscito l’ultima volta"
 }

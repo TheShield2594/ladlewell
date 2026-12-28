@@ -1258,7 +1258,6 @@
 	"That didn’t go through. Check your connection and try again; what you entered is still here.": "No se ha podido enviar. Comprueba tu conexión e inténtalo de nuevo; lo que escribiste sigue aquí.",
 	"The backup couldn’t be made: {message}": "No se ha podido crear la copia de seguridad: {message}",
 	"Leave without saving? What you typed will be lost.": "¿Salir sin guardar? Se perderá lo que has escrito.",
-	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Otra persona ha guardado esta receta mientras la editabas. Si vuelves a guardar, tu versión sustituirá a la suya.",
 	"Save anyway": "Guardar de todos modos",
 	"Open their version": "Abrir la otra versión",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "No se pudieron guardar algunos cambios en una lista de la compra. Puede que se haya eliminado.",
@@ -1271,5 +1270,19 @@
 	"{site} meal plan": "{site}: plan de comidas",
 	"Ready in {n} min": "Listo en {n} min",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "El PDF omitirá algunas letras porque su fuente no las tiene.",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "La exportación lleva a otro servidor las recetas con fotos y adjuntos, los diarios, el plan de comidas, las listas de la compra, la despensa y los recetarios. Las recetas de la papelera, los datos de alimentos y unidades, las reglas del plan, los enlaces para compartir y las valoraciones de otras personas no se incluyen; una copia de seguridad lo guarda todo."
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "La exportación lleva a otro servidor las recetas con fotos y adjuntos, los diarios, el plan de comidas, las listas de la compra, la despensa y los recetarios. Las recetas de la papelera, los datos de alimentos y unidades, las reglas del plan, los enlaces para compartir y las valoraciones de otras personas no se incluyen; una copia de seguridad lo guarda todo.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours; theirs stays in the recipe’s edit history.": "Otra persona ha guardado esta receta mientras la editabas. Si vuelves a guardar, tu versión sustituirá a la suya. La suya queda en el historial de cambios de la receta.",
+	"Edit history": "Historial de cambios",
+	"That version isn’t kept any more.": "Esa versión ya no se conserva.",
+	"Details": "Detalles",
+	"The last {n} versions of this recipe are kept. Restoring one counts as an edit too, so you can go back again. Settings, ratings, the journal and attachments stay as they are.": "Se conservan las últimas {n} versiones de esta receta. Restaurar una también cuenta como un cambio, así que puedes volver atrás. Los ajustes, las valoraciones, el diario y los adjuntos se quedan como están.",
+	"Before the edit by {name} on {date}": "Antes del cambio de {name} del {date}",
+	"Before the edit on {date}": "Antes del cambio del {date}",
+	"Different from now: {what}": "Distinto de ahora: {what}",
+	"Show this version": "Mostrar esta versión",
+	"No earlier versions yet. Each time this recipe is edited, the version before the edit is kept here.": "Aún no hay versiones anteriores. Cada vez que se edita esta receta, la versión previa se guarda aquí.",
+	"A restore couldn’t be applied, so nothing was changed: {message}": "No se pudo aplicar una restauración, así que no se cambió nada: {message}",
+	"Dismiss": "Descartar",
+	"The last backup failed on {date}: {message}": "La última copia de seguridad falló el {date}: {message}",
+	"What failed last time": "Lo que falló la última vez"
 }

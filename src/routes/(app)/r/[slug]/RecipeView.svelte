@@ -139,6 +139,7 @@
 			<div class="menu card phone-sheet" role="dialog" aria-label={t('More')} use:overlay={{ onclose: closePanel, phoneOnly: true, swipe: true }}>
 				{#if data.canEdit}<a href="/r/{r.slug}/edit"><Icon name="edit" size={18} /> {t('Edit')}</a>{/if}
 				{#if data.canEdit && r.ingredients.length}<a href="/r/{r.slug}/ingredients"><Icon name="list" size={18} /> {t('Parse & link ingredients')}</a>{/if}
+				{#if data.canEdit && data.edited}<a href="/r/{r.slug}/history"><Icon name="clock" size={18} /> {t('Edit history')}</a>{/if}
 				<form method="POST" action="?/duplicate" use:enhance><button><Icon name="plus" size={18} /> {t('Duplicate')}</button></form>
 				<button onclick={() => print()}><Icon name="book" size={18} /> {t('Print')}</button>
 				<a href="/r/{r.slug}/pdf" download data-sveltekit-reload><Icon name="download" size={18} /> {t('Download PDF')}</a>

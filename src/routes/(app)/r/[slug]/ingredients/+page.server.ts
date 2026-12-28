@@ -32,7 +32,7 @@ export const actions = {
 			const l = body.links[n];
 			return { ...s, ingredients: Array.isArray(l) ? l.filter((k) => Number.isInteger(k) && k >= 0 && k < ingredients.length) : null };
 		});
-		const { slug } = saveRecipe({ ...r, ingredients, steps }, { id: r.id });
+		const { slug } = saveRecipe({ ...r, ingredients, steps }, { id: r.id, userId: locals.user!.id });
 		emitRecipe('recipe.updated', r.householdId, { slug, name: r.name });
 		throw redirect(303, `/r/${slug}`);
 	},

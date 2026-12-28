@@ -86,7 +86,7 @@
 	$effect(() => {
 		if (!sender) return;
 		const user = sender;
-		const send = () => void sendQueues(user, { onRefused: () => formAlert.say(t('Some changes to a shopping list couldn’t be saved. It may have been deleted.')) }).catch(() => {});
+		const send = () => void sendQueues(user, { onRefused: () => formAlert.say(t('Some changes to a shopping list couldn’t be saved. It may have been deleted.')), onGone: () => formAlert.say(t('That can’t be undone any more.')) }).catch(() => {});
 		send();
 		addEventListener('online', send);
 		// A phone says it's online before it is, and a weak signal never says so at all.

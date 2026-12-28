@@ -2,6 +2,7 @@ import { currency, recipeEstimate } from '$lib/server/costing';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { applySwitches, canEdit, duplicateRecipe, recipeSwitches, recipesUsing, setShared, trashRecipe, setUserRecipe, shareToken } from '$lib/server/recipes';
 import { recipeFor } from '$lib/server/recipe-access';
+import { hasVersions } from '$lib/server/recipe-history';
 import { addEntry, deleteEntry, markMade, recipeJournal, updateEntry } from '$lib/server/journal';
 import { storeImage } from '$lib/server/images';
 import { addRecipeAsset, recipeAssets, removeRecipeAsset } from '$lib/server/assets';
@@ -23,6 +24,7 @@ export const load = ({ params, locals }) => {
 	// A POST action's address stays on the server: the page only gets its label.
 	const actions = recipeActions().map((a) => ({ key: actionKey(a), label: a.label, type: a.type, url: a.type === 'link' ? fillUrl(a.url, recipe) : null }));
 	return {
+		edited: hasVersions(recipe.id),
 		recipe, journal, assets, usedIn, actions, lists: lists(locals.user!.householdId), today: isoDate(new Date()), share: shareToken(recipe.id),
 		switches: recipeSwitches(recipe),
 		canEdit: canEdit(recipe, locals.user!),

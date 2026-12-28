@@ -19,7 +19,7 @@ export async function handleRecipeForm(request: Request, opts: { id?: string; us
 	// between: say so, with the version there is now, and a second save that names that one goes through.
 	const from = f.get('updatedAt');
 	const now = opts.id && from ? get<{ updated_at: string }>('SELECT updated_at FROM recipes WHERE id = ?', opts.id)?.updated_at : null;
-	if (now && now !== from) return fail(409, { conflict: now, error: translate(opts.locale, 'Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.') });
+	if (now && now !== from) return fail(409, { conflict: now, error: translate(opts.locale, 'Someone else saved this recipe while you were editing it. Saving again replaces their version with yours; theirs stays in the recipe’s edit history.') });
 	const { id, slug } = saveRecipe(draft, { id: opts.id, userId: opts.userId, importSource: opts.id ? undefined : String(f.get('source') || '') || null });
 
 	const file = f.get('image');

@@ -77,7 +77,7 @@ describe('shopping list operations', () => {
 			{ op: 'add', id: 'x1', text: '2 lemons' },
 			{ op: 'add', id: 'x1', text: '2 lemons' },
 			{ op: 'add', id: 'x2', text: 'bread' }
-		])).toBe(2);
+		]).applied).toBe(2);
 		expect(all('SELECT id, quantity, food, position FROM shopping_items WHERE list_id = ? ORDER BY position', 'ops')).toEqual([
 			{ id: 'x1', quantity: 2, food: 'lemons', position: 1 },
 			{ id: 'x2', quantity: null, food: 'bread', position: 2 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -9,11 +9,76 @@ const dir = mkdtempSync(join(tmpdir(), 'ladlewell-test-'));
 process.env.LADLEWELL_DATA = dir;
 process.env.LADLEWELL_DB = join(dir, 'test.db');
 delete process.env.AI_API_KEY;
-const { db, MIGRATIONS, applyMigration } = await import('./db');
+const { db, MIGRATIONS, applyMigration, openDatabase } = await import('./db');
 
 describe('migrations', () => {
 	it('opens a fresh database at the newest version', () => {
 		expect((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(MIGRATIONS.length);
+	});
+
+	/** A database as version `v` left it. */
+	const at = (file: string, v: number) => {
+		const old = new DatabaseSync(file);
+		for (const m of MIGRATIONS.slice(0, v)) applyMigration(old, m);
+		old.exec(`PRAGMA user_version = ${v}`);
+		return old;
+	};
+	const versionOf = (d: DatabaseSync) => (d.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+
+	it('copies an older database before upgrading it, and keeps the last three copies', () => {
+		const copies = join(dir, 'copies');
+		const file = join(dir, 'older.db');
+		const old = at(file, 22);
+		old.exec("INSERT INTO settings (key, value) VALUES ('site:name', '\"Home\"')");
+		old.close();
+		openDatabase(file, copies).close();
+		expect(readdirSync(copies)).toEqual(['ladlewell-before-upgrade-from-22.db']);
+		const copy = new DatabaseSync(join(copies, 'ladlewell-before-upgrade-from-22.db'));
+		expect(versionOf(copy)).toBe(22);
+		expect(copy.prepare('SELECT value FROM settings').get()).toEqual({ value: '"Home"' });
+		copy.close();
+		// Opened again there's nothing to upgrade, so nothing to copy; nor is there with a new database.
+		openDatabase(file, join(dir, 'none')).close();
+		openDatabase(join(dir, 'fresh.db'), join(dir, 'none')).close();
+		expect(readdirSync(dir)).not.toContain('none');
+		for (const v of [19, 20, 21]) {
+			at(join(dir, `v${v}.db`), v).close();
+			openDatabase(join(dir, `v${v}.db`), copies).close();
+		}
+		expect(readdirSync(copies)).toHaveLength(3);
+	});
+
+	it('changes nothing when the copy can’t be made', () => {
+		const file = join(dir, 'nocopy.db');
+		at(file, 22).close();
+		writeFileSync(join(dir, 'a-file'), '');
+		expect(() => openDatabase(file, join(dir, 'a-file', 'copies'))).toThrow();
+		const after = new DatabaseSync(file);
+		expect(versionOf(after)).toBe(22);
+		after.close();
+	});
+
+	it('refuses a database a newer version has used, and leaves it alone', () => {
+		const file = join(dir, 'newer.db');
+		const newer = new DatabaseSync(file);
+		newer.exec(`CREATE TABLE future (id); PRAGMA user_version = ${MIGRATIONS.length + 3}`);
+		newer.close();
+		expect(() => openDatabase(file, join(dir, 'copies'))).toThrow(/newer version of Ladlewell/);
+		const after = new DatabaseSync(file);
+		expect([versionOf(after), after.prepare('SELECT count(*) AS n FROM sqlite_master').get()]).toEqual([MIGRATIONS.length + 3, { n: 1 }]);
+		after.close();
+	});
+
+	it('keeps the recipes on a list, in order, when they get numbers', () => {
+		const old = at(join(dir, 'old-refs.db'), 24);
+		old.exec(`INSERT INTO households (id, name) VALUES ('h1', 'One');
+			INSERT INTO shopping_lists (id, name, household_id) VALUES ('l1', 'List', 'h1');
+			INSERT INTO recipes (id, slug, name) VALUES ('a', 'a', 'A'), ('b', 'b', 'B');
+			INSERT INTO shopping_list_recipes (list_id, recipe_id, scale) VALUES ('l1', 'b', 3), ('l1', 'a', 1)`);
+		applyMigration(old, MIGRATIONS[24]);
+		expect(old.prepare('SELECT * FROM shopping_list_recipes ORDER BY id').all()).toEqual([
+			{ id: 1, list_id: 'l1', recipe_id: 'b', scale: 3 }, { id: 2, list_id: 'l1', recipe_id: 'a', scale: 1 }
+		]);
 	});
 
 	it('moves remembered aisle renames out of the settings table', () => {

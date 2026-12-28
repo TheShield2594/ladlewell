@@ -1258,7 +1258,6 @@
 	"That didn’t go through. Check your connection and try again; what you entered is still here.": "L’envoi a échoué. Vérifiez votre connexion et réessayez ; votre saisie est toujours là.",
 	"The backup couldn’t be made: {message}": "La sauvegarde n’a pas pu être créée : {message}",
 	"Leave without saving? What you typed will be lost.": "Quitter sans enregistrer ? Votre saisie sera perdue.",
-	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Quelqu’un d’autre a enregistré cette recette pendant que vous la modifiiez. Si vous enregistrez à nouveau, votre version remplacera la sienne.",
 	"Save anyway": "Enregistrer quand même",
 	"Open their version": "Ouvrir l’autre version",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Certaines modifications d’une liste de courses n’ont pas pu être enregistrées. Elle a peut-être été supprimée.",
@@ -1271,5 +1270,19 @@
 	"{site} meal plan": "{site} : menu",
 	"Ready in {n} min": "Prêt en {n} min",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "Certaines lettres manqueront dans le PDF, car sa police ne les contient pas.",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "L’export emporte vers un autre serveur les recettes avec photos et pièces jointes, les carnets, le menu, les listes de courses, le garde-manger et les livres de recettes. Les recettes dans la corbeille, les fiches d’aliments et d’unités, les règles du menu, les liens de partage et les notes des autres personnes n’en font pas partie ; une sauvegarde garde tout."
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "L’export emporte vers un autre serveur les recettes avec photos et pièces jointes, les carnets, le menu, les listes de courses, le garde-manger et les livres de recettes. Les recettes dans la corbeille, les fiches d’aliments et d’unités, les règles du menu, les liens de partage et les notes des autres personnes n’en font pas partie ; une sauvegarde garde tout.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours; theirs stays in the recipe’s edit history.": "Quelqu’un d’autre a enregistré cette recette pendant que vous la modifiiez. Si vous enregistrez à nouveau, votre version remplacera la sienne. La sienne reste dans l’historique des modifications de la recette.",
+	"Edit history": "Historique des modifications",
+	"That version isn’t kept any more.": "Cette version n’est plus conservée.",
+	"Details": "Détails",
+	"The last {n} versions of this recipe are kept. Restoring one counts as an edit too, so you can go back again. Settings, ratings, the journal and attachments stay as they are.": "Les {n} dernières versions de cette recette sont conservées. En restaurer une compte aussi comme une modification : vous pouvez donc revenir en arrière. Les paramètres, les notes, le carnet et les pièces jointes restent tels quels.",
+	"Before the edit by {name} on {date}": "Avant la modification de {name} du {date}",
+	"Before the edit on {date}": "Avant la modification du {date}",
+	"Different from now: {what}": "Différences avec la version actuelle : {what}",
+	"Show this version": "Afficher cette version",
+	"No earlier versions yet. Each time this recipe is edited, the version before the edit is kept here.": "Pas encore de version antérieure. À chaque modification de cette recette, la version précédente est conservée ici.",
+	"A restore couldn’t be applied, so nothing was changed: {message}": "Une restauration n’a pas pu être appliquée, rien n’a donc été modifié : {message}",
+	"Dismiss": "Ignorer",
+	"The last backup failed on {date}: {message}": "La dernière sauvegarde a échoué le {date} : {message}",
+	"What failed last time": "Ce qui a échoué la dernière fois"
 }

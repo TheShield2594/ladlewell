@@ -37,8 +37,8 @@ export function storeImage(recipeId: string, bytes: Uint8Array): string | null {
 
 export function removeImage(name: string | null | undefined) {
 	if (!name || name.includes('/') || name.includes('..')) return;
-	// A duplicated recipe or a journal entry may still point at the same file
-	if (get('SELECT 1 FROM recipes WHERE image = ? UNION ALL SELECT 1 FROM journal WHERE image = ? LIMIT 1', name, name)) return;
+	// A duplicated recipe, a journal entry or an earlier version of the recipe may still point at the same file
+	if (get('SELECT 1 FROM recipes WHERE image = ? UNION ALL SELECT 1 FROM journal WHERE image = ? UNION ALL SELECT 1 FROM recipe_versions WHERE image = ? LIMIT 1', name, name, name)) return;
 	const p = join(IMAGE_DIR, name);
 	if (existsSync(p)) unlinkSync(p);
 	removeSizes(name);

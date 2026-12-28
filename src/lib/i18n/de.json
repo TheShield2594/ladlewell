@@ -1258,7 +1258,6 @@
 	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Das hat nicht geklappt. Prüfe deine Verbindung und versuch es noch mal; deine Eingaben sind noch da.",
 	"The backup couldn’t be made: {message}": "Die Sicherung konnte nicht erstellt werden: {message}",
 	"Leave without saving? What you typed will be lost.": "Ohne Speichern verlassen? Deine Eingaben gehen verloren.",
-	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Jemand anderes hat dieses Rezept gespeichert, während du es bearbeitet hast. Wenn du noch einmal speicherst, ersetzt deine Fassung die andere.",
 	"Save anyway": "Trotzdem speichern",
 	"Open their version": "Andere Fassung öffnen",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Einige Änderungen an einer Einkaufsliste konnten nicht gespeichert werden. Vielleicht wurde sie gelöscht.",
@@ -1271,5 +1270,19 @@
 	"{site} meal plan": "{site}: Essensplan",
 	"Ready in {n} min": "Fertig in {n} Min.",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "Im PDF werden einige Buchstaben fehlen, weil seine Schrift sie nicht enthält.",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Der Export bringt Rezepte mit Fotos und Anhängen, Tagebücher, Essensplan, Einkaufslisten, Vorrat und Kochbücher auf einen anderen Server. Rezepte im Papierkorb, Angaben zu Lebensmitteln und Einheiten, Essensplan-Regeln, Freigabelinks und Bewertungen anderer bleiben zurück; ein Backup bewahrt alles."
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Der Export bringt Rezepte mit Fotos und Anhängen, Tagebücher, Essensplan, Einkaufslisten, Vorrat und Kochbücher auf einen anderen Server. Rezepte im Papierkorb, Angaben zu Lebensmitteln und Einheiten, Essensplan-Regeln, Freigabelinks und Bewertungen anderer bleiben zurück; ein Backup bewahrt alles.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours; theirs stays in the recipe’s edit history.": "Jemand anderes hat dieses Rezept gespeichert, während du es bearbeitet hast. Wenn du noch einmal speicherst, ersetzt deine Fassung die andere. Die andere bleibt im Bearbeitungsverlauf des Rezepts.",
+	"Edit history": "Bearbeitungsverlauf",
+	"That version isn’t kept any more.": "Diese Fassung ist nicht mehr vorhanden.",
+	"Details": "Einzelheiten",
+	"The last {n} versions of this recipe are kept. Restoring one counts as an edit too, so you can go back again. Settings, ratings, the journal and attachments stay as they are.": "Die letzten {n} Fassungen dieses Rezepts werden aufbewahrt. Auch das Wiederherstellen zählt als Bearbeitung, du kannst also wieder zurück. Einstellungen, Bewertungen, Tagebuch und Anhänge bleiben, wie sie sind.",
+	"Before the edit by {name} on {date}": "Vor der Bearbeitung durch {name} am {date}",
+	"Before the edit on {date}": "Vor der Bearbeitung am {date}",
+	"Different from now: {what}": "Anders als jetzt: {what}",
+	"Show this version": "Diese Fassung anzeigen",
+	"No earlier versions yet. Each time this recipe is edited, the version before the edit is kept here.": "Noch keine früheren Fassungen. Bei jeder Bearbeitung dieses Rezepts wird die Fassung davor hier aufbewahrt.",
+	"A restore couldn’t be applied, so nothing was changed: {message}": "Eine Wiederherstellung konnte nicht angewendet werden, deshalb wurde nichts geändert: {message}",
+	"Dismiss": "Ausblenden",
+	"The last backup failed on {date}: {message}": "Das letzte Backup ist am {date} fehlgeschlagen: {message}",
+	"What failed last time": "Was zuletzt fehlgeschlagen ist"
 }

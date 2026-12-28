@@ -57,6 +57,16 @@ describe('offlineQueue', () => {
 		expect(q.size()).toBe(0);
 	});
 
+	it('says when an Undo came too late, and doesn’t show that item again', async () => {
+		const store = fakeStore();
+		const onGone = vi.fn();
+		const q = offlineQueue({ listId: () => 'l1', store, fetch: async () => said({ ok: true, at: 100, gone: ['a'] }), onGone });
+		q.enqueue({ op: 'restore', id: 'a' }, { op: 'restore', id: 'b' });
+		await settle();
+		expect(onGone.mock.calls).toEqual([[['a']]]);
+		expect(q.missingFrom(50)).toEqual([{ op: 'restore', id: 'b' }]);
+	});
+
 	it('replays stored ops in order, oldest first', async () => {
 		const store = fakeStore();
 		const ops: ListOp[] = [

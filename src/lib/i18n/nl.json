@@ -1258,7 +1258,6 @@
 	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Dat is niet gelukt. Controleer je verbinding en probeer het opnieuw; wat je hebt ingevuld staat er nog.",
 	"The backup couldn’t be made: {message}": "De back-up kon niet worden gemaakt: {message}",
 	"Leave without saving? What you typed will be lost.": "Weggaan zonder op te slaan? Wat je hebt getypt gaat verloren.",
-	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Iemand anders heeft dit recept opgeslagen terwijl jij het bewerkte. Als je opnieuw opslaat, vervangt jouw versie die van de ander.",
 	"Save anyway": "Toch opslaan",
 	"Open their version": "Andere versie openen",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Sommige wijzigingen in een boodschappenlijst konden niet worden opgeslagen. Misschien is de lijst verwijderd.",
@@ -1271,5 +1270,19 @@
 	"{site} meal plan": "{site}: maaltijdplan",
 	"Ready in {n} min": "Klaar in {n} min",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "In de pdf ontbreken sommige letters, omdat het lettertype ze niet heeft.",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "De export neemt recepten met foto’s en bijlagen, dagboeken, de maaltijdplanning, boodschappenlijsten, voorraad en kookboeken mee naar een andere server. Recepten in de prullenbak, gegevens van ingrediënten en eenheden, planningsregels, deellinks en beoordelingen van anderen blijven achter; een back-up bewaart alles."
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "De export neemt recepten met foto’s en bijlagen, dagboeken, de maaltijdplanning, boodschappenlijsten, voorraad en kookboeken mee naar een andere server. Recepten in de prullenbak, gegevens van ingrediënten en eenheden, planningsregels, deellinks en beoordelingen van anderen blijven achter; een back-up bewaart alles.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours; theirs stays in the recipe’s edit history.": "Iemand anders heeft dit recept opgeslagen terwijl jij het bewerkte. Als je opnieuw opslaat, vervangt jouw versie die van de ander. Die van hen blijft in de bewerkingsgeschiedenis van het recept.",
+	"Edit history": "Bewerkingsgeschiedenis",
+	"That version isn’t kept any more.": "Die versie wordt niet meer bewaard.",
+	"Details": "Details",
+	"The last {n} versions of this recipe are kept. Restoring one counts as an edit too, so you can go back again. Settings, ratings, the journal and attachments stay as they are.": "De laatste {n} versies van dit recept worden bewaard. Terugzetten telt ook als bewerking, dus je kunt weer terug. Instellingen, beoordelingen, het dagboek en bijlagen blijven zoals ze zijn.",
+	"Before the edit by {name} on {date}": "Vóór de bewerking door {name} op {date}",
+	"Before the edit on {date}": "Vóór de bewerking op {date}",
+	"Different from now: {what}": "Anders dan nu: {what}",
+	"Show this version": "Deze versie tonen",
+	"No earlier versions yet. Each time this recipe is edited, the version before the edit is kept here.": "Nog geen eerdere versies. Telkens als dit recept wordt bewerkt, wordt de versie van daarvoor hier bewaard.",
+	"A restore couldn’t be applied, so nothing was changed: {message}": "Een herstel kon niet worden toegepast, dus er is niets veranderd: {message}",
+	"Dismiss": "Sluiten",
+	"The last backup failed on {date}: {message}": "De laatste back-up is op {date} mislukt: {message}",
+	"What failed last time": "Wat de vorige keer misging"
 }

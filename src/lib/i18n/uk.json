@@ -1258,7 +1258,6 @@
 	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Не вдалося надіслати. Перевір з’єднання й спробуй ще раз; усе введене залишилося тут.",
 	"The backup couldn’t be made: {message}": "Не вдалося створити резервну копію: {message}",
 	"Leave without saving? What you typed will be lost.": "Вийти без збереження? Введене буде втрачено.",
-	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Хтось інший зберіг цей рецепт, поки ти його редагуєш. Якщо зберегти ще раз, твоя версія замінить іншу.",
 	"Save anyway": "Усе одно зберегти",
 	"Open their version": "Відкрити іншу версію",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Деякі зміни у списку покупок не вдалося зберегти. Можливо, його видалено.",
@@ -1271,5 +1270,19 @@
 	"{site} meal plan": "{site}: план харчування",
 	"Ready in {n} min": "Готово за {n} хв",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "У PDF бракуватиме деяких літер, бо їх немає в його шрифті.",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Експорт переносить на інший сервер рецепти з фото й вкладеннями, журнали, план харчування, списки покупок, комору та кулінарні книги. Рецепти в кошику, записи продуктів і одиниць, правила плану, посилання для спільного доступу та оцінки інших людей не переносяться; резервна копія зберігає все."
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Експорт переносить на інший сервер рецепти з фото й вкладеннями, журнали, план харчування, списки покупок, комору та кулінарні книги. Рецепти в кошику, записи продуктів і одиниць, правила плану, посилання для спільного доступу та оцінки інших людей не переносяться; резервна копія зберігає все.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours; theirs stays in the recipe’s edit history.": "Хтось інший зберіг цей рецепт, поки ти його редагуєш. Якщо зберегти ще раз, твоя версія замінить іншу. Інша залишиться в історії змін рецепта.",
+	"Edit history": "Історія змін",
+	"That version isn’t kept any more.": "Ця версія більше не зберігається.",
+	"Details": "Подробиці",
+	"The last {n} versions of this recipe are kept. Restoring one counts as an edit too, so you can go back again. Settings, ratings, the journal and attachments stay as they are.": "Зберігаються останні {n} версій цього рецепта. Відновлення теж вважається зміною, тож можна повернутися назад. Налаштування, оцінки, журнал і вкладення залишаються без змін.",
+	"Before the edit by {name} on {date}": "До зміни: {name}, {date}",
+	"Before the edit on {date}": "До зміни {date}",
+	"Different from now: {what}": "Відрізняється від поточної: {what}",
+	"Show this version": "Показати цю версію",
+	"No earlier versions yet. Each time this recipe is edited, the version before the edit is kept here.": "Попередніх версій ще немає. Щоразу, коли цей рецепт редагують, попередня версія зберігається тут.",
+	"A restore couldn’t be applied, so nothing was changed: {message}": "Не вдалося застосувати відновлення, тому нічого не змінено: {message}",
+	"Dismiss": "Закрити",
+	"The last backup failed on {date}: {message}": "Остання резервна копія не вдалася {date}: {message}",
+	"What failed last time": "Що не вдалося минулого разу"
 }

@@ -5,7 +5,7 @@ import { all, get, run } from './db';
  * Undo can put them back. Kept in the database rather than with the page: a restart in between loses nothing, and
  * what comes back is what was there, not what a browser says was.
  */
-type Table = 'shopping_items' | 'pantry_items' | 'meal_plan';
+type Table = 'shopping_items' | 'shopping_list_recipes' | 'pantry_items' | 'meal_plan';
 type Row = Record<string, string | number | null>;
 
 /** Keep a row that is about to be deleted. `also` is anything stored beside it that goes with it. */
@@ -14,6 +14,14 @@ export function keepRemoved(table: Table, householdId: string, id: string, also:
 	if (!row) return;
 	run("DELETE FROM removed_rows WHERE removed_at < datetime('now', '-1 day')");
 	run('INSERT OR REPLACE INTO removed_rows (kind, household_id, id, data) VALUES (?,?,?,?)', table, householdId, id, JSON.stringify({ row, also }));
+}
+
+/** A kept row, which is then no longer kept: for one that has to be merged with what's there now. */
+export function takeKept<T extends object>(table: Table, householdId: string, id: string): T | null {
+	const kept = get<{ data: string }>('SELECT data FROM removed_rows WHERE kind = ? AND household_id = ? AND id = ?', table, householdId, id);
+	if (!kept) return null;
+	run('DELETE FROM removed_rows WHERE kind = ? AND household_id = ? AND id = ?', table, householdId, id);
+	return (JSON.parse(kept.data) as { row: T }).row;
 }
 
 /**
