@@ -1248,5 +1248,11 @@
 	"One recipe, up to 12 pages. You check everything before saving.": "Una ricetta, fino a 12 pagine. Controlli tutto prima di salvare.",
 	"Text size: {n} of {total}": "Dimensione del testo: {n} di {total}",
 	"For {n}": "Per {n}",
-	"Pick the last day to repeat on.": "Scegli l’ultimo giorno in cui ripetere."
+	"Pick the last day to repeat on.": "Scegli l’ultimo giorno in cui ripetere.",
+	"Not recognised: {list}. The diet and allergen filters leave this recipe out until you say what these contain.": "Non riconosciuti: {list}. I filtri per dieta e allergeni escludono questa ricetta finché non indichi cosa contengono.",
+	"Recipes with ingredients Ladlewell doesn’t recognise are left out of the diet and allergen filters.": "Le ricette con ingredienti che Ladlewell non riconosce sono escluse dai filtri per dieta e allergeni.",
+	"Not recognised from its name": "Non riconosciuto dal nome",
+	"Only someone with this permission can change it.": "Solo chi ha questa autorizzazione può modificarla.",
+	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "Non riconosciuti: {list}. Il filtro per dieta esclude questa ricetta finché non indichi cosa contengono.",
+	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Non riconosciuti: {list}. Il filtro per allergeni esclude questa ricetta finché non indichi cosa contengono."
 }

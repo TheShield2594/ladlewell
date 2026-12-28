@@ -1248,5 +1248,11 @@
 	"One recipe, up to 12 pages. You check everything before saving.": "Jeden recept, nejvýše 12 stran. Před uložením vše zkontrolujete.",
 	"Text size: {n} of {total}": "Velikost textu: {n} z {total}",
 	"For {n}": "Pro {n}",
-	"Pick the last day to repeat on.": "Vyberte poslední den opakování."
+	"Pick the last day to repeat on.": "Vyberte poslední den opakování.",
+	"Not recognised: {list}. The diet and allergen filters leave this recipe out until you say what these contain.": "Nerozpoznáno: {list}. Filtry diety a alergenů tento recept vynechají, dokud neuvedeš, co tyto suroviny obsahují.",
+	"Recipes with ingredients Ladlewell doesn’t recognise are left out of the diet and allergen filters.": "Recepty se surovinami, které Ladlewell nerozpozná, jsou z filtrů diety a alergenů vynechány.",
+	"Not recognised from its name": "Podle názvu nerozpoznáno",
+	"Only someone with this permission can change it.": "Změnit to může jen někdo, kdo toto oprávnění má.",
+	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "Nerozpoznáno: {list}. Filtr diety tento recept vynechá, dokud neuvedeš, co tyto suroviny obsahují.",
+	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Nerozpoznáno: {list}. Filtr alergenů tento recept vynechá, dokud neuvedeš, co tyto suroviny obsahují."
 }

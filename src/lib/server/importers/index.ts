@@ -1,5 +1,5 @@
 import { all, get, run, tx, uid } from '../db';
-import { attachImage, householdOf, saveRecipe, setUserRecipe } from '../recipes';
+import { attachImage, canEdit, getRecipe, householdOf, saveRecipe, setUserRecipe } from '../recipes';
 import { recipeWhere } from '../recipe-filter';
 import { removeImage } from '../images';
 import { emit } from '../webhooks';
@@ -200,6 +200,15 @@ export interface Persisted {
 	outcome: 'created' | 'updated' | 'skipped';
 	/** Whether a photo was stored */
 	image: boolean;
+	/** Skipped because the importer may not edit the recipe that's already here */
+	locked?: boolean;
+}
+
+/** Whether this person may change a recipe, as when they edit it by hand. */
+function mayUpdate(recipeId: string, userId: string): boolean {
+	const r = getRecipe(recipeId);
+	const u = get<{ is_admin: number; household_id: string }>('SELECT is_admin, household_id FROM users WHERE id = ?', userId);
+	return !!r && !!u && canEdit(r, { id: userId, isAdmin: !!u.is_admin, householdId: u.household_id });
 }
 
 /**
@@ -213,6 +222,7 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 		get<{ id: string }>(`SELECT r.id FROM recipes r WHERE r.import_source LIKE ? AND r.external_id = ? AND ${v.sql}`, ctx.source.split('-')[0] + '%', item.externalId, ...v.params);
 	const known = find();
 	if (known && ctx.duplicates === 'skip') return { id: known.id, outcome: 'skipped', image: false };
+	if (known && ctx.duplicates === 'update' && !mayUpdate(known.id, ctx.userId)) return { id: known.id, outcome: 'skipped', image: false, locked: true };
 	const bytes = await resolveImage(item.image);
 	const photo: { name: string | null } = { name: null };
 	let saved: Persisted;
@@ -222,13 +232,21 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 			const existing = find();
 			if (existing && ctx.duplicates === 'skip') return { id: existing.id, outcome: 'skipped' as const, image: false };
 			const updating = !!existing && ctx.duplicates === 'update';
-			const { id } = saveRecipe(item.draft, { id: updating ? existing.id : undefined, userId: ctx.userId, importSource: ctx.source, externalId: item.externalId, slug: item.slug });
-			if (item.rating || item.favorite) setUserRecipe(ctx.userId, id, { rating: item.rating ?? null, favorite: !!item.favorite });
+			if (updating && !mayUpdate(existing.id, ctx.userId)) return { id: existing.id, outcome: 'skipped' as const, image: false, locked: true };
+			// Most apps have no cooking temperature: one added here stays unless the import brings its own.
+			const draft = updating && item.draft.cookTemp === undefined ? { ...item.draft, cookTemp: getRecipe(existing.id)?.cookTemp } : item.draft;
+			const { id } = saveRecipe(draft, { id: updating ? existing.id : undefined, userId: ctx.userId, importSource: ctx.source, externalId: item.externalId, slug: item.slug });
+			if (item.rating || item.favorite) setUserRecipe(ctx.userId, id, { rating: item.rating || undefined, favorite: item.favorite || undefined });
 			if (item.journal?.length) {
-				if (updating) run('DELETE FROM journal WHERE recipe_id = ?', id);
-				for (const j of item.journal)
-					run("INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, at) VALUES (?,?,?,?,?,?, coalesce(?, datetime('now')))",
-						uid(), id, ctx.userId, j.kind, j.subject, j.body, sqlTime(j.at));
+				// Only what this person's earlier import brought is replaced; what people wrote here stays.
+				if (updating) run('DELETE FROM journal WHERE recipe_id = ? AND user_id = ? AND imported = 1', id, ctx.userId);
+				for (const j of item.journal) {
+					const at = sqlTime(j.at);
+					// Entries imported before they were marked as such are recognised by what they say.
+					if (updating && get('SELECT 1 FROM journal WHERE recipe_id = ? AND user_id = ? AND kind = ? AND subject = ? AND body = ? AND at = coalesce(?, at)', id, ctx.userId, j.kind, j.subject, j.body, at)) continue;
+					run("INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, at, imported) VALUES (?,?,?,?,?,?, coalesce(?, datetime('now')), 1)",
+						uid(), id, ctx.userId, j.kind, j.subject, j.body, at);
+				}
 			}
 			// Attached last, so the photo the recipe had before is taken only once the rest of the
 			// save has succeeded: a rollback (a rejected journal entry, say) can't leave the recipe
@@ -242,12 +260,12 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 		invalidateFoods();
 		throw e;
 	}
-	return { id: saved.id, outcome: saved.outcome, image: saved.image };
+	return saved;
 }
 
 export async function applyBundle(importId: string, bundle: ImportBundle, userId: string, options: ImportOptions, p: Progress) {
 	const idMap = new Map<string, string>(); // external id → our id
-	const pendingRefs: [string, number, string][] = []; // sub-recipes that may be imported later in the same run
+	const pendingRefs: { rid: string; pos: number; key: string; food: string | null; text: string | null }[] = []; // sub-recipes that may be imported later in the same run
 	for (const w of bundle.warnings ?? []) log(importId, `· ${w}`);
 	const ctx: PersistContext = { source: bundle.source, userId, duplicates: options.duplicates };
 
@@ -264,10 +282,13 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 			idMap.set(item.externalId, saved.id);
 			p[saved.outcome]++;
 			if (saved.image) p.images++;
+			if (saved.locked) log(importId, `· ${item.draft.name}: locked, so it was left as it is`);
 			if (saved.outcome !== 'skipped')
 				item.draft.ingredients.forEach((ing, pos) => {
 					const key = ing.refSlug || ing.refName;
-					if (key) pendingRefs.push([saved.id, pos, key]);
+					if (!key) return;
+					const line = get<{ food: string | null; text: string | null }>('SELECT food, original_text AS text FROM recipe_ingredients WHERE recipe_id = ? AND position = ?', saved.id, pos);
+					if (line) pendingRefs.push({ rid: saved.id, pos, key, ...line });
 				});
 		} catch (e) {
 			p.failed++;
@@ -277,11 +298,15 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 	}
 	const visible = recipeWhere({ visibleTo: householdOf(userId) });
 	const linked = new Set<string>();
-	for (const [rid, pos, key] of pendingRefs) {
+	// A long import leaves time for someone to lock a recipe or change its ingredients: those stay as they are.
+	const may = new Map<string, boolean>();
+	for (const { rid, pos, key, food, text } of pendingRefs) {
+		if (!may.has(rid)) may.set(rid, mayUpdate(rid, userId));
+		if (!may.get(rid)) continue;
 		const { changes } = run(
 			`UPDATE recipe_ingredients SET ref_recipe_id = (SELECT r.id FROM recipes r WHERE (r.slug = ? OR r.name = ? COLLATE NOCASE) AND r.id != ? AND ${visible.sql} LIMIT 1)
-			 WHERE recipe_id = ? AND position = ? AND ref_recipe_id IS NULL`,
-			key, key, rid, ...visible.params, rid, pos
+			 WHERE recipe_id = ? AND position = ? AND food IS ? AND original_text IS ? AND ref_recipe_id IS NULL`,
+			key, key, rid, ...visible.params, rid, pos, food, text
 		);
 		if (changes) linked.add(rid);
 	}
@@ -340,17 +365,18 @@ function findByExternal(ext: string, householdId: string): string | null {
 	return get<{ id: string }>(`SELECT r.id FROM recipes r WHERE r.external_id = ? AND ${v.sql}`, ext, ...v.params)?.id ?? null;
 }
 
-type ImportRow = { id: string; source: string; status: string; summary: string | null; log: string; created_at: string; finished_at: string | null };
+type ImportRow = { id: string; source: string; status: string; summary: string | null; log: string; created_by: string | null; created_at: string; finished_at: string | null };
 
-export function getImport(id: string) {
+/** An import's progress and log, for whoever started it or an admin; null for anyone else. */
+export function getImport(id: string, viewer: { id: string; isAdmin: boolean }) {
 	const r = get<ImportRow>('SELECT * FROM imports WHERE id = ?', id);
-	if (!r) return null;
+	if (!r || (!viewer.isAdmin && r.created_by !== viewer.id)) return null;
 	return { id: r.id, source: r.source, status: r.status as 'running' | 'done' | 'failed', summary: r.summary ? (JSON.parse(r.summary) as Progress) : null, log: JSON.parse(r.log) as string[], createdAt: r.created_at, finishedAt: r.finished_at };
 }
 
-/** The latest imports, newest first, without their logs. */
-export function recentImports(limit = 10) {
+/** The latest imports, newest first, without their logs: someone's own, or everyone's. */
+export function recentImports(limit = 10, userId?: string) {
 	return all<{ id: string; source: string; status: 'running' | 'done' | 'failed'; summary: string | null; createdAt: string; finishedAt: string | null }>(
-		'SELECT id, source, status, summary, created_at AS createdAt, finished_at AS finishedAt FROM imports ORDER BY created_at DESC LIMIT ?', limit
+		'SELECT id, source, status, summary, created_at AS createdAt, finished_at AS finishedAt FROM imports WHERE ? IS NULL OR created_by = ? ORDER BY created_at DESC LIMIT ?', userId ?? null, userId ?? null, limit
 	).map((r) => ({ ...r, summary: r.summary ? (JSON.parse(r.summary) as Progress) : null }));
 }

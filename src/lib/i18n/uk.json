@@ -1248,5 +1248,11 @@
 	"One recipe, up to 12 pages. You check everything before saving.": "Один рецепт, до 12 сторінок. Ви перевіряєте все перед збереженням.",
 	"Text size: {n} of {total}": "Розмір тексту: {n} з {total}",
 	"For {n}": "На {n}",
-	"Pick the last day to repeat on.": "Виберіть останній день повторення."
+	"Pick the last day to repeat on.": "Виберіть останній день повторення.",
+	"Not recognised: {list}. The diet and allergen filters leave this recipe out until you say what these contain.": "Не розпізнано: {list}. Фільтри дієт і алергенів пропускають цей рецепт, доки ви не вкажете, що вони містять.",
+	"Recipes with ingredients Ladlewell doesn’t recognise are left out of the diet and allergen filters.": "Рецепти з інгредієнтами, які Ladlewell не розпізнає, не потрапляють до фільтрів дієт і алергенів.",
+	"Not recognised from its name": "Не розпізнано за назвою",
+	"Only someone with this permission can change it.": "Змінити це може лише той, хто має цей дозвіл.",
+	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "Не розпізнано: {list}. Фільтр дієт пропускає цей рецепт, доки ви не вкажете, що вони містять.",
+	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Не розпізнано: {list}. Фільтр алергенів пропускає цей рецепт, доки ви не вкажете, що вони містять."
 }

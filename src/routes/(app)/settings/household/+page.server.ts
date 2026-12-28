@@ -12,7 +12,7 @@ import { findMember, memberList, moveMember, openInvites, removeMember, revokeIn
 import { RECIPE_SWITCHES } from '$lib/types';
 import { purgeRecipe, recipeIdsOf } from '$lib/server/recipes';
 import { disableTwoFactor } from '$lib/server/two-factor';
-import { canEditPermissions, createInvite, createReset, createUser, permissionsOf, PERMISSIONS, setPermissions, unlockUser, usernameProblem } from '$lib/server/auth';
+import { canEditPermissions, createInvite, createReset, createUser, grantable, permissionsOf, PERMISSIONS, setPermissions, unlockUser, usernameProblem, type Permissions } from '$lib/server/auth';
 
 export const load = ({ locals }) => {
 	const me = locals.user!;
@@ -81,7 +81,7 @@ export const actions = {
 		const target = findMember(f.text('id'));
 		if (!target) return fail(404);
 		if (!canEditPermissions(locals.user!, target)) return refuse(locals);
-		setPermissions(target.id, Object.fromEntries(PERMISSIONS.map((k) => [k, f.on(k)])));
+		setPermissions(target.id, grantable(locals.user!, Object.fromEntries(PERMISSIONS.map((k) => [k, f.on(k)])) as Permissions));
 		return { permissionsSaved: target.id };
 	},
 	unlock: async ({ request, locals }) => {

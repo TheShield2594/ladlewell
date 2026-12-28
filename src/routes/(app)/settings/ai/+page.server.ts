@@ -1,13 +1,17 @@
 import { fail } from '@sveltejs/kit';
 import { translate } from '$lib/i18n/core';
+import { requireAdmin } from '$lib/server/guards';
 import { AI_TASKS, aiProviders, chatWith, deleteProvider, parseHeaders, prompts, saveProvider, setPrompt, setTaskDefault, taskDefaults, type AiTask } from '$lib/server/ai';
 
-export const load = () => ({
-	// Keys stay on the server: the page only learns whether one is saved.
-	providers: aiProviders().map(({ apiKey, ...p }) => ({ ...p, hasKey: !!apiKey })),
-	tasks: taskDefaults(),
-	prompts: prompts()
-});
+export const load = ({ locals }) => {
+	requireAdmin(locals);
+	return {
+		// Keys stay on the server: the page only learns whether one is saved.
+		providers: aiProviders().map(({ apiKey, ...p }) => ({ ...p, hasKey: !!apiKey })),
+		tasks: taskDefaults(),
+		prompts: prompts()
+	};
+};
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 

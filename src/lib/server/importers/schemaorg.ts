@@ -107,16 +107,19 @@ function extrasOf(v: unknown): { extras?: Record<string, string> } {
 	return Object.keys(extras).length ? { extras } : {};
 }
 
-/** Fetch a web page and pull its recipe out. */
-/** Fetch a recipe page through the outbound guard and read the recipe from it. */
-export async function scrapeUrl(url: string): Promise<{ draft: RecipeDraft; imageUrl: string | null }> {
-	const res = await download(url, {
+/** Fetch a recipe page through the outbound guard. */
+export const fetchPage = (url: string) =>
+	download(url, {
 		headers: {
 			'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36',
 			accept: 'text/html,application/xhtml+xml'
 		},
 		maxBytes: 5 * 1024 * 1024
 	});
+
+/** Fetch a recipe page and read the recipe from it. */
+export async function scrapeUrl(url: string): Promise<{ draft: RecipeDraft; imageUrl: string | null }> {
+	const res = await fetchPage(url);
 	if (!res.ok) throw new Error(`The site answered ${res.status}`);
 	return extractFromHtml(res.body.toString('utf8'), res.url);
 }

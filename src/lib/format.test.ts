@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { convertAmount, ingredientColumns } from './format';
+import { convertAmount, ingredientColumns, webUrl } from './format';
 
 describe('convertAmount', () => {
 	it('turns cups and pounds into metric, leaving spoons alone', () => {
@@ -42,4 +42,13 @@ describe('findTimer in other languages', async () => {
 		['add 2 tomatoes', null],
 		['use a 9 inch pan', null]
 	])('%s', (text, want) => expect(findTimer(text)).toBe(want));
+});
+
+describe('webUrl', () => {
+	it('accepts web addresses and nothing that could run code', () => {
+		expect(webUrl('HTTP://example.com/pie')).toBe('http://example.com/pie');
+		// Written without slashes, a browser would take it for a page of the site it's on.
+		expect(webUrl('https:example.com/pie')).toBe('https://example.com/pie');
+		for (const bad of ['javascript:alert(1)', ' JaVaScript:alert(1)', 'java\nscript:alert(1)', 'data:text/html,x', 'Grandma', '/r/pie', '', null, undefined]) expect(webUrl(bad), String(bad)).toBeNull();
+	});
 });

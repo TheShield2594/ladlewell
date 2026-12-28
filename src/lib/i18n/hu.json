@@ -1248,5 +1248,11 @@
 	"One recipe, up to 12 pages. You check everything before saving.": "Egy recept, legfeljebb 12 oldal. Mentés előtt mindent ellenőrizhetsz.",
 	"Text size: {n} of {total}": "Szövegméret: {n} / {total}",
 	"For {n}": "{n} adaghoz",
-	"Pick the last day to repeat on.": "Válaszd ki az ismétlés utolsó napját."
+	"Pick the last day to repeat on.": "Válaszd ki az ismétlés utolsó napját.",
+	"Not recognised: {list}. The diet and allergen filters leave this recipe out until you say what these contain.": "Nem felismert: {list}. Az étrend- és allergénszűrők kihagyják ezt a receptet, amíg meg nem adod, mit tartalmaznak.",
+	"Recipes with ingredients Ladlewell doesn’t recognise are left out of the diet and allergen filters.": "Az étrend- és allergénszűrők kihagyják azokat a recepteket, amelyekben a Ladlewell nem ismer fel egy hozzávalót.",
+	"Not recognised from its name": "A neve alapján nem felismerhető",
+	"Only someone with this permission can change it.": "Csak az módosíthatja, akinek megvan ez a jogosultsága.",
+	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "Nem felismert: {list}. Az étrendszűrő kihagyja ezt a receptet, amíg meg nem adod, mit tartalmaznak.",
+	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Nem felismert: {list}. Az allergénszűrő kihagyja ezt a receptet, amíg meg nem adod, mit tartalmaznak."
 }

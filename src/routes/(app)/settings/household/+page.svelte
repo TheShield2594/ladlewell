@@ -67,7 +67,8 @@
 					<form method="POST" action="?/permissions" use:enhance={() => async ({ update }) => update({ reset: false })} class="stack" style="gap:6px">
 						<input type="hidden" name="id" value={m.id} />
 						{#each PERMS as p (p.key)}
-							<label class="row small perm"><input type="checkbox" name={p.key} checked={m.can[p.key]} /> <span><b>{p.label}</b> <span class="muted">{p.hint}</span></span></label>
+							{@const mine = !!data.user?.can[p.key]}
+							<label class="row small perm" title={mine ? undefined : t('Only someone with this permission can change it.')}><input type="checkbox" name={p.key} checked={m.can[p.key]} disabled={!mine} /> <span><b>{p.label}</b> <span class="muted">{p.hint}</span></span></label>
 						{/each}
 						<div class="row"><button class="btn sm">{t('Save')}</button>{#if form?.permissionsSaved === m.id}<span class="muted small" role="status">{t('Saved.')}</span>{/if}</div>
 					</form>

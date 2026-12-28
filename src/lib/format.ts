@@ -199,3 +199,13 @@ export function convertTo(qty: number, from: string | null | undefined, to: stri
 	if (a in VOLUME && b in VOLUME) return (qty * VOLUME[a]) / VOLUME[b];
 	return null;
 }
+
+/** Text from a recipe as a web address safe to link to, spelled out in full; null for anything else (`javascript:`, "Grandma"). */
+export function webUrl(s: string | null | undefined): string | null {
+	try {
+		const u = new URL(s ?? '');
+		return /^https?:$/.test(u.protocol) ? u.href : null;
+	} catch {
+		return null;
+	}
+}

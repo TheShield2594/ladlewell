@@ -61,6 +61,8 @@ export function markMade(recipe: { id: string; slug: string }, user: { id: strin
 export function updateEntry(id: string, user: Who, patch: { body?: string; day?: string | null }): boolean {
 	const e = get<{ user_id: string | null; at: string }>('SELECT user_id, at FROM journal WHERE id = ?', id);
 	if (!e || !canChangeEntry(e, user)) return false;
+	// Once someone has changed it, an entry is theirs: importing again won't replace it.
+	run('UPDATE journal SET imported = 0 WHERE id = ?', id);
 	if (patch.body !== undefined) run('UPDATE journal SET body = ? WHERE id = ?', patch.body.trim().slice(0, 4000), id);
 	const day = String(patch.day ?? '').trim();
 	if (validDay(day) && notFuture(day)) {

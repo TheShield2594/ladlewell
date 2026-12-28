@@ -1,5 +1,5 @@
 import { parse as parseHtml } from 'node-html-parser';
-import { extractFromHtml, findRecipeNodes } from '$lib/server/importers/schemaorg';
+import { extractFromHtml, fetchPage, findRecipeNodes } from '$lib/server/importers/schemaorg';
 import { translate } from '$lib/i18n/core';
 
 /** Scraper debug: show what a page offers (JSON-LD blocks, recipe nodes, microdata) and what Ladlewell makes of it. */
@@ -9,12 +9,8 @@ export const load = async ({ url, locals }) => {
 	try {
 		const u = new URL(target);
 		if (!/^https?:$/.test(u.protocol)) throw new Error(translate(locals.locale, 'Only http and https links.'));
-		const res = await fetch(u, {
-			headers: { 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36', accept: 'text/html' },
-			redirect: 'follow',
-			signal: AbortSignal.timeout(20000)
-		});
-		const html = await res.text();
+		const res = await fetchPage(u.href);
+		const html = res.body.toString('utf8');
 		const root = parseHtml(html, { blockTextElements: { script: true, style: false } });
 		const blocks = root.querySelectorAll('script[type="application/ld+json"]').map((s) => {
 			const raw = s.text.trim();
@@ -28,7 +24,7 @@ export const load = async ({ url, locals }) => {
 		let parsed: unknown = null;
 		let parseError: string | null = null;
 		try {
-			parsed = extractFromHtml(html, res.url || target);
+			parsed = extractFromHtml(html, res.url);
 		} catch (e) {
 			parseError = (e as Error).message;
 		}
@@ -38,7 +34,7 @@ export const load = async ({ url, locals }) => {
 				status: res.status,
 				finalUrl: res.url,
 				title: root.querySelector('title')?.text.trim() ?? '',
-				bytes: html.length,
+				bytes: res.body.length,
 				blocks,
 				microdata: root.querySelectorAll('[itemtype*="schema.org/Recipe"]').length,
 				parsed: parsed ? JSON.stringify(parsed, null, 2) : null,

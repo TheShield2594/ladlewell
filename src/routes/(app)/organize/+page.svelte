@@ -21,7 +21,7 @@
 	const match = (s: string) => !filter || s.toLowerCase().includes(filter.toLowerCase());
 	const keep = () => ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) => update({ reset: false });
 	const submitOnChange = (e: Event) => (e.currentTarget as HTMLInputElement).form?.requestSubmit();
-	import { ALLERGENS, DIETS, guessFood } from '$lib/diet';
+	import { ALLERGENS, DIETS, guessFood, recognised } from '$lib/diet';
 	import { allergenLabel, dietLabel } from '$lib/diet-labels';
 	import { NUTRIENTS, nutrientUnit } from '$lib/costing';
 	import { nutrientLabel } from '$lib/nutrient-labels';
@@ -34,6 +34,7 @@
 	/** Foods whose allergens are being set by hand in the open editor (starts as whether the record sets them). */
 	let allergensByHand = $state<Record<string, boolean>>({});
 	/** What the names alone say, without what the record sets by hand (the names the server reads too). */
+	const nameKnown = (f: { name: string; plural: string | null; aliases: string[] }) => [f.name, f.plural ?? '', ...f.aliases].some((n) => n && recognised(n));
 	const fromNames = (f: { name: string; plural: string | null; aliases: string[] }) => guessFood([f.name, f.plural ?? '', ...f.aliases].filter(Boolean).join(' ; '));
 </script>
 
@@ -113,7 +114,7 @@
 								<label class="row small"><input type="checkbox" name="onHand" checked={f.onHand} /> {t('Always on hand: leave it off shopping lists')}</label>
 								<label class="field"><span>{t('Diet')}</span>
 									<select class="select" name="diet">
-										<option value="">{t('From the name ({diet})', { diet: dietLabel(fromNames(f).diet) })}</option>
+										<option value="">{nameKnown(f) ? t('From the name ({diet})', { diet: dietLabel(fromNames(f).diet) }) : t('Not recognised from its name')}</option>
 										{#each DIETS as d (d)}<option value={d} selected={f.diet === d}>{dietLabel(d)}</option>{/each}
 									</select>
 								</label>
@@ -124,7 +125,7 @@
 											{#each ALLERGENS as a (a)}<label class="row small"><input type="checkbox" name="allergen" value={a} checked={f.profile.allergens.includes(a)} /> {allergenLabel(a)}</label>{/each}
 										</div>
 									{:else}
-										<span class="small muted">{fromNames(f).allergens.length ? t('From the name: {list}', { list: fromNames(f).allergens.map(allergenLabel).join(', ') }) : t('From the name: none')}</span>
+										<span class="small muted">{fromNames(f).allergens.length ? t('From the name: {list}', { list: fromNames(f).allergens.map(allergenLabel).join(', ') }) : nameKnown(f) ? t('From the name: none') : t('Not recognised from its name')}</span>
 									{/if}
 								</fieldset>
 								<details class="costing wide" open={!!(f.price || f.per100g || form?.lookupFor === f.name)}>

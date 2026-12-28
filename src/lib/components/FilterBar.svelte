@@ -152,6 +152,7 @@
 				{#each ALLERGENS as a (a)}<button type="button" class="chip sm-chip" aria-pressed={filters.without.includes(a)} onclick={() => toggleWithout(a)}>{allergenLabel(a)}</button>{/each}
 			</div>
 			<span class="muted small">{t('Worked out from the ingredient names, not from labels: check the packaging when it matters.')}</span>
+			<span class="muted small">{t('Recipes with ingredients Ladlewell doesn’t recognise are left out of the diet and allergen filters.')}</span>
 		</fieldset>
 		<fieldset class="fgroup stack wide">
 			<legend class="eyebrow">{t('Nutrition per serving')}</legend>
