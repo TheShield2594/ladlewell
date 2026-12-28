@@ -29,6 +29,9 @@ export const pantryItems = (householdId: string) =>
 		householdId
 	);
 
+/** An item as the API answers it. */
+export const pantryJson = (i: PantryItem) => ({ id: i.id, food: i.food, quantity: i.quantity, unit: i.unit, minimumQuantity: i.minimum_quantity, location: i.location, expiresOn: i.expires_on, note: i.note });
+
 export const pantryLocations = (householdId: string) =>
 	all<{ l: string }>('SELECT DISTINCT location AS l FROM pantry_items WHERE household_id = ? AND location IS NOT NULL ORDER BY l', householdId).map((r) => r.l);
 

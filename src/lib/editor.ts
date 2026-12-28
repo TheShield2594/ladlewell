@@ -1,6 +1,6 @@
 /** Text ⇄ structure for the editor: one ingredient per line, "## Section" or "Section:" headers. */
 import type { Ingredient, Step } from './types';
-import { ingredientText } from './format';
+import { ingredientText, singularUnit } from './format';
 import { findTimer, parseIngredient } from './parse';
 
 const header = (l: string) => {
@@ -30,6 +30,13 @@ export function ingredientsToText(list: Ingredient[]): string {
 	return out.join('\n');
 }
 
+/** How much of another recipe an edited line uses, where someone had said: twice the amount is twice as much of it. */
+function shareAfter(was: Ingredient | undefined, now: Ingredient): Pick<Ingredient, 'refShare'> {
+	if (!was?.refShare || singularUnit(was.unit ?? '') !== singularUnit(now.unit ?? '')) return {};
+	if ((was.quantity ?? null) === (now.quantity ?? null)) return { refShare: was.refShare };
+	return was.quantity && now.quantity ? { refShare: (was.refShare * now.quantity) / was.quantity } : {};
+}
+
 export function textToIngredients(text: string, previous: Ingredient[] = []): Ingredient[] {
 	const byText = new Map(previous.map((p) => [lineOf(p), p]));
 	let section: string | null = null;
@@ -43,7 +50,7 @@ export function textToIngredients(text: string, previous: Ingredient[] = []): In
 		if (kept) { out.push({ ...kept, section }); continue; }
 		const ref = l.match(/\[\[([^\]]+)\]\]/)?.[1]?.trim();
 		const parsed = parseIngredient(l.replace(/\[\[([^\]]+)\]\]/, '$1').replace(/\s+/g, ' ').trim());
-		out.push({ ...parsed, section, ...(ref ? { refName: ref, refSlug: null } : {}) });
+		out.push({ ...parsed, section, ...(ref ? { refName: ref, refSlug: null, ...shareAfter(previous.find((p) => p.refName === ref), parsed) } : {}) });
 	}
 	return out;
 }

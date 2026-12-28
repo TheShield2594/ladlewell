@@ -105,13 +105,9 @@ function compute(recipeId: string, done = new Map<string, Computed>(), open = ne
 }
 
 function nutrients(recipeId: string) {
-	const r = get<{ nutrition: string | null; servings: number | null }>('SELECT nutrition, servings FROM recipes WHERE id = ?', recipeId);
+	const r = get<{ nutrition: string | null; servings: number | null; householdId: string | null }>('SELECT nutrition, servings, household_id AS householdId FROM recipes WHERE id = ?', recipeId);
 	return nutrientsPerServing(r?.nutrition ? JSON.parse(r.nutrition) : null, () =>
-		recipeEstimate({
-			servings: r?.servings,
-			ingredients: all<Line & { quantity: number | null; unit: string | null }>('SELECT food, original_text, ref_recipe_id, quantity, unit FROM recipe_ingredients WHERE recipe_id = ?', recipeId)
-				.map((i) => ({ food: i.food, originalText: i.original_text, refSlug: i.ref_recipe_id, quantity: i.quantity, unit: i.unit }))
-		})
+		recipeEstimate({ id: recipeId, servings: r?.servings, householdId: r?.householdId ?? null })
 	);
 }
 

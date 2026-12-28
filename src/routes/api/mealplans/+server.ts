@@ -3,18 +3,14 @@ import { isIsoDate, isoDate } from '$lib/format';
 import { MEALS } from '$lib/types';
 import { findRecipeId } from '$lib/server/recipes';
 import { REPEATS } from '$lib/repeat';
-import { planEntries, planMeal, readSlot } from '$lib/server/mealplan';
+import { mealJson, planEntries, planMeal, readSlot } from '$lib/server/mealplan';
 
 /** GET ?start=YYYY-MM-DD&end=YYYY-MM-DD (default: the next 7 days) */
 export const GET = ({ url, locals }) => {
 	const start = url.searchParams.get('start') ?? isoDate(new Date());
 	const end = url.searchParams.get('end') ?? isoDate(new Date(Date.now() + 6 * 86400_000));
 	if (!isIsoDate(start) || !isIsoDate(end)) throw error(400, 'Dates are YYYY-MM-DD');
-	return json(
-		planEntries(locals.user!.householdId, start, end).map((m) => ({
-			id: m.id, date: m.date, meal: m.meal, title: m.title, note: m.note, scale: m.scale, series: m.series_id, recipe: m.slug, recipeName: m.name
-		}))
-	);
+	return json(planEntries(locals.user!.householdId, start, end).map(mealJson));
 };
 
 const WRONG = {

@@ -2,24 +2,26 @@ import { fail } from '@sveltejs/kit';
 import { ensureList, lists } from '$lib/server/shopping';
 import { isIsoDate, isoDate } from '$lib/format';
 import { findRecipeId, hasRecipes, listRecipeFoods, listTerms } from '$lib/server/recipes';
-import { allHouseholds } from '$lib/server/households';
+import { allHouseholds, householdPreferences } from '$lib/server/households';
+import { currency } from '$lib/server/costing';
+import { planFigures } from '$lib/server/week-figures';
+import { subRecipesOf } from '$lib/server/sub-recipes';
 import { translate } from '$lib/i18n/core';
 import {
-	addMealRule, addWeekToList, fillWeek, isMeal, mealName, mealRules, moveMeal, planEntries, planMeal, planRandomMeal, removeMeal, removeMealRule, removeMealSeries, restoreMeals, ruleIsEmpty, slotFromForm, splitFoods, weekDays
+	addMealRule, addWeekToList, copyWeek, fillWeek, isMeal, mealName, mealRules, moveMeal, planEntries, planMeal, planRandomMeal, removeMeal, removeMealRule, removeMealSeries, restoreMeals, ruleIsEmpty, slotFromForm, splitFoods, updateMeal, weekDays, weekStart
 } from '$lib/server/mealplan';
-
-/** The Monday of the week a date is in (today's week by default), as YYYY-MM-DD. */
-function weekStart(param: string | null) {
-	const d = isIsoDate(param) ? new Date(param + 'T12:00:00') : new Date();
-	d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-	return isoDate(d);
-}
 
 export const load = ({ url, locals }) => {
 	const hid = locals.user!.householdId;
-	const start = weekStart(url.searchParams.get('week'));
+	const today = isoDate(new Date());
+	const week = url.searchParams.get('week');
+	const firstDay = householdPreferences(hid).weekStart;
+	const start = weekStart(isIsoDate(week) ? week : today, firstDay);
+	const entries = planEntries(hid, start, weekDays(start)[6]);
 	return {
-		start, today: isoDate(new Date()), entries: planEntries(hid, start, weekDays(start)[6]), lists: lists(hid),
+		start, today, firstDay, entries, lists: lists(hid),
+		figures: planFigures(entries), currency: currency(),
+		subRecipes: subRecipesOf(entries.flatMap((e) => (e.recipe_id ? [{ id: e.recipe_id, scale: e.scale }] : [])), hid),
 		rules: mealRules(hid),
 		categories: listTerms('category', { visibleTo: hid }), tags: listTerms('tag', { visibleTo: hid }),
 		foods: listRecipeFoods(hid).map((f) => f.name),
@@ -53,6 +55,23 @@ export const actions = {
 		const start = (await request.formData()).get('start');
 		if (!isIsoDate(start)) return fail(400);
 		return { filled: fillWeek(locals.user!.householdId, locals.user!.id, start) };
+	},
+	copy: async ({ request, locals }) => {
+		const start = (await request.formData()).get('start');
+		if (!isIsoDate(start)) return fail(400);
+		const before = new Date(start + 'T12:00:00');
+		before.setDate(before.getDate() - 7);
+		return { copied: copyWeek(locals.user!.householdId, locals.user!.id, isoDate(before), start) };
+	},
+	edit: async ({ request, locals }) => {
+		const f = await request.formData();
+		const meal = f.get('meal');
+		const text = (k: string) => (f.has(k) ? String(f.get(k)) : undefined);
+		const n = Number(String(f.get('amount') ?? '').replace(',', '.'));
+		// The form asks for servings where the recipe says how many it makes, otherwise for how many times as much.
+		// Untouched, the scale stays exactly what it was: the box shows it rounded.
+		const per = Number(f.get('per')) || 1;
+		updateMeal(locals.user!.householdId, String(f.get('id')), { meal: isMeal(meal) ? meal : undefined, scale: n > 0 && f.get('amount') !== f.get('amountWas') ? n / per : undefined, note: text('note'), title: text('title') });
 	},
 	addRule: async ({ request, locals }) => {
 		const t = (key: string) => translate(locals.locale, key); // named t so scripts/i18n.mjs extracts the keys
@@ -94,7 +113,7 @@ export const actions = {
 	shop: async ({ request, locals }) => {
 		const f = await request.formData();
 		const listId = ensureList(locals.user!.householdId, String(f.get('list') || ''));
-		const { items, recipes } = addWeekToList(locals.user!.householdId, listId, String(f.get('start')), { skipPantry: f.get('skipPantry') === '1' });
+		const { items, recipes } = addWeekToList(locals.user!.householdId, listId, String(f.get('start')), { skipPantry: f.get('skipPantry') === '1', readyMade: f.getAll('readyMade').map(String) });
 		return { shopped: items, listId, recipes };
 	}
 };

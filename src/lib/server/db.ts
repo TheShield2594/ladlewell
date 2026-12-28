@@ -444,6 +444,9 @@ export const MIGRATIONS: Migration[] = [
 	);
 	CREATE INDEX recipe_versions_recipe ON recipe_versions(recipe_id, id);
 	CREATE INDEX recipe_versions_image ON recipe_versions(image) WHERE image IS NOT NULL;
+	`,
+	/* 27: how many batches of another recipe an ingredient line uses, where a person set it, see sub-recipes.ts */ `
+	ALTER TABLE recipe_ingredients ADD COLUMN ref_share REAL;
 	`
 ];
 

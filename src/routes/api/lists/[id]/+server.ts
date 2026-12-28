@@ -1,5 +1,6 @@
 import { error, json } from '@sveltejs/kit';
-import { applyListOps, labelOrder, listChanged, listItems, listRecipeRefs, ownList } from '$lib/server/shopping';
+import { applyListOps, deleteList, labelOrder, listChanged, listItems, listRecipeRefs, ownList, renameList } from '$lib/server/shopping';
+import { nameField, readBody } from '$lib/server/api-body';
 import { MAX_OPS, USER_HEADER } from '$lib/offline-queue';
 import type { ListOp } from '$lib/types';
 
@@ -32,4 +33,20 @@ export const GET = ({ params, locals }) => {
 		recipes: listRecipeRefs(params.id).map(({ id, slug, name, scale }) => ({ id, slug, name, scale })),
 		labelOrder: labelOrder(params.id)
 	});
+};
+
+/** PUT {"name": "Party"} */
+export const PUT = async ({ params, request, locals }) => {
+	if (!ownList(params.id, locals.user!.householdId)) throw error(404);
+	const name = nameField(await readBody(request), 'name');
+	if (!name) throw error(400, 'name is required');
+	if (renameList(params.id, name)) listChanged(params.id, 1);
+	return json({ id: params.id, name });
+};
+export const PATCH = PUT;
+
+export const DELETE = ({ params, locals }) => {
+	if (!ownList(params.id, locals.user!.householdId)) throw error(404);
+	deleteList(params.id, locals.user!.householdId);
+	return new Response(null, { status: 204 });
 };

@@ -10,7 +10,10 @@
 	import RepeatFields from '$lib/components/RepeatFields.svelte';
 	import UndoToast from '$lib/components/UndoToast.svelte';
 	import { overlay } from '$lib/overlay';
-	import { isoDate } from '$lib/format';
+	import { formatQuantity, isoDate } from '$lib/format';
+	import { formatMoney, formatNutrient, NUTRIENTS } from '$lib/costing';
+	import { nutrientLabel } from '$lib/nutrient-labels';
+	import SubRecipeChoices from '$lib/components/SubRecipeChoices.svelte';
 	import { withScale } from '$lib/scaling';
 	import type { Repeat } from '$lib/repeat';
 	import { MEALS, type Meal } from '$lib/types';
@@ -39,6 +42,10 @@
 			return { iso, dow: x.toLocaleDateString(locale(), { weekday: 'long' }), dm: x.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }), entries: data.entries.filter((e) => e.date === iso) };
 		});
 	});
+	const rounded = (n: number) => String(Math.round(n * 100) / 100);
+	/** What's particular about this time: a different amount than the recipe makes, and its note. */
+	const about = (e: (typeof data.entries)[number]) =>
+		[e.scale !== 1 && (e.servings ? t('serves {n}', { n: rounded(e.servings * e.scale) }) : `${formatQuantity(e.scale)}×`), e.note].filter(Boolean).join(' · ');
 	const shift = (n: number) => {
 		const d = new Date(data.start + 'T12:00:00');
 		d.setDate(d.getDate() + n * 7);
@@ -53,6 +60,8 @@
 	let showRules = $state(false);
 	// Monday first; 2024-01-01 was a Monday
 	const DOWS = $derived(Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i, 12).toLocaleDateString(locale(), { weekday: 'long' })));
+	/** The days as a rule lists them (0 is Monday), from the one this household's week starts on. */
+	const dowOrder = $derived(Array.from({ length: 7 }, (_, i) => (i + data.firstDay + 6) % 7));
 	const orList = (items: string[]) => new Intl.ListFormat(locale(), { type: 'disjunction' }).format(items);
 	const termName = (list: { slug: string; name: string }[], slug: string) => list.find((x) => x.slug === slug)?.name ?? slug;
 	const andList = (items: string[]) => new Intl.ListFormat(locale(), { type: 'conjunction' }).format(items);
@@ -87,8 +96,10 @@
 				<input type="hidden" name="skipPantry" value="1" />
 				{#if data.lists.length > 1}<select class="select" name="list" style="width:auto;min-height:34px;padding:4px 10px" aria-label={t('Shopping list')}>{#each data.lists as l}<option value={l.id}>{l.name}</option>{/each}</select>{/if}
 				<button class="btn sm solid"><Icon name="cart" size={16} /> {t('Shop for the week')}</button>
+				{#if data.subRecipes.length}<details class="made"><summary class="small">{t('Buy something ready-made?')}</summary><SubRecipeChoices subs={data.subRecipes} /></details>{/if}
 			</form>
 			<form method="POST" action="?/fill" use:enhance><input type="hidden" name="start" value={data.start} /><button class="btn sm" title={t('A dinner for every empty day, following your rules')}><Icon name="shuffle" size={16} /> {t('Fill the week')}</button></form>
+			<form method="POST" action="?/copy" use:enhance><input type="hidden" name="start" value={data.start} /><button class="btn sm" title={t('Plan last week’s meals again, on the same days')}><Icon name="calendar" size={16} /> {t('Copy last week')}</button></form>
 			<button class="btn sm ghost" onclick={() => (showRules = !showRules)} aria-expanded={showRules}><Icon name="filter" size={16} /> {t('Rules')}{data.rules.length ? ` (${data.rules.length})` : ''}</button>
 		</div>
 	</div>
@@ -98,6 +109,8 @@
 	{#if form?.error}<p class="err" role="alert">{form.error}</p>{/if}
 	{#if form?.repeated && form.repeated > 1}<p class="note-ok" role="status">{tn('Planned {n} time', 'Planned {n} times', form.repeated)}</p>{/if}
 	{#if form?.filled != null}<p class="note-ok" role="status">{form.filled ? tn('Planned {n} dinner.', 'Planned {n} dinners.', form.filled) : t('Every day already has a dinner.')}</p>{/if}
+
+	{#if form?.copied != null}<p class="note-ok" role="status">{form.copied ? tn('Planned {n} meal from last week.', 'Planned {n} meals from last week.', form.copied) : t('Nothing from last week is missing here.')}</p>{/if}
 
 	{#if showRules}
 		<section class="card rules stack">
@@ -118,7 +131,7 @@
 			</ul>
 			<form method="POST" action="?/addRule" use:enhance class="stack" style="gap:10px">
 				<div class="row">
-					<select class="select inline-sel" name="day" aria-label={t('Day')}><option value="">{t('Any day')}</option>{#each DOWS as d, i}<option value={i}>{d}</option>{/each}</select>
+					<select class="select inline-sel" name="day" aria-label={t('Day')}><option value="">{t('Any day')}</option>{#each dowOrder as i}<option value={i}>{DOWS[i]}</option>{/each}</select>
 					<select class="select inline-sel" name="meal" aria-label={t('Meal')}><option value="">{t('Any meal')}</option>{#each MEALS as m}<option value={m}>{label(m)}</option>{/each}</select>
 					<span class="muted">→</span>
 					<select class="select inline-sel" name="categories" multiple size="3" aria-label={t('Categories')}>{#each data.categories as c}<option value={c.slug}>{c.name}</option>{/each}</select>
@@ -156,7 +169,7 @@
 						<li class="entry" class:note={!e.slug} draggable="true" ondragstart={() => (dragging = e.id)} ondragend={() => (dragging = null)}>
 							{#if e.slug}
 								<a href={withScale(`/r/${e.slug}`, e.scale)} class="thumb" tabindex="-1" aria-hidden="true"><Plate src={e.image} small /></a>
-								<div class="txt"><span class="eyebrow">{label(e.meal)}</span><a href={withScale(`/r/${e.slug}`, e.scale)} class="nm serif">{e.name}</a></div>
+								<div class="txt"><span class="eyebrow">{label(e.meal)}</span><a href={withScale(`/r/${e.slug}`, e.scale)} class="nm serif">{e.name}</a>{#if about(e)}<span class="small muted sub">{about(e)}</span>{/if}</div>
 								<a class="icon-btn sm cook" href={withScale(`/r/${e.slug}/cook`, e.scale)} aria-label={t('Cook {name}', { name: e.name })}><Icon name="play" size={14} /></a>
 							{:else}
 								<div class="txt"><span class="eyebrow">{label(e.meal)}</span><span class="nm serif">{e.title}</span>{#if e.note}<span class="small muted sub">{e.note}</span>{/if}</div>
@@ -169,6 +182,21 @@
 			</section>
 		{/each}
 	</div>
+
+	{#if data.figures.cost || data.figures.nutrition}
+		{@const { cost, nutrition, meals } = data.figures}
+		<section class="card figures" aria-labelledby="figures-h">
+			<h2 id="figures-h">{t('This plan in numbers')}</h2>
+			{#if cost}
+				<div><p class="big serif">{formatMoney(cost.total, data.currency, locale())}</p>
+					<p class="small muted">{t('to cook {n} of {total} meals, from food prices', { n: cost.meals, total: meals })}</p></div>
+			{/if}
+			{#if nutrition}
+				<div><dl>{#each NUTRIENTS as k}{#if nutrition.perDay[k] != null}<div><dt class="small muted">{nutrientLabel(k)}</dt><dd>{formatNutrient(k, nutrition.perDay[k])}</dd></div>{/if}{/each}</dl>
+					<p class="small muted">{t('a day on average, for a serving of each meal; known for {n} of {total} meals', { n: nutrition.meals, total: meals })}</p></div>
+			{/if}
+		</section>
+	{/if}
 </div>
 
 {#if form?.removed}<UndoToast removed={form.removed} />{/if}
@@ -183,6 +211,20 @@
 				<a class="btn" href={withScale(`/r/${actingOn.slug}`, actingOn.scale)}>{t('View recipe')}</a>
 			</div>
 		{/if}
+		<form method="POST" action="?/edit" class="edit" use:enhance={() => { acting = null; return ({ update }) => update(); }}>
+			<input type="hidden" name="id" value={actingOn.id} />
+			<label class="field"><span>{t('Meal')}</span>
+				<select class="select" name="meal">{#each MEALS as m}<option value={m} selected={m === actingOn.meal}>{label(m)}</option>{/each}</select>
+			</label>
+			{#if actingOn.slug}
+				<input type="hidden" name="per" value={actingOn.servings ?? 1} /><input type="hidden" name="amountWas" value={rounded(actingOn.scale * (actingOn.servings ?? 1))} />
+				<label class="field"><span>{actingOn.servings ? t('Servings') : t('Times the recipe')}</span><input class="input" name="amount" inputmode="decimal" value={rounded(actingOn.scale * (actingOn.servings ?? 1))} /></label>
+			{:else}
+				<label class="field"><span>{t('Name')}</span><input class="input" name="title" value={actingOn.title} required /></label>
+			{/if}
+			<label class="field wide"><span>{t('Note')}</span><input class="input" name="note" value={actingOn.note} maxlength="1000" /></label>
+			<button class="btn wide">{t('Save')}</button>
+		</form>
 		<fieldset class="moves">
 			<legend class="small muted">{t('Move')}</legend>
 			{#each days as d (d.iso)}
@@ -222,6 +264,15 @@
 	.head { flex-wrap: wrap; }
 	.weeknav { margin-left: auto; }
 	.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+	.edit { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+	.edit .wide { grid-column: 1 / -1; }
+	.made[open] { flex-basis: 100%; }
+	.made summary { cursor: pointer; padding: 6px 0; }
+	.figures { padding: 18px 20px; display: grid; gap: 12px; }
+	.figures h2 { font-size: 17px; }
+	.figures .big { font-size: 24px; }
+	.figures dl { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 4px; }
+	.figures dd { margin: 0; font-family: var(--serif); font-size: 18px; }
 	.moves { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; border: 0; margin: 0; padding: 0; }
 	.moves legend { padding: 0 0 8px; }
 	.moves .chip { display: grid; place-items: center; align-content: center; gap: 0; height: 58px; padding: 0; font-size: 12px; overflow: hidden; }

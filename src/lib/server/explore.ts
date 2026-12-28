@@ -54,7 +54,7 @@ export function exploreRecipe(slug: string) {
  * settings or who added it, nutrition only when it's shown, and sub-recipe links only to other public recipes.
  */
 export function publicRecipe(r: Recipe) {
-	const ingredients = r.ingredients.map(({ refSlug, refName, ...i }): Ingredient =>
+	const ingredients = r.ingredients.map(({ refSlug, refName, refShare: _, ...i }): Ingredient =>
 		refSlug && isPublic(refSlug) ? { ...i, refSlug, refName } : refName && !i.food ? { ...i, food: refName } : i
 	);
 	return {

@@ -1,12 +1,20 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { saveRecipe } from '$lib/server/recipes';
+import { readShare, saveRecipe } from '$lib/server/recipes';
 import { recipeFor } from '$lib/server/recipe-access';
 import { aiEnabled, parseIngredientsAi } from '$lib/server/ai';
+import { recipeLines } from '$lib/server/sub-recipes';
 import { emitRecipe } from '$lib/server/webhooks';
 import type { Ingredient } from '$lib/types';
 import { translate } from '$lib/i18n/core';
 
-export const load = ({ params, locals }) => ({ recipe: recipeFor(locals, params.slug, { edit: true }), ai: aiEnabled() });
+export const load = ({ params, locals }) => {
+	const recipe = recipeFor(locals, params.slug, { edit: true });
+	return {
+		recipe, ai: aiEnabled(),
+		// How much of another recipe each line takes when no one says, by line.
+		shares: recipeLines(recipe.id, locals.user!.householdId).map((l) => (l.sub ? l.automatic : null))
+	};
+};
 
 export const actions = {
 	save: async ({ request, params, locals }) => {
@@ -26,6 +34,7 @@ export const actions = {
 			food: i.food?.trim() || null,
 			note: i.note?.trim() || null,
 			substitutes: Array.isArray(i.substitutes) ? i.substitutes.map(String) : (r.ingredients[n]?.substitutes ?? null),
+			refShare: readShare(i.refShare),
 			originalText: i.originalText ?? r.ingredients[n]?.originalText ?? null
 		}));
 		const steps = r.steps.map((s, n) => {
