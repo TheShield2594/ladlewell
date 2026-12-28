@@ -10,7 +10,7 @@
 ## What it does
 
 - **Recipes.** Import from any recipe website or a cooking video (YouTube, TikTok, Instagram: from its description, the recipe page it links to, or with AI what's said in it), paste text, HTML or JSON, read a PDF, write them by hand, read a cookbook page from a photo or ask AI for one (with an AI provider), or bring a whole library over (see below). Link sub-recipes with `[[Recipe name]]`, attach PDFs and scans, switch between metric and US units (temperatures and amounts inside the steps too), **scale** by servings, by a multiple, by how much of one ingredient you have or for another pan, duplicate, lock, and tag or delete many at once. Deleted recipes go to a **trash** for 30 days, so a delete can be undone. Ingredients are parsed into amount / unit / food, so recipes **scale** and **shop** properly. Sections, notes, nutrition, tools, tags and categories are all supported, and any ingredient can list **substitutes** (“or Greek yogurt”). Each recipe shows the **allergens** (the EU 14) and **diet** (vegan, vegetarian, pescatarian) its ingredient names point to, and the library filters by them (“vegetarian, without nuts”); a food's record can correct what its name suggests. Names are read in English, German, French, Spanish, Italian, Dutch and Portuguese; a recipe with an ingredient Ladlewell doesn't recognise says so and stays out of those filters until you fill in that food's record. Give foods a **price** and **nutrition** (typed from a label, or looked up at USDA FoodData Central) and every recipe shows an estimated **cost** per serving and, when it has none of its own, estimated nutrition. The **ingredient parser** page lets you fix amount / unit / food / note line by line (by rules or with AI) and pick exactly which ingredients each step uses.
-- **Cook mode.** One step at a time on a full screen. The plate sits inside a progress ring, with a big countdown under it. Timers are picked up from the step text ("simmer for 20 minutes"), several can run at once, and you get a chime, a vibration and a notification when one finishes. It also highlights the ingredients the step uses, keeps the screen awake, and lets you move with swipes or the arrow keys. It keeps the servings and units you picked on the recipe, the text gets larger with **Aa**, and with an AI provider you can **ask** about the recipe while you cook (“I’m out of eggs”).
+- **Cook mode.** One step at a time on a full screen. The plate sits inside a progress ring, with a big countdown under it. Timers are picked up from the step text ("simmer for 20 minutes", "bake 1 1/2 hours"), several can run at once, and you get a chime, a vibration and a notification when one finishes. It also highlights the ingredients the step uses, keeps the screen awake, and lets you move with swipes or the arrow keys. It keeps the servings and units you picked on the recipe, the text gets larger with **Aa**, and with an AI provider you can **ask** about the recipe while you cook (“I’m out of eggs”).
 - **Kitchen journal.** Log "I made this" with a photo and notes for next time. Ratings and favorites are per person.
 - **Cookbooks.** Saved shelves (by category, tag, tool, time or favorites) in the sidebar that fill themselves as you add recipes. **Organize** renames and merges tags, categories, tools, foods and units everywhere at once, and keeps food and unit records: plurals, other names, abbreviations, fraction display, each food's aisle, “always on hand” and substitutes, with starter sets in English, German, Spanish, French, Italian, Dutch and Portuguese.
 - **Meal plan.** A week view with breakfast through dessert. You can drag entries between days, add a note-only entry ("eating out"), or press "surprise me" to get a recipe you haven't cooked lately. **Rules** (e.g. Friday dinner → #pizza) steer the picks, a meal can **repeat** daily, weekly, every two weeks or monthly, **Fill the week** plans every empty dinner, and a private **calendar feed** puts the plan in your phone's calendar. **Shop for the week** builds the list in one tap.
@@ -56,7 +56,9 @@ docker run -d --name ladlewell --restart unless-stopped -p 3000:3000 \
   ghcr.io/theshield2594/ladlewell:latest
 ```
 
-Open http://localhost:3000 and create the first account. If you serve it from a different address, set `ORIGIN` in `docker-compose.yml` to that address. Data (a SQLite database and photos) lives in the `/data` volume.
+Open http://localhost:3000 and create the first account. If you serve it from a different address, set `ORIGIN` in `docker-compose.yml` to that address. Data (a SQLite database and photos) lives in the `/data` volume. Photos are kept as you uploaded them; pages and PDFs use smaller versions, made the first time they're needed and kept in `/data/image-sizes`.
+
+The image has no npm, yarn or corepack in it, only Node and the app.
 
 ### Develop
 
@@ -71,7 +73,7 @@ npm run check      # type-check
 
 | Env var | Default | |
 | --- | --- | --- |
-| `LADLEWELL_DATA` | `./data` | Where the database and images live |
+| `LADLEWELL_DATA` | `./data` | Where the database, photos and their smaller versions live |
 | `ORIGIN` | | Public URL, needed behind a proxy or on another host/port |
 | `PORT` | `3000` | |
 | `BODY_SIZE_LIMIT` | `Infinity` in Docker | Max upload size for signed-in people, which large Mealie backups need. Requests from anyone not signed in are always capped at 1 MB |
@@ -126,7 +128,7 @@ To upgrade, `docker compose pull && docker compose up -d`; the database is migra
 
 `/healthz` answers `ok` while the server and its database are up; the Docker image's health check uses it.
 
-Backups go to `/data/backups`. **Restore** in Settings → Backups is applied when Ladlewell next starts; with Docker's `restart: unless-stopped` the **Restart now** button does that for you.
+Backups go to `/data/backups`. They hold the original photos, not the smaller versions, which are made again when needed. **Restore** in Settings → Backups is applied when Ladlewell next starts; with Docker's `restart: unless-stopped` the **Restart now** button does that for you.
 
 ## Design
 
@@ -134,6 +136,6 @@ The palette is ink `#000000`, cream `#FFFAEF` and blush `#F5E2D4`, with a single
 
 ## Stack
 
-SvelteKit 2 + Svelte 5, Node's built-in SQLite, no ORM, and fflate for archives. It ships as one small Node server.
+SvelteKit 2 + Svelte 5, Node's built-in SQLite, no ORM, sharp for resizing photos, and fflate for archives. It ships as one small Node server.
 
 See [PARITY.md](PARITY.md) for how this compares, feature by feature, with the Mealie fork it replaces.
