@@ -284,4 +284,10 @@
 		.shell { --tabs-h: 48px; --tabs-gap: 8px; }
 		.tabs a:not(.plus) { grid-auto-flow: column; justify-content: center; gap: 7px; }
 	}
+	/* Paper: just the page, without the ways to other pages. */
+	@media print {
+		.side, .top, .tabs, .loading, .offline, .shell::after { display: none !important; }
+		.shell { min-height: 0; }
+		.main { margin: 0; }
+	}
 </style>

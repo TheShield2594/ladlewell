@@ -27,6 +27,8 @@
 		{ id: 'units', label: t('Units') },
 		{ id: 'aisles', label: t('Aisles') }
 	]);
+	/** The library filter each kind of term goes by. */
+	const FILTER: Record<string, string> = { categories: 'category', tags: 'tag', tools: 'tool' };
 	let open = $state<string | null>(null);
 	const joined = (a: string[]) => a.join('; ');
 	const LANGS: Record<string, string> = { en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', it: 'Italiano', nl: 'Nederlands', pt: 'Português' };
@@ -73,7 +75,8 @@
 						<input type="hidden" name="id" value={term.id} />
 						<input class="inline" name="name" value={term.name} onchange={submitOnChange} aria-label={t('Name')} />
 					</form>
-					<a class="small muted" href="/?{data.tab === 'tags' ? 'tag' : 'category'}={term.slug}">{tn('{n} recipe', '{n} recipes', term.count)}</a>
+					<div class="acts">
+					<a class="small muted" href="/?{FILTER[data.tab]}={term.slug}">{tn('{n} recipe', '{n} recipes', term.count)}</a>
 					{#if merging === term.id}
 						<form method="POST" action="?/mergeTerm" use:enhance={() => ({ result, update }) => { if (result.type !== 'error') merging = null; return update(); }} class="row" style="flex-wrap:nowrap">
 							<input type="hidden" name="id" value={term.id} />
@@ -86,6 +89,7 @@
 					<form method="POST" action="?/deleteTerm" use:enhance={({ cancel }) => { if (!confirm(t('Delete “{name}”? Recipes keep everything else.', { name: term.name }))) cancel(); }}>
 						<input type="hidden" name="id" value={term.id} /><button class="icon-btn" aria-label={t('Delete {name}', { name: term.name })}><Icon name="trash" size={16} /></button>
 					</form>
+					</div>
 				</li>
 			{:else}
 				<li class="muted">{t('Nothing here yet.')}</li>
@@ -251,6 +255,7 @@
 	.inline:focus { outline: 2px solid transparent; border-color: var(--text); background: var(--surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 45%, transparent); }
 	.aisle { width: 170px; min-height: 34px; padding: 4px 10px; font-size: 14px; }
 	.select.sm { min-height: 34px; padding: 4px 8px; width: auto; }
+	.acts { display: flex; align-items: center; gap: 12px; }
 	/* .rows resets padding after .pane in app.css, so restate the side inset here. */
 	.rows.card { padding: 8px clamp(12px, 2.5vw, 20px); }
 	.wrap { flex-wrap: wrap; }
@@ -272,10 +277,13 @@
 	@media (max-width: 640px) { .details { grid-template-columns: 1fr; } }
 	@media (max-width: 640px) {
 		.rows li { flex-wrap: wrap; gap: 2px 10px; }
-		.rows li:not(.wrap):has(> .btn) { flex-wrap: nowrap; }
+		/* What a term's name needs comes first: where both don't fit, its count and buttons take a line of their own. */
+		.rows li:has(> .acts) > .grow { flex: 1 1 150px; }
+		.acts { gap: 10px; margin-left: auto; }
+		.rows li:has(.select) > .acts { display: contents; }
 		/* Picking what to merge into takes a line of its own. */
 		.rows li:has(.select) { flex-wrap: wrap; }
-		.rows li:has(.select) > form:has(.select) { order: 1; flex: 1 0 100%; }
+		.rows li:has(.select) form:has(.select) { order: 1; flex: 1 0 100%; }
 		.rows li:has(.select) .select { flex: 1; min-width: 0; }
 		/* A food's name gets the row; its count and aisle sit under it. */
 		.rows li.wrap:has(.aisle) { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 0 10px; padding-block: 10px; }

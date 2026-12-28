@@ -1,10 +1,10 @@
 import { error, json } from '@sveltejs/kit';
-import { attachImage, getRecipe, listRecipes, queryFromParams, saveRecipe } from '$lib/server/recipes';
+import { attachImage, getRecipe, listRecipes, pageFromParams, queryFromParams, saveRecipe } from '$lib/server/recipes';
 import { importFromUrl } from '$lib/server/importers/video';
 import { fetchImage } from '$lib/server/images';
 import { emit } from '$lib/server/webhooks';
 import type { RecipeDraft } from '$lib/types';
-import { findTimer, parseIngredient } from '$lib/parse';
+import { readRecipeBody } from '$lib/server/api-recipe';
 import { resolveFavorites } from '$lib/server/people';
 
 const withoutPerson = <T extends { person: unknown }>({ person: _p, ...q }: T) => q;
@@ -15,8 +15,7 @@ export const GET = ({ url, locals }) => {
 		listRecipes(locals.user!.id, {
 			...withoutPerson(resolveFavorites(queryFromParams(p), locals.user!)),
 			fuzzy: true,
-			limit: Math.min(Number(p.get('limit') ?? 60), 200),
-			offset: Number(p.get('offset') ?? 0)
+			...pageFromParams(p)
 		})
 	);
 };
@@ -33,9 +32,7 @@ export const POST = async ({ request, locals }) => {
 		imageUrl ??= s.imageUrl;
 	} else {
 		if (!body.name) throw error(400, 'A recipe needs a name');
-		draft = { ingredients: [], steps: [], ...body };
-		draft.steps = (draft.steps ?? []).map((st) => (typeof st === 'string' ? { text: st } : st)).map((st) => ({ ...st, timerSeconds: st.timerSeconds ?? findTimer(st.text ?? '') }));
-		draft.ingredients = (draft.ingredients ?? []).map((i) => (typeof i === 'string' ? parseIngredient(i) : i));
+		draft = { name: body.name, ingredients: [], steps: [], ...readRecipeBody(body) };
 	}
 	const { id, slug } = saveRecipe(draft, { userId: locals.user!.id, importSource: body.url ? 'url' : 'api', externalId: body.url ?? null });
 	if (imageUrl) {

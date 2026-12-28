@@ -2,7 +2,7 @@
 	import { tick, untrack } from 'svelte';
 	import type { Snapshot } from './$types';
 	import { t, tn, locale } from '$lib/i18n';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import RecipeCard from '$lib/components/RecipeCard.svelte';
 	import WeekStrip from '$lib/components/WeekStrip.svelte';
 	import FilterBar from '$lib/components/FilterBar.svelte';
@@ -26,11 +26,16 @@
 	let q = $state(untrack(() => data.filters.q));
 	let more = $state<RecipeSummary[]>([]);
 	let loadingMore = $state(false);
-	$effect(() => { void data.results; more = []; });
+	let moreFailed = $state(false);
+	$effect(() => { void data.results; more = []; moreFailed = false; });
 	/** Each recipe once: the library can shift between one page being fetched and the next, or before coming back here. */
 	const shown = $derived([...new Map([...data.results.items, ...more].map((r) => [r.id, r])).values()]);
 	// The shuffle goes in the address, so coming back shows the same order.
-	afterNavigate(() => {
+	let qBefore = '';
+	beforeNavigate(() => { qBefore = q; });
+	afterNavigate(({ type }) => {
+		// A link or Back: the box shows what the address says, unless someone typed in it meanwhile.
+		if ((type === 'popstate' || type === 'link') && q === qBefore) { clearTimeout(timer); q = data.filters.q; }
 		const u = new URL(location.href);
 		if (!data.filters.seed || u.searchParams.has('seed')) return;
 		u.searchParams.set('seed', String(data.filters.seed));
@@ -75,6 +80,7 @@
 	function clearFilters() {
 		const u = new URL(location.href);
 		for (const k of ['q', 'favorites', 'diet', 'without', ...KINDS, ...KINDS.map((k) => `${k}Mode`), ...NUTRIENTS.flatMap((k) => [limitParam('min', k), limitParam('max', k)])]) u.searchParams.delete(k);
+		clearTimeout(timer);
 		q = '';
 		goto(u.pathname + u.search, { keepFocus: true, noScroll: true });
 	}
@@ -83,13 +89,23 @@
 
 	async function loadMore() {
 		loadingMore = true;
+		moreFailed = false;
+		const from = data.results;
 		const u = new URLSearchParams(location.search);
 		u.set('offset', String(data.results.items.length + more.length));
 		u.set('limit', '48');
 		if (data.filters.seed) u.set('seed', String(data.filters.seed));
-		const res = await fetch(`/api/recipes?${u}`);
-		more = [...more, ...(await res.json()).items];
-		loadingMore = false;
+		try {
+			const res = await fetch(`/api/recipes?${u}`);
+			if (!res.ok) throw new Error(String(res.status));
+			const { items } = await res.json();
+			// Another search may have come up meanwhile; these belong to the last one.
+			if (data.results === from) more = [...more, ...items];
+		} catch {
+			moreFailed = data.results === from;
+		} finally {
+			loadingMore = false;
+		}
 	}
 </script>
 
@@ -208,7 +224,10 @@
 			{/each}
 		</section>
 		{#if data.results.items.length + more.length < data.results.total}
-			<div style="display:flex;justify-content:center"><button class="btn" onclick={loadMore} disabled={loadingMore}>{loadingMore ? t('Loading…') : t('Show more')}</button></div>
+			<div class="more">
+				{#if moreFailed}<p class="err small" role="alert">{t('Couldn’t load more recipes. Check your connection and try again.')}</p>{/if}
+				<button class="btn" onclick={loadMore} disabled={loadingMore}>{loadingMore ? t('Loading…') : t('Show more')}</button>
+			</div>
 		{/if}
 	{/if}
 </div>
@@ -239,6 +258,7 @@
 {/if}
 
 <style>
+	.more { display: grid; justify-items: center; gap: 10px; }
 	.undo { gap: 10px; flex-wrap: wrap; padding: 10px 14px; }
 	.undo span { flex: 1 1 200px; }
 	.selwrap { position: relative; }

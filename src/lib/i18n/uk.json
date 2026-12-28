@@ -1262,5 +1262,10 @@
 	"Save anyway": "Усе одно зберегти",
 	"Open their version": "Відкрити іншу версію",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Деякі зміни у списку покупок не вдалося зберегти. Можливо, його видалено.",
-	"Couldn’t copy. The link is {url}": "Не вдалося скопіювати. Посилання: {url}"
+	"Couldn’t copy. The link is {url}": "Не вдалося скопіювати. Посилання: {url}",
+	"Removed {name}.": "Вилучено: {name}.",
+	"That can’t be undone any more.": "Це вже не можна скасувати.",
+	"Couldn’t load more recipes. Check your connection and try again.": "Не вдалося завантажити більше рецептів. Перевірте з’єднання та спробуйте ще раз.",
+	"Removed {n} item.": "Вилучено {n} позицію.",
+	"Removed {n} items.": "Вилучено позицій: {n}."
 }

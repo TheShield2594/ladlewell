@@ -24,3 +24,9 @@ it('shows a list with the changes made to it since', () => {
 	expect(shown[1].meta).toBeUndefined();
 	expect(loaded[0].checked).toBe(0);
 });
+
+it('shows a deleted row again when that is undone, once', () => {
+	const rice = row('rice', { quantity: 2, unit: 'kg', recipe_name: 'Pilaf' });
+	const undone = withOps('l', [rice], [{ op: 'delete', id: 'rice' }, { op: 'restore', id: 'rice', item: rice }, { op: 'restore', id: 'rice', item: rice }]);
+	expect(undone).toEqual([rice]);
+});

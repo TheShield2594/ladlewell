@@ -321,6 +321,17 @@ export interface ListQuery extends Omit<RecipeFilter, 'favoritedBy'> {
 
 const listParam = (p: URLSearchParams, k: string) => [...new Set(p.getAll(k).map((v) => v.trim()).filter(Boolean))].slice(0, MAX_FILTER);
 
+/** The most recipes one API answer holds. */
+const MAX_PAGE = 200;
+/** ?limit= and ?offset= as whole numbers, never past the maximum; anything else reads as left out. */
+export function pageFromParams(p: URLSearchParams): { limit: number; offset: number } {
+	const whole = (k: string, dflt: number) => {
+		const n = Number(p.get(k)?.trim() || NaN);
+		return Number.isSafeInteger(n) && n >= 0 ? n : dflt;
+	};
+	return { limit: Math.min(whole('limit', 60), MAX_PAGE), offset: whole('offset', 0) };
+}
+
 /** The library's filters as they travel in a URL: repeated tag=, category=, tool=, food=, each with an optional …Mode=all. */
 export function queryFromParams(p: URLSearchParams) {
 	const sort = (SORTS as readonly string[]).includes(p.get('sort') ?? '') ? (p.get('sort') as Sort) : 'recent';

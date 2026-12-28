@@ -1262,5 +1262,10 @@
 	"Save anyway": "Toch opslaan",
 	"Open their version": "Andere versie openen",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Sommige wijzigingen in een boodschappenlijst konden niet worden opgeslagen. Misschien is de lijst verwijderd.",
-	"Couldn’t copy. The link is {url}": "Kopiëren is niet gelukt. De link is {url}"
+	"Couldn’t copy. The link is {url}": "Kopiëren is niet gelukt. De link is {url}",
+	"Removed {name}.": "{name} verwijderd.",
+	"That can’t be undone any more.": "Dat kan niet meer ongedaan worden gemaakt.",
+	"Couldn’t load more recipes. Check your connection and try again.": "Meer recepten laden is niet gelukt. Controleer je verbinding en probeer het opnieuw.",
+	"Removed {n} item.": "{n} item verwijderd.",
+	"Removed {n} items.": "{n} items verwijderd."
 }

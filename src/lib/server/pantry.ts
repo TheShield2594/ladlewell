@@ -3,6 +3,7 @@ import { getRecipe } from './recipes';
 import { recipeWhere } from './recipe-filter';
 import { canonFood, canonUnit, foodKey, normalizeIngredient, physicalUnit, unitKey } from './foods';
 import { addListItem, haveFoods } from './shopping';
+import { keepRemoved, putBack } from './undo';
 import { convertTo } from '$lib/format';
 import { parseIngredient } from '$lib/parse';
 
@@ -60,7 +61,19 @@ export const updatePantryItem = (householdId: string, id: string, f: PantryField
 export const useOne = (householdId: string, id: string) =>
 	run('UPDATE pantry_items SET quantity = max(0, quantity - 1) WHERE id = ? AND household_id = ? AND quantity IS NOT NULL', id, householdId).changes > 0;
 
-export const removePantryItem = (householdId: string, id: string) => run('DELETE FROM pantry_items WHERE id = ? AND household_id = ?', id, householdId).changes > 0;
+/** Take a row out of the pantry; it can be put back for a day. Returns its food, or null when it isn't the household's. */
+export function removePantryItem(householdId: string, id: string): string | null {
+	const item = get<{ food: string }>('SELECT food FROM pantry_items WHERE id = ? AND household_id = ?', id, householdId);
+	if (!item) return null;
+	tx(() => {
+		keepRemoved('pantry_items', householdId, id);
+		run('DELETE FROM pantry_items WHERE id = ?', id);
+	});
+	return item.food;
+}
+
+/** Undo removePantryItem. False when there is nothing to put back. */
+export const restorePantryItem = (householdId: string, id: string) => tx(() => !!putBack('pantry_items', householdId, id));
 
 /** Put an amount of a food in the pantry, adding to a row with the same food and unit if there is one. */
 function stock(householdId: string, food: string, quantity: number | null, unit: string | null) {

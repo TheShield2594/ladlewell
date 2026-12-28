@@ -1262,5 +1262,10 @@
 	"Save anyway": "Guardar de todos modos",
 	"Open their version": "Abrir la otra versión",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "No se pudieron guardar algunos cambios en una lista de la compra. Puede que se haya eliminado.",
-	"Couldn’t copy. The link is {url}": "No se pudo copiar. El enlace es {url}"
+	"Couldn’t copy. The link is {url}": "No se pudo copiar. El enlace es {url}",
+	"Removed {name}.": "Se ha quitado {name}.",
+	"That can’t be undone any more.": "Eso ya no se puede deshacer.",
+	"Couldn’t load more recipes. Check your connection and try again.": "No se han podido cargar más recetas. Comprueba la conexión e inténtalo de nuevo.",
+	"Removed {n} item.": "Se ha quitado {n} artículo.",
+	"Removed {n} items.": "Se han quitado {n} artículos."
 }

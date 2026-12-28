@@ -1262,5 +1262,10 @@
 	"Save anyway": "Přesto uložit",
 	"Open their version": "Otevřít druhou verzi",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Některé změny nákupního seznamu se nepodařilo uložit. Možná byl smazán.",
-	"Couldn’t copy. The link is {url}": "Kopírování se nezdařilo. Odkaz je {url}"
+	"Couldn’t copy. The link is {url}": "Kopírování se nezdařilo. Odkaz je {url}",
+	"Removed {name}.": "Odebráno: {name}.",
+	"That can’t be undone any more.": "To už nejde vrátit zpět.",
+	"Couldn’t load more recipes. Check your connection and try again.": "Další recepty se nepodařilo načíst. Zkontrolujte připojení a zkuste to znovu.",
+	"Removed {n} item.": "Odebrána {n} položka.",
+	"Removed {n} items.": "Odebrané položky: {n}."
 }

@@ -99,11 +99,11 @@ export function offlineQueue(opts: OfflineQueueOpts) {
 	let told = 0;
 	const report = (n: number) => opts.onPending?.((told = n));
 
-	/** Queue an op and try to send everything straight away. */
-	function enqueue(op: ListOp) {
+	/** Queue ops and try to send everything straight away. */
+	function enqueue(...ops: ListOp[]) {
 		const id = opts.listId();
 		const q = read(id);
-		q.push(op);
+		q.push(...ops);
 		store().setItem(queueKey(id, who()), JSON.stringify(q));
 		report(q.length);
 		void flush();

@@ -39,7 +39,10 @@
 
 <style>
 	.veil { position: fixed; inset: 0; background: rgba(30, 18, 10, 0.32); backdrop-filter: blur(3px); z-index: 50; }
-	.dlg { position: fixed; z-index: 51; left: 50%; top: 8vh; transform: translateX(-50%); width: min(560px, 94vw); max-height: 84vh; display: grid; grid-template-rows: auto auto auto 1fr auto; gap: 14px; padding: 22px; }
+	.dlg { position: fixed; z-index: 51; left: 50%; top: 8vh; transform: translateX(-50%); width: min(560px, 94vw); max-height: 84vh; display: flex; flex-direction: column; overflow: auto; gap: 14px; padding: 22px; }
+	/* Only the recipes give way when it's tight, whatever the page puts above them. */
+	.dlg > :global(*) { flex: none; }
+	.dlg > ul { flex: 1 1 auto; }
 	.search { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 46px; border: 1px solid var(--field); border-radius: 12px; }
 	.search input::-webkit-search-cancel-button { appearance: none; }
 	.search input { flex: 1; min-width: 0; align-self: stretch; border: 0; background: none; font-size: 16px; }
@@ -48,9 +51,9 @@
 	li :global(form) { flex: 1; }
 	.thumb { width: 36px; flex: none; }
 	@media (max-width: 900px) {
-		.dlg { inset: calc(var(--safe-t) + 8px) 0 0; top: calc(var(--safe-t) + 8px); left: 0; transform: none; width: 100%; max-width: 640px; margin-inline: auto; max-height: none; grid-template-rows: auto auto auto minmax(0, 1fr) auto; padding: 12px 18px calc(var(--safe-b) + 12px); border-radius: var(--r-lg) var(--r-lg) 0 0; animation: sheet-in 0.32s var(--ease); }
+		.dlg { inset: calc(var(--safe-t) + 8px) 0 0; top: calc(var(--safe-t) + 8px); left: 0; transform: none; width: 100%; max-width: 640px; margin-inline: auto; max-height: none; padding: 12px 18px calc(var(--safe-b) + 12px); border-radius: var(--r-lg) var(--r-lg) 0 0; animation: sheet-in 0.32s var(--ease); }
 		.dlg :global(.chip) { height: 36px; }
-		ul { overscroll-behavior: contain; min-height: 0; }
+		.dlg > ul { overscroll-behavior: contain; flex-basis: 0; }
 		li { min-height: 52px; }
 		li :global(.pick-btn) { min-height: 52px; font-size: 17px; }
 		.thumb { width: 42px; }

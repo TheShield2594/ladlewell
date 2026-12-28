@@ -1262,5 +1262,10 @@
 	"Save anyway": "Gem alligevel",
 	"Open their version": "Åbn den anden version",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Nogle ændringer i en indkøbsliste kunne ikke gemmes. Den er måske blevet slettet.",
-	"Couldn’t copy. The link is {url}": "Kunne ikke kopiere. Linket er {url}"
+	"Couldn’t copy. The link is {url}": "Kunne ikke kopiere. Linket er {url}",
+	"Removed {name}.": "{name} er fjernet.",
+	"That can’t be undone any more.": "Det kan ikke længere fortrydes.",
+	"Couldn’t load more recipes. Check your connection and try again.": "Kunne ikke hente flere opskrifter. Tjek forbindelsen, og prøv igen.",
+	"Removed {n} item.": "{n} vare fjernet.",
+	"Removed {n} items.": "{n} varer fjernet."
 }

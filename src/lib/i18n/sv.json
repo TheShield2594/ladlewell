@@ -1262,5 +1262,10 @@
 	"Save anyway": "Spara ändå",
 	"Open their version": "Öppna den andra versionen",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Vissa ändringar i en inköpslista kunde inte sparas. Den kan ha tagits bort.",
-	"Couldn’t copy. The link is {url}": "Det gick inte att kopiera. Länken är {url}"
+	"Couldn’t copy. The link is {url}": "Det gick inte att kopiera. Länken är {url}",
+	"Removed {name}.": "{name} har tagits bort.",
+	"That can’t be undone any more.": "Det går inte längre att ångra.",
+	"Couldn’t load more recipes. Check your connection and try again.": "Det gick inte att hämta fler recept. Kontrollera anslutningen och försök igen.",
+	"Removed {n} item.": "{n} vara borttagen.",
+	"Removed {n} items.": "{n} varor borttagna."
 }

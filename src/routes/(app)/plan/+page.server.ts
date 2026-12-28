@@ -6,7 +6,7 @@ import { allHouseholds } from '$lib/server/households';
 import { isRepeat } from '$lib/repeat';
 import { translate } from '$lib/i18n/core';
 import {
-	addMeal, addMealRule, addRepeatingMeal, addWeekToList, fillWeek, isMeal, mealRules, moveMeal, planEntries, planRandomMeal, removeMeal, removeMealRule, removeMealSeries, ruleIsEmpty, splitFoods, weekDays
+	addMeal, addMealRule, addRepeatingMeal, addWeekToList, fillWeek, isMeal, mealName, mealRules, moveMeal, planEntries, planRandomMeal, removeMeal, removeMealRule, removeMealSeries, restoreMeals, ruleIsEmpty, splitFoods, weekDays
 } from '$lib/server/mealplan';
 
 /** The Monday of the week a date is in (today's week by default), as YYYY-MM-DD. */
@@ -86,10 +86,18 @@ export const actions = {
 		moveMeal(locals.user!.householdId, String(f.get('id')), date, isMeal(meal) ? meal : null);
 	},
 	remove: async ({ request, locals }) => {
-		removeMeal(locals.user!.householdId, String((await request.formData()).get('id')));
+		const id = String((await request.formData()).get('id'));
+		const name = mealName(locals.user!.householdId, id);
+		if (removeMeal(locals.user!.householdId, id)) return { removed: { ids: [id], name } };
 	},
 	removeSeries: async ({ request, locals }) => {
-		removeMealSeries(locals.user!.householdId, String((await request.formData()).get('id')));
+		const id = String((await request.formData()).get('id'));
+		const name = mealName(locals.user!.householdId, id);
+		const ids = removeMealSeries(locals.user!.householdId, id);
+		if (ids.length) return { removed: { ids, name } };
+	},
+	restore: async ({ request, locals }) => {
+		if (!restoreMeals(locals.user!.householdId, (await request.formData()).getAll('id').map(String))) return fail(404, { gone: true });
 	},
 	shop: async ({ request, locals }) => {
 		const f = await request.formData();

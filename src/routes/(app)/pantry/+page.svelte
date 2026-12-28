@@ -1,17 +1,24 @@
 <script lang="ts">
 	import { t, locale } from '$lib/i18n';
 	import { enhance } from '$lib/enhance.svelte';
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { onReturn } from '$lib/pwa.svelte';
 	import { localToday } from '$lib/today.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Plate from '$lib/components/Plate.svelte';
+	import UndoToast from '$lib/components/UndoToast.svelte';
 	import { formatQuantity, isoDate } from '$lib/format';
 
 	let { data, form } = $props();
 	let editing = $state<string | null>(null);
 	onMount(() => onReturn(() => { if (!editing) void invalidateAll(); }));
+	/** Leave an item's editor as it was, with focus back on the item. */
+	async function stopEditing(id: string) {
+		editing = null;
+		await tick();
+		document.getElementById(`item-${id}`)?.focus();
+	}
 	let tab = $state<'stock' | 'ideas'>('stock');
 	let withText = $state(data.extra.join(', '));
 	const clock = localToday(untrack(() => data.today));
@@ -29,6 +36,8 @@
 	const low = (i: (typeof data.items)[number]) => i.quantity === 0 || (i.minimum_quantity != null && (i.quantity ?? 0) < i.minimum_quantity);
 	const lowCount = $derived(data.items.filter(low).length);
 </script>
+
+<svelte:window onkeydown={(e) => { if (editing && e.key === 'Escape' && !e.isComposing && (e.target as Element).closest?.('.edit')) void stopEditing(editing); }} />
 
 <svelte:head><title>{t('Pantry')} · Ladlewell</title></svelte:head>
 <div class="page stack" style="gap:22px;max-width:900px">
@@ -75,9 +84,10 @@
 									<input class="input" name="expires" type="date" value={i.expires_on} aria-label={t('Use by')} />
 									<input class="input" name="note" value={i.note} placeholder={t('Note')} aria-label={t('Note')} />
 									<button class="btn sm solid">{t('Save')}</button>
+									<button type="button" class="btn sm ghost" onclick={() => stopEditing(i.id)}>{t('Cancel')}</button>
 								</form>
 							{:else}
-								<button class="nm serif" onclick={() => (editing = i.id)}>{i.food}{#if i.note}<span class="muted small">, {i.note}</span>{/if}</button>
+								<button class="nm serif" id="item-{i.id}" onclick={() => (editing = i.id)}>{i.food}{#if i.note}<span class="muted small">, {i.note}</span>{/if}</button>
 								{#if i.expires_on}<span class="exp small" class:past={i.expires_on < today} class:soon={i.expires_on >= today && i.expires_on <= soon}>{t('use by {date}', { date: new Date(i.expires_on + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) })}</span>{/if}
 								<span class="amt">{i.quantity === 0 ? t('out') : [formatQuantity(i.quantity), i.unit].filter(Boolean).join(' ')}</span>
 								{#if i.quantity}<form method="POST" action="?/use" use:enhance><input type="hidden" name="id" value={i.id} /><button class="icon-btn sm" title={t('Used one')} aria-label={t('Use one {food}', { food: i.food })}><Icon name="minus" size={14} /></button></form>{/if}
@@ -129,6 +139,7 @@
 		</div>
 	{/if}
 </div>
+{#if form?.removed}<UndoToast removed={form.removed} />{/if}
 
 <style>
 	.seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; border: 1px solid var(--line); }
@@ -177,6 +188,8 @@
 		li:not(:has(.edit)) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 0 4px; min-height: 58px; padding-block: 4px; }
 		.nm { grid-column: 1; min-height: 36px; font-size: 18px; }
 		li:has(.exp) .nm { align-self: end; }
+		/* Without a date the name has both rows, level with the amount. */
+		li:not(:has(.exp)) .nm { grid-row: 1 / span 2; }
 		.exp { grid-column: 1; grid-row: 2; padding-bottom: 6px; }
 		.amt { grid-column: 2; grid-row: 1 / span 2; padding-right: 4px; }
 		li > form:not(.edit) { grid-row: 1 / span 2; }
@@ -186,7 +199,7 @@
 		.edit .input { min-height: 44px; width: 100%; }
 		.edit .n { grid-column: span 2; }
 		.edit [name='location'], .edit [name='expires'] { grid-column: span 3; }
-		.edit .btn { min-height: 44px; }
+		.edit .btn { min-height: 44px; grid-column: span 3; }
 	}
 	@media (pointer: coarse) {
 		.icon-btn.sm { width: 42px; height: 42px; }
