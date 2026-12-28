@@ -243,7 +243,7 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 				for (const j of item.journal) {
 					const at = sqlTime(j.at);
 					// Entries imported before they were marked as such are recognised by what they say.
-					if (updating && get('SELECT 1 FROM journal WHERE recipe_id = ? AND kind = ? AND subject = ? AND body = ? AND at = coalesce(?, at)', id, j.kind, j.subject, j.body, at)) continue;
+					if (updating && get('SELECT 1 FROM journal WHERE recipe_id = ? AND user_id = ? AND kind = ? AND subject = ? AND body = ? AND at = coalesce(?, at)', id, ctx.userId, j.kind, j.subject, j.body, at)) continue;
 					run("INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, at, imported) VALUES (?,?,?,?,?,?, coalesce(?, datetime('now')), 1)",
 						uid(), id, ctx.userId, j.kind, j.subject, j.body, at);
 				}
@@ -265,7 +265,7 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 
 export async function applyBundle(importId: string, bundle: ImportBundle, userId: string, options: ImportOptions, p: Progress) {
 	const idMap = new Map<string, string>(); // external id → our id
-	const pendingRefs: [string, number, string][] = []; // sub-recipes that may be imported later in the same run
+	const pendingRefs: { rid: string; pos: number; key: string; food: string | null; text: string | null }[] = []; // sub-recipes that may be imported later in the same run
 	for (const w of bundle.warnings ?? []) log(importId, `· ${w}`);
 	const ctx: PersistContext = { source: bundle.source, userId, duplicates: options.duplicates };
 
@@ -286,7 +286,9 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 			if (saved.outcome !== 'skipped')
 				item.draft.ingredients.forEach((ing, pos) => {
 					const key = ing.refSlug || ing.refName;
-					if (key) pendingRefs.push([saved.id, pos, key]);
+					if (!key) return;
+					const line = get<{ food: string | null; text: string | null }>('SELECT food, original_text AS text FROM recipe_ingredients WHERE recipe_id = ? AND position = ?', saved.id, pos);
+					if (line) pendingRefs.push({ rid: saved.id, pos, key, ...line });
 				});
 		} catch (e) {
 			p.failed++;
@@ -296,11 +298,15 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 	}
 	const visible = recipeWhere({ visibleTo: householdOf(userId) });
 	const linked = new Set<string>();
-	for (const [rid, pos, key] of pendingRefs) {
+	// A long import leaves time for someone to lock a recipe or change its ingredients: those stay as they are.
+	const may = new Map<string, boolean>();
+	for (const { rid, pos, key, food, text } of pendingRefs) {
+		if (!may.has(rid)) may.set(rid, mayUpdate(rid, userId));
+		if (!may.get(rid)) continue;
 		const { changes } = run(
 			`UPDATE recipe_ingredients SET ref_recipe_id = (SELECT r.id FROM recipes r WHERE (r.slug = ? OR r.name = ? COLLATE NOCASE) AND r.id != ? AND ${visible.sql} LIMIT 1)
-			 WHERE recipe_id = ? AND position = ? AND ref_recipe_id IS NULL`,
-			key, key, rid, ...visible.params, rid, pos
+			 WHERE recipe_id = ? AND position = ? AND food IS ? AND original_text IS ? AND ref_recipe_id IS NULL`,
+			key, key, rid, ...visible.params, rid, pos, food, text
 		);
 		if (changes) linked.add(rid);
 	}

@@ -24,10 +24,10 @@ export interface UnknownFoods {
 	diet: string[];
 }
 
-/** What isn't known about a food. One name we recognise is enough: the others mean the same thing. */
-function unknownOf(name: string): { allergens: boolean; diet: boolean } {
+/** What isn't known about a food. One name we recognise is enough (the others mean the same thing), unless only a record will do. */
+function unknownOf(name: string, recordOnly = false): { allergens: boolean; diet: boolean } {
 	const r = foodRecord(name);
-	const known = [name, r?.name, r?.plural, ...(r?.aliases ?? [])].some((n) => n && recognised(n));
+	const known = !recordOnly && [name, r?.name, r?.plural, ...(r?.aliases ?? [])].some((n) => n && recognised(n));
 	return { allergens: !r?.allergens && !known, diet: !r?.diet && !known };
 }
 
@@ -47,9 +47,11 @@ export const profileOf = (lines: Line[], subRecipe: (id: string) => DietProfile 
 
 const linesOf = (recipeId: string) => all<Line>('SELECT food, original_text, ref_recipe_id FROM recipe_ingredients WHERE recipe_id = ?', recipeId);
 
-/** Work out a recipe's profile, sub-recipes included (each once, so a loop of links can't recurse forever). */
-function compute(recipeId: string, seen = new Set<string>()): DietProfile & { unknown: UnknownFoods | null } {
-	seen.add(recipeId);
+type Computed = DietProfile & { unknown: UnknownFoods | null };
+
+/** Work out a recipe's profile, sub-recipes included: each once (`done`), and not again inside itself (`open`), so a loop of links ends. */
+function compute(recipeId: string, done = new Map<string, Computed>(), open = new Set<string>()): Computed {
+	open.add(recipeId);
 	const lines = linesOf(recipeId);
 	const unknown = { allergens: new Set<string>(), diet: new Set<string>() };
 	const empty = new Set<string>();
@@ -59,9 +61,9 @@ function compute(recipeId: string, seen = new Set<string>()): DietProfile & { un
 		for (const n of u.diet) unknown.diet.add(n);
 	};
 	const profile = profileOf(lines, (id) => {
-		if (seen.has(id)) return null;
-		const sub = compute(id, seen);
-		// An empty sub-recipe is as good as unknown; its line's own name is all there is to go by.
+		if (open.has(id)) return null;
+		const sub = done.get(id) ?? compute(id, done, open);
+		// A sub-recipe with nothing to judge leaves its line unknown, however familiar its name sounds.
 		if (!sub.unknown) return void empty.add(id), null;
 		read++;
 		add(sub.unknown);
@@ -69,12 +71,15 @@ function compute(recipeId: string, seen = new Set<string>()): DietProfile & { un
 	});
 	for (const l of lines) {
 		const text = l.food?.trim() || l.original_text?.trim();
-		if (!text || (l.ref_recipe_id && seen.has(l.ref_recipe_id) && !empty.has(l.ref_recipe_id))) continue;
+		if (!text || (l.ref_recipe_id && !empty.has(l.ref_recipe_id))) continue;
 		read++;
-		const u = unknownOf(text);
+		const u = unknownOf(text, !!l.ref_recipe_id);
 		add({ allergens: u.allergens ? [text] : [], diet: u.diet ? [text] : [] });
 	}
-	return { ...profile, unknown: read ? { allergens: [...unknown.allergens], diet: [...unknown.diet] } : null };
+	const result = { ...profile, unknown: read ? { allergens: [...unknown.allergens], diet: [...unknown.diet] } : null };
+	open.delete(recipeId);
+	done.set(recipeId, result);
+	return result;
 }
 
 function nutrients(recipeId: string) {

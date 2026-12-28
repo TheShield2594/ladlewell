@@ -109,6 +109,21 @@ describe('foods nobody has vouched for', () => {
 		expect(found({ diet: 'vegan' }, 'Blank')).toBe(false);
 	});
 
+	it('don’t include a recipe used twice, directly and through another', () => {
+		const base = recipes.saveRecipe({ name: 'Rice base', ingredients: [{ food: 'rice' }], steps: [] }, { userId: cook });
+		const mix = recipes.saveRecipe({ name: 'Second zorb', ingredients: [{ food: 'Rice base', refSlug: base.slug }], steps: [] }, { userId: cook });
+		recipes.saveRecipe({ name: 'Big platter', ingredients: [{ food: 'Rice base', refSlug: base.slug }, { food: 'Second zorb', refSlug: mix.slug }], steps: [] }, { userId: cook });
+		expect(recipes.getRecipe('big-platter')!.unknownFoods).toEqual({ allergens: [], diet: [] });
+		expect(found({ diet: 'vegan' }, 'Big platter')).toBe(true);
+	});
+
+	it('include a linked recipe with nothing in it, even when its name sounds like a food', () => {
+		const empty = recipes.saveRecipe({ name: 'Tomato sauce', ingredients: [], steps: [] }, { userId: cook });
+		recipes.saveRecipe({ name: 'Saucy rice', ingredients: [{ food: 'rice' }, { food: 'Tomato sauce', refSlug: empty.slug }], steps: [] }, { userId: cook });
+		expect(recipes.getRecipe('saucy-rice')!.unknownFoods).toEqual({ allergens: ['Tomato sauce'], diet: ['Tomato sauce'] });
+		expect(found({ diet: 'vegan' }, 'Saucy rice')).toBe(false);
+	});
+
 	it('are read again when a food without a record is renamed', () => {
 		save('Thickened soup', [['starch', '1 tbsp starch'], ['water', 'water']]);
 		expect(found({ without: ['gluten'] }, 'Thickened soup')).toBe(true);

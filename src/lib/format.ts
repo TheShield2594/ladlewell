@@ -200,11 +200,12 @@ export function convertTo(qty: number, from: string | null | undefined, to: stri
 	return null;
 }
 
-/** Whether text from a recipe is a web address, so safe to link to: never `javascript:` or the like. */
-export function isWebUrl(s: string | null | undefined): s is string {
+/** Text from a recipe as a web address safe to link to, spelled out in full; null for anything else (`javascript:`, "Grandma"). */
+export function webUrl(s: string | null | undefined): string | null {
 	try {
-		return !!s && /^https?:$/.test(new URL(s).protocol);
+		const u = new URL(s ?? '');
+		return /^https?:$/.test(u.protocol) ? u.href : null;
 	} catch {
-		return false;
+		return null;
 	}
 }

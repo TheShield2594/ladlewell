@@ -11,7 +11,7 @@
 	import RecipeAssistant from '$lib/components/RecipeAssistant.svelte';
 	import { convertText } from '$lib/convert-text';
 	import { cleanScale, nextScale, scaleFromHash, withScale } from '$lib/scaling';
-	import { formatMinutes, ingredientColumns, formatQuantity, convertible, isWebUrl, physicalOf, substitutesOf, type UnitSystem } from '$lib/format';
+	import { formatMinutes, ingredientColumns, formatQuantity, convertible, physicalOf, substitutesOf, webUrl, type UnitSystem } from '$lib/format';
 	import { onMount, untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { rememberRecipe } from '$lib/pwa.svelte';
@@ -308,7 +308,7 @@
 						{#if r.diet !== 'meat' && !r.unknownFoods?.diet.length}<a class="chip soft sm-chip" href="/?diet={r.diet}">{dietLabel(r.diet)}</a>{/if}
 						{#each r.allergens as a (a)}<span class="chip soft sm-chip">{allergenLabel(a)}</span>{:else}{#if !r.unknownFoods?.allergens.length}<span class="small muted">{t('No common allergens found')}</span>{/if}{/each}
 					</div>
-					{#if unknownFoods.length}<p class="small">{t('Not recognised: {list}. The diet and allergen filters leave this recipe out until you say what these contain.', { list: unknownFoods.join(', ') })} <a href="/organize?tab=foods">{t('Foods')}</a></p>{/if}
+					{#if unknownFoods.length}{@const list = unknownFoods.join(', ')}<p class="small">{#if !r.unknownFoods?.allergens.length}{t('Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.', { list })}{:else if !r.unknownFoods.diet.length}{t('Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.', { list })}{:else}{t('Not recognised: {list}. The diet and allergen filters leave this recipe out until you say what these contain.', { list })}{/if} <a href="/organize?tab=foods">{t('Foods')}</a></p>{/if}
 					<p class="small muted">{t('Worked out from the ingredient names, not from labels: check the packaging when it matters.')}</p>
 				</section>
 			{/if}
@@ -355,7 +355,7 @@
 
 			<RecipeAttachments show={showAssets} assets={data.assets} canEdit={data.canEdit} slug={r.slug} assetError={form?.assetError} />
 
-			{#if r.sourceUrl}<p class="small muted">{t('Source:')} {#if isWebUrl(r.sourceUrl)}<a href={r.sourceUrl} target="_blank" rel="noopener noreferrer">{new URL(r.sourceUrl).hostname.replace(/^www\./, '')}</a>{:else}{r.sourceUrl}{/if}</p>{/if}
+			{#if r.sourceUrl}{@const source = webUrl(r.sourceUrl)}<p class="small muted">{t('Source:')} {#if source}<a href={source} target="_blank" rel="noopener noreferrer">{new URL(source).hostname.replace(/^www\./, '')}</a>{:else}{r.sourceUrl}{/if}</p>{/if}
 
 			<RecipeJournal bind:open={madeOpen} bind:editing={editingEntry} {scale} {servings} today={data.today} pantry={data.pantry} journal={data.journal} disableComments={r.settings.disableComments} />
 		</div>

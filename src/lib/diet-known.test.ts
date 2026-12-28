@@ -32,3 +32,21 @@ describe('guessFood: names that used to mislead it', () => {
 		expect(guessFood('butter beans')).toEqual({ allergens: [], diet: 'vegan' });
 	});
 });
+
+describe('words that mislead', () => {
+	it.each([
+		['lait de riz', []], ['leche de arroz', []], ['latte di riso', []], ['leite de arroz', []], ['Reismilch', []], ['rijstmelk', []],
+		["lait d'avoine", ['gluten']], ['leche de avena', ['gluten']], ["latte d'avena", ['gluten']], ['leite de aveia', ['gluten']], ['Hafermilch', ['gluten']], ['havermelk', ['gluten']]
+	])('%s is a plant milk', (name, allergens) => {
+		expect(guessFood(name)).toEqual({ allergens, diet: 'vegan' });
+		expect(recognised(name)).toBe(true);
+	});
+
+	it('a pan is only bread in Spanish', () => {
+		for (const n of ['pan-roasted carrots', 'pan fried potatoes', 'pan-seared mushrooms']) {
+			expect(guessFood(n).allergens, n).toEqual([]);
+			expect(recognised(n), n).toBe(true);
+		}
+		expect(guessFood('pan rallado').allergens).toEqual(['gluten']);
+	});
+});

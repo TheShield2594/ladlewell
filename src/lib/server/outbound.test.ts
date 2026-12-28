@@ -112,6 +112,12 @@ describe('download', async () => {
 		s.close();
 	});
 
+	it.skipIf(!host)('keeps the page of a redirect that leads nowhere', async () => {
+		const s = await serve((_req, res) => res.writeHead(302).end('<title>Moved</title>'));
+		await expect(download(s.url)).resolves.toMatchObject({ ok: false, status: 302, body: Buffer.from('<title>Moved</title>') });
+		s.close();
+	});
+
 	it.skipIf(!host)('stops at endless redirects and oversized answers', async () => {
 		const s = await serve((req, res) => {
 			if (req.url === '/big') res.writeHead(200).end(Buffer.alloc(2048));

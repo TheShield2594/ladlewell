@@ -96,6 +96,12 @@ describe('updating a recipe that’s already here', () => {
 		expect(bodies(id)).toEqual(['Once']);
 	});
 
+	it('gives each person their own copy of an entry two imports share', async () => {
+		const { id } = await persistImportedRecipe(recipe('shared', { journal: [made('I made this', null)] }), ctx);
+		await persistImportedRecipe(recipe('shared', { journal: [made('I made this', null)] }), { ...ctx, userId: other });
+		expect(all('SELECT user_id FROM journal WHERE recipe_id = ? ORDER BY user_id', id)).toEqual([user, other].sort().map((user_id) => ({ user_id })));
+	});
+
 	it('keeps a rating, favorite and temperature the import doesn’t have', async () => {
 		const { id } = await persistImportedRecipe(recipe('r'), ctx);
 		setUserRecipe(user, id, { rating: 5, favorite: true });
@@ -104,6 +110,26 @@ describe('updating a recipe that’s already here', () => {
 		await persistImportedRecipe(recipe('r', { rating: 4 }), ctx);
 		expect(get('SELECT rating, favorite FROM user_recipes WHERE recipe_id = ? AND user_id = ?', id, user)).toEqual({ rating: 4, favorite: 1 });
 		expect(get('SELECT cook_temp FROM recipes WHERE id = ?', id)).toEqual({ cook_temp: '54°C' });
+	});
+});
+
+describe('linking sub-recipes once an import is done', () => {
+	it.each([
+		['links them', () => {}, true],
+		['leaves a recipe locked meanwhile', (id: string) => applySwitches(id, { locked: true }), false],
+		['leaves an ingredient replaced meanwhile', (id: string) => run("UPDATE recipe_ingredients SET food = 'garlic' WHERE recipe_id = ?", id), false]
+	])('%s', async (name, meanwhile, linked) => {
+		const key = name.replace(/\W/g, '');
+		const { id } = await persistImportedRecipe(recipe(key), { ...ctx, userId: auth.createUser(`${key}@x.test`, 'Owner', 'password1') });
+		async function* items() {
+			yield recipe(key, { draft: { name: `Main ${key}`, ingredients: [{ food: `Sub ${key}`, refName: `Sub ${key}` }], steps: [] } });
+			meanwhile(id);
+			yield recipe(`sub${key}`, { draft: { name: `Sub ${key}`, ingredients: [{ food: 'onion' }], steps: [] } });
+		}
+		const p = { created: 0, updated: 0, skipped: 0, failed: 0, images: 0, mealPlan: 0, shoppingItems: 0, pantry: 0 };
+		await applyBundle('imp', { source: 'paprika', recipes: items() }, user, { duplicates: 'update', includeMealPlan: false, includePantry: false, includeShopping: false }, p);
+		expect(p).toMatchObject({ created: 1, updated: 1, failed: 0 });
+		expect(get<{ r: string | null }>('SELECT ref_recipe_id AS r FROM recipe_ingredients WHERE recipe_id = ?', id)!.r !== null).toBe(linked);
 	});
 });
 

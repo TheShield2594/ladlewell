@@ -206,7 +206,7 @@ function getOnce(url: URL, headers: Record<string, string>, timeoutMs: number, m
 		const req = send(url, { method: 'GET', headers, lookup: guardedLookup as RequestOptions['lookup'], timeout: timeoutMs }, (res) => {
 			const status = res.statusCode ?? 0;
 			const meta = { status, location: res.headers.location ?? null, contentType: String(res.headers['content-type'] ?? '') };
-			if (REDIRECTS.has(status)) {
+			if (REDIRECTS.has(status) && meta.location) {
 				res.resume();
 				finish(() => resolve({ ...meta, body: Buffer.alloc(0) }));
 				req.destroy();

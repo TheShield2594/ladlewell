@@ -1252,5 +1252,7 @@
 	"Not recognised: {list}. The diet and allergen filters leave this recipe out until you say what these contain.": "Nicht erkannt: {list}. Die Ernährungs- und Allergenfilter lassen dieses Rezept aus, bis du angibst, was darin enthalten ist.",
 	"Recipes with ingredients Ladlewell doesn’t recognise are left out of the diet and allergen filters.": "Rezepte mit Zutaten, die Ladlewell nicht erkennt, werden bei den Ernährungs- und Allergenfiltern ausgelassen.",
 	"Not recognised from its name": "Am Namen nicht erkannt",
-	"Only someone with this permission can change it.": "Nur wer diese Berechtigung selbst hat, kann sie ändern."
+	"Only someone with this permission can change it.": "Nur wer diese Berechtigung selbst hat, kann sie ändern.",
+	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "Nicht erkannt: {list}. Der Ernährungsfilter lässt dieses Rezept aus, bis du angibst, was darin enthalten ist.",
+	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Nicht erkannt: {list}. Der Allergenfilter lässt dieses Rezept aus, bis du angibst, was darin enthalten ist."
 }

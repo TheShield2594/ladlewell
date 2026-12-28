@@ -1252,5 +1252,7 @@
 	"Not recognised: {list}. The diet and allergen filters leave this recipe out until you say what these contain.": "Ikke gjenkjent: {list}. Filtrene for kosthold og allergener utelater denne oppskriften til du oppgir hva disse inneholder.",
 	"Recipes with ingredients Ladlewell doesn’t recognise are left out of the diet and allergen filters.": "Oppskrifter med ingredienser Ladlewell ikke gjenkjenner, utelates fra filtrene for kosthold og allergener.",
 	"Not recognised from its name": "Ikke gjenkjent ut fra navnet",
-	"Only someone with this permission can change it.": "Bare noen med denne tillatelsen kan endre den."
+	"Only someone with this permission can change it.": "Bare noen med denne tillatelsen kan endre den.",
+	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "Ikke gjenkjent: {list}. Kostholdsfilteret utelater denne oppskriften til du oppgir hva disse inneholder.",
+	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Ikke gjenkjent: {list}. Allergenfilteret utelater denne oppskriften til du oppgir hva disse inneholder."
 }

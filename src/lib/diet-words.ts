@@ -14,9 +14,13 @@ export const PHRASES: [RegExp, string][] = [
 	[/\bnoix de muscade\b|\bnuez moscada\b|\bnoce moscata\b|\bnoz[- ]moscada\b/g, 'nutmeg'],
 	[/\b(?:lait|creme|noix|huile) de coco\b|\b(?:leche|crema|nata|aceite) de coco\b|\b(?:latte|crema|olio|noce) di cocco\b|\b(?:leite|oleo) de coco\b/g, 'coconut'],
 	[/\blait d'amandes?\b|\bleche de almendras?\b|\blatte di mandorle?\b|\bleite de amendoas?\b/g, 'almond'],
+	// Oat milk keeps its gluten, so these become the plant's own name.
+	[/\b(?:lait|leche|latte|leite) (?:de |di |d')(riz|avoine|arroz|avena|riso|aveia)\b/g, '$1'],
 	[/\blait de soja\b|\bleche de soja\b|\blatte di soia\b|\bleite de soja\b/g, 'soy'],
 	[/\bbeurre de cacahuetes?\b|\b(?:mantequilla|crema) de cacahuetes?\b|\bburro di arachidi\b|\bmanteiga de amendoim\b/g, 'peanut'],
 	[/\bcream of tartar\b/g, 'tartar'],
+	// "Pan-roasted" is how it's cooked; "pan" on its own is Spanish for bread.
+	[/\bpan[- ](?=(?:roasted|fried|seared|grilled|toasted|cooked)\b)/g, ' '],
 	[/\b(?:at )?room temperature\b|\bbone[- ]in\b|\bskin[- ]on\b/g, ' '],
 	[/\b(?:bouillon|bouillons?) de legumes\b|\bcaldo de (?:verduras|legumes)\b|\bbrodo vegetale\b/g, 'vegetable'],
 	// Sauces and pastes of one thing; any other sauce or paste depends on what's in it.
@@ -30,12 +34,12 @@ export const PHRASES: [RegExp, string][] = [
 
 const FOREIGN: [string, Allergen[], Diet][] = [
 	// gluten
-	[`mehl weizenmehl dinkelmehl roggenmehl vollkornmehl weizen dinkel roggen gerste hafer haferflocken griess hartweizengriess brot brotchen toastbrot weissbrot
+	[`mehl weizenmehl dinkelmehl roggenmehl vollkornmehl weizen dinkel roggen gerste hafer haferflocken hafermilch haferdrink griess hartweizengriess brot brotchen toastbrot weissbrot
 	paniermehl semmelbrosel brosel nudeln spaghetti bandnudeln blatterteig hefeteig filoteig bier malzbier grunkern
 	farine ble froment epeautre seigle orge avoine semoule boulgour pain baguette chapelure pates nouilles biere levain
 	harina trigo espelta centeno cebada avena semola pan fideos macarrones cerveza galletas hojaldre
 	farina frumento grano segale orzo avena semolino pane pangrattato spaghetti tagliatelle birra biscotti
-	bloem tarwebloem tarwe volkorenmeel speltmeel rogge gerst haver havermout griesmeel brood paneermeel noedels bier bladerdeeg beschuit
+	bloem tarwebloem tarwe volkorenmeel speltmeel rogge gerst haver havermout havermelk griesmeel brood paneermeel noedels bier bladerdeeg beschuit
 	farinha centeio cevada aveia pao massa macarrao cerveja bolachas esparguete`, ['gluten'], 'vegan'],
 	// eggs
 	['ei eier eigelb eigelbe eiweiss eiklar oeuf oeufs huevo huevos yema yemas clara claras uovo uova tuorlo tuorli albume albumi eieren eidooier eidooiers eiwit eiwitten ovo ovos gema gemas mayonesa maionese', ['eggs'], 'vegetarian'],
@@ -56,7 +60,7 @@ const FOREIGN: [string, Allergen[], Diet][] = [
 	noot noten amandel amandelen walnoot walnoten hazelnoot hazelnoten cashewnoten pistachenoten pijnboompitten amandelmelk
 	noz nozes amendoa amendoas avela avelas pistachio caju pinhoes`, ['nuts'], 'vegan'],
 	// soy
-	['soja sojabohnen sojamilch soia sojamelk sojabonen', ['soy'], 'vegan'],
+	['soja sojabohnen sojamilch sojadrink soia sojamelk sojabonen', ['soy'], 'vegan'],
 	['sojasauce sojasosse sojasaus', ['gluten', 'soy'], 'vegan'],
 	// sesame, mustard, celery, lupin
 	['sesam sesamol sesamsamen sesamzaad sesamo sesame', ['sesame'], 'vegan'],
@@ -119,13 +123,13 @@ export const SAFE_WORDS = new Set(list(`
 	puree passata
 	leaf leaves stalk stalks stick sticks bulb bulbs root roots head heads ear ears kernel kernels wedge wedges half halves quarter quarters piece pieces slice slices strip strips cube cubes chunk chunks floret florets sprig sprigs bunch bunches handful knob
 	cup cups tablespoon tablespoons teaspoon teaspoons tbsp tsp tbs oz ounce ounces lb lbs pound pounds gram grams kg ml cl dl liter liters litre litres pint pints quart quarts pinch dash drop drops splash can cans tin tins jar jars bag bags pack packs packet packets package bottle bottles inch cm mm
-	fresh freshly dried dry frozen canned tinned raw ripe unripe cooked uncooked boiled roasted toasted smoked ground grated chopped minced crushed sliced diced peeled seeded deseeded pitted halved quartered cubed shredded julienned washed rinsed drained packed sifted melted softened chilled warm hot cold lukewarm boiling
+	fresh freshly dried dry frozen canned tinned raw ripe unripe cooked uncooked boiled roasted toasted fried seared grilled smoked ground grated chopped minced crushed sliced diced peeled seeded deseeded pitted halved quartered cubed shredded julienned washed rinsed drained packed sifted melted softened chilled warm hot cold lukewarm boiling
 	small medium large extra big baby young old new spring winter summer red green yellow white black purple golden dark light sweet bitter sour mild spicy hot plain natural pure heavy whipping double single dijon bell flakes organic wild unsalted salted unsweetened sweetened refined unrefined virgin toasted whole split long short thin thick thinly thickly finely coarsely coarse fine roughly lightly good quality free range all purpose self raising rising strong rolled cooking snap on firm soft crisp flat italian french greek thai indian chinese japanese mexican spanish english american persian dutch
 	about approximately more less plus to taste for serving garnish garnishing drizzling frying greasing dusting topping optional needed as if desired divided separated separately the of a an and or in with without from into at on each per other your favourite favorite
 
 	zwiebel zwiebeln fruhlingszwiebel fruhlingszwiebeln schalotte schalotten knoblauch knoblauchzehe knoblauchzehen ingwer tomate tomaten tomatenmark kirschtomaten kartoffel kartoffeln karotte karotten mohre mohren gurke gurken paprikapulver paprikaschote paprikaschoten zucchini kurbis lauch porree brokkoli blumenkohl kohl rotkohl weisskohl wirsing spinat salat rucola feldsalat spargel fenchel mais erbse erbsen bohne bohnen kidneybohnen linse linsen kichererbse kichererbsen pilze champignon champignons avocado oliven kapern
 	apfel birne birnen banane bananen zitrone zitronen zitronensaft limette limetten orangen erdbeeren himbeeren heidelbeeren kirschen pflaumen trauben rosinen kokosmilch kokosnuss kokosraspeln kokosol
-	reis reismehl maismehl maisstarke speisestarke starke ol olivenol sonnenblumenol rapsol pflanzenol essig apfelessig zucker rohrzucker puderzucker vanillezucker vanille vanilleschote salz meersalz pfeffer wasser backpulver natron hefe trockenhefe kakao zimt muskat muskatnuss kreuzkummel kurkuma nelken lorbeer lorbeerblatt lorbeerblatter
+	reis reismilch reismehl maismehl maisstarke speisestarke starke ol olivenol sonnenblumenol rapsol pflanzenol essig apfelessig zucker rohrzucker puderzucker vanillezucker vanille vanilleschote salz meersalz pfeffer wasser backpulver natron hefe trockenhefe kakao zimt muskat muskatnuss kreuzkummel kurkuma nelken lorbeer lorbeerblatt lorbeerblatter
 	petersilie basilikum schnittlauch dill thymian rosmarin salbei minze koriander majoran krauter chilischote chilischoten chiliflocken gemuse gemusebruhe
 	frisch frische frischer frisches frischen getrocknet getrocknete getrockneter gehackt gehackte gehackter gewurfelt gerieben geriebene geriebener gemahlen gemahlene gemahlener saure saurer rot rote roter roten grun grune gruner grunen gelb gelbe gelber weiss weisse weisser schwarz schwarze schwarzer klein kleine kleiner gross grosse grosser etwas nach geschmack zum zur und oder mit fur el tl stuck prise bund dose dosen zehe zehen scheibe scheiben zweig zweige essloffel teeloffel tasse tassen gramm tk
 
@@ -145,7 +149,7 @@ export const SAFE_WORDS = new Set(list(`
 
 	ui uien lente-ui sjalot sjalotten knoflook teentje teentjes teen gember tomaat aardappel aardappelen aardappels wortel wortels winterpeen komkommer courgettes pompoen prei bloemkool kool spinazie sla andijvie asperges venkel doperwten erwten bonen linzen kikkererwten champignons paddenstoelen olijven kappertjes
 	appel appels peer peren banaan bananen citroen citroenen citroensap limoen limoenen sinaasappel aardbeien frambozen bosbessen kersen pruimen rozijnen kokosmelk kokos
-	rijst maizena zetmeel olie olijfolie zonnebloemolie azijn suiker basterdsuiker poedersuiker zout zeezout peper water bakpoeder gist kaneel nootmuskaat peterselie basilicum bieslook tijm rozemarijn salie munt koriander laurierblad komijn kurkuma kruiden groente groenten groentebouillon
+	rijst rijstmelk maizena zetmeel olie olijfolie zonnebloemolie azijn suiker basterdsuiker poedersuiker zout zeezout peper water bakpoeder gist kaneel nootmuskaat peterselie basilicum bieslook tijm rozemarijn salie munt koriander laurierblad komijn kurkuma kruiden groente groenten groentebouillon
 	verse vers zure diepvries diepvrieserwten gedroogd gedroogde gehakte geraspte gemalen rode rood groene groen gele witte wit zwarte zwart kleine grote eetlepel eetlepels theelepel theelepels snufje takje bosje blik blikje naar smaak en of voor het een van
 
 	cebola cebolas alho alhos dente dentes gengibre batata batatas cenoura cenouras pepino pimento pimentos abobora curgete couve brocolos couve-flor espinafres alface espargos funcho milho ervilhas feijao lentilhas grao grao-de-bico cogumelos abacate azeitonas alcaparras
