@@ -544,10 +544,12 @@ function importLists(householdId: string, lists: ImportedShoppingList[], apart: 
 		const as = apart ? l : alike[0];
 		let list = here.get(as);
 		if (!list) {
-			// Earlier versions put a second import in a list of its own, called "… (imported)".
-			const found = all<{ id: string }>('SELECT id FROM shopping_lists WHERE household_id = ? AND name IN (?, ?) ORDER BY name = ? DESC, created_at, rowid', householdId, l.name, `${l.name} (imported)`, l.name).map((r) => r.id);
+			// Earlier versions put a second import in a list of its own, called "… (imported)". Lists kept apart go by their
+			// own name only, so they're found in the same order next time.
+			const several = apart && alike.length > 1;
+			const found = all<{ id: string }>('SELECT id FROM shopping_lists WHERE household_id = ? AND name IN (?, ?) ORDER BY name = ? DESC, created_at, rowid', householdId, l.name, several ? l.name : `${l.name} (imported)`, l.name).map((r) => r.id);
 			const n = alike.indexOf(as);
-			const same = apart && alike.length > 1 ? found.slice(n, n + 1) : found;
+			const same = several ? found.slice(n, n + 1) : found;
 			const items = same.flatMap((id) => all<{ food: string | null; unit: string | null; note: string | null }>('SELECT food, unit, note FROM shopping_items WHERE list_id = ?', id));
 			list = { id: same[0] ?? createList(householdId, l.name), has: already(items.map(listKey)) };
 			if (l.labelOrder?.length && !labelOrder(list.id).length) setLabelOrder(list.id, l.labelOrder);

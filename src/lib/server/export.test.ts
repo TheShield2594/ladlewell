@@ -132,6 +132,17 @@ describe('things that look alike', () => {
 		expect(all('SELECT id FROM recipe_assets')).toHaveLength(2);
 	});
 
+	it('stay apart next to a list an earlier version imported', async () => {
+		wipe();
+		for (const food of ['milk', 'nails']) shopping.applyListOps(shopping.createList('home', 'Market'), [{ op: 'add', id: food, text: food }]);
+		const bytes = await zip();
+		wipe();
+		shopping.createList('home', 'Market (imported)');
+		await load(bytes);
+		await load(bytes);
+		expect(all('SELECT l.name, i.food FROM shopping_lists l LEFT JOIN shopping_items i ON i.list_id = l.id ORDER BY i.food')).toEqual([{ name: 'Market (imported)', food: null }, { name: 'Market', food: 'milk' }, { name: 'Market', food: 'nails' }]);
+	});
+
 	it('puts a deleted meal back in the series it was in', async () => {
 		wipe();
 		plan.addRepeatingMeal('home', cook, { date: '2030-03-01', meal: 'dinner', title: 'Pizza' }, 'weekly', '2030-03-08');
