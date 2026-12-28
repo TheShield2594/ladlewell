@@ -5,6 +5,7 @@
 	import { recordVisit } from '$lib/back';
 	import { forgetOtherAccount, startPwa } from '$lib/pwa.svelte';
 	import { runTimers } from '$lib/timers.svelte';
+	import FormAlert from '$lib/components/FormAlert.svelte';
 	import TimerDock from '$lib/components/TimerDock.svelte';
 	import { t } from '$lib/i18n';
 	let { children, data } = $props();
@@ -33,4 +34,5 @@
 </svelte:head>
 <a class="skip" href="#main" onclick={skip}>{t('Skip to content')}</a>
 {@render children()}
+<FormAlert />
 {#if userId}<TimerDock />{/if}

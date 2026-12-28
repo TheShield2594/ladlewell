@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { photoSources } from '$lib/photo';
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/enhance.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { t, locale } from '$lib/i18n';

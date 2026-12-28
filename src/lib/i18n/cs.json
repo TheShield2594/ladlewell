@@ -1256,5 +1256,9 @@
 	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "Nerozpoznáno: {list}. Filtr diety tento recept vynechá, dokud neuvedeš, co tyto suroviny obsahují.",
 	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Nerozpoznáno: {list}. Filtr alergenů tento recept vynechá, dokud neuvedeš, co tyto suroviny obsahují.",
 	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Nepodařilo se to odeslat. Zkontroluj připojení a zkus to znovu; co jsi zadal(a), tu pořád je.",
-	"The backup couldn’t be made: {message}": "Zálohu se nepodařilo vytvořit: {message}"
+	"The backup couldn’t be made: {message}": "Zálohu se nepodařilo vytvořit: {message}",
+	"Leave without saving? What you typed will be lost.": "Odejít bez uložení? Napsaný text se ztratí.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Někdo jiný tento recept uložil, zatímco ho upravuješ. Dalším uložením nahradíš jeho verzi svou.",
+	"Save anyway": "Přesto uložit",
+	"Open their version": "Otevřít druhou verzi"
 }

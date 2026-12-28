@@ -1256,5 +1256,9 @@
 	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "Niet herkend: {list}. Het dieetfilter laat dit recept weg tot je aangeeft wat deze bevatten.",
 	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Niet herkend: {list}. Het allergenenfilter laat dit recept weg tot je aangeeft wat deze bevatten.",
 	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Dat is niet gelukt. Controleer je verbinding en probeer het opnieuw; wat je hebt ingevuld staat er nog.",
-	"The backup couldn’t be made: {message}": "De back-up kon niet worden gemaakt: {message}"
+	"The backup couldn’t be made: {message}": "De back-up kon niet worden gemaakt: {message}",
+	"Leave without saving? What you typed will be lost.": "Weggaan zonder op te slaan? Wat je hebt getypt gaat verloren.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Iemand anders heeft dit recept opgeslagen terwijl jij het bewerkte. Als je opnieuw opslaat, vervangt jouw versie die van de ander.",
+	"Save anyway": "Toch opslaan",
+	"Open their version": "Andere versie openen"
 }

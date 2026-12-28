@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import { localDay, localToday } from '$lib/today.svelte';
 	import { photoSources } from '$lib/photo';
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/enhance.svelte';
 	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
 	import Plate from '$lib/components/Plate.svelte';

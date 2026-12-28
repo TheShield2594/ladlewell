@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/enhance.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { t, tn } from '$lib/i18n';
 	import { centerCurrent } from '$lib/center-current';
@@ -62,7 +62,7 @@
 					</form>
 					<a class="small muted" href="/?{data.tab === 'tags' ? 'tag' : 'category'}={term.slug}">{tn('{n} recipe', '{n} recipes', term.count)}</a>
 					{#if merging === term.id}
-						<form method="POST" action="?/mergeTerm" use:enhance={() => ({ update }) => { merging = null; update(); }} class="row" style="flex-wrap:nowrap">
+						<form method="POST" action="?/mergeTerm" use:enhance={() => ({ result, update }) => { if (result.type !== 'error') merging = null; return update(); }} class="row" style="flex-wrap:nowrap">
 							<input type="hidden" name="id" value={term.id} />
 							<select class="select sm" name="into" required aria-label={t('Merge into…')}><option value="">{t('Merge into…')}</option>{#each data.terms.filter((o) => o.id !== term.id) as o}<option value={o.id}>{o.name}</option>{/each}</select>
 							<button class="btn sm">{t('Merge')}</button>

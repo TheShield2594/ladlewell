@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { RecipeDraft } from '$lib/types';
 import { attachImage, saveRecipe } from './recipes';
+import { get } from './db';
 import { fetchImage } from './images';
 import { emit } from './webhooks';
 import { translate } from '$lib/i18n/core';
@@ -14,6 +15,11 @@ export async function handleRecipeForm(request: Request, opts: { id?: string; us
 		return fail(400, { error: translate(opts.locale, 'Something went wrong reading the form. Try again.') });
 	}
 	if (!draft.name?.trim()) return fail(400, { error: translate(opts.locale, 'Give the recipe a name.') });
+	// The editor says which version it started from. If that isn't the latest, someone else (or another tab) saved in
+	// between: say so, with the version there is now, and a second save that names that one goes through.
+	const from = f.get('updatedAt');
+	const now = opts.id && from ? get<{ updated_at: string }>('SELECT updated_at FROM recipes WHERE id = ?', opts.id)?.updated_at : null;
+	if (now && now !== from) return fail(409, { conflict: now, error: translate(opts.locale, 'Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.') });
 	const { id, slug } = saveRecipe(draft, { id: opts.id, userId: opts.userId, importSource: opts.id ? undefined : String(f.get('source') || '') || null });
 
 	const file = f.get('image');

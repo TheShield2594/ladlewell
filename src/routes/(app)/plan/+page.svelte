@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { t, tn, locale } from '$lib/i18n';
 	import { onMount } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/enhance.svelte';
 	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import { onReturn } from '$lib/pwa.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -202,7 +202,7 @@
 			{#if adding}<RepeatFields start={adding.date} bind:repeat bind:until />{/if}
 		{/snippet}
 		{#snippet pick(recipe)}
-			<form method="POST" action="?/add" use:enhance={() => async ({ update }) => { adding = null; await update(); }}>
+			<form method="POST" action="?/add" use:enhance={() => async ({ result, update }) => { if (result.type === 'success') adding = null; await update(); }}>
 				<input type="hidden" name="date" value={adding?.date} /><input type="hidden" name="meal" value={adding?.meal} />
 				<input type="hidden" name="recipe" value={recipe?.id ?? ''} />
 				<input type="hidden" name="repeat" value={repeat} /><input type="hidden" name="until" value={until} />

@@ -13,7 +13,7 @@
 	import { NUTRIENTS, limitParam } from '$lib/costing';
 	import { RECIPE_SWITCHES, type RecipeSummary, type RecipeSwitch } from '$lib/types';
 
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/enhance.svelte';
 	let { data, form } = $props();
 	const bf = $derived(form as { bulkDone?: string; bulkError?: string; trashed?: string[] } | null);
 	let selecting = $state(false);
@@ -218,7 +218,7 @@
 	<form class="bulkbar card" method="POST" action="?/bulk" use:enhance={({ formData, cancel }) => {
 		if (bulkOp === 'export') { cancel(); location.href = `/api/export?ids=${selected.join(',')}`; return; }
 		formData.set('ids', selected.join(','));
-		return async ({ update }) => { await update(); selected = []; };
+		return async ({ result, update }) => { await update(); if (result.type === 'success') selected = []; };
 	}}>
 		<span class="small"><b>{selected.length}</b> {t('selected')}</span>
 		<button type="button" class="btn sm ghost" onclick={() => (selected = selected.length ? [] : shown.map((r) => r.id))}>{selected.length ? t('None') : t('All shown')}</button>

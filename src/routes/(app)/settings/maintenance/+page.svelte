@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/enhance.svelte';
 	import { t, locale } from '$lib/i18n';
 	let { data, form } = $props();
 	const r = $derived(data.report);

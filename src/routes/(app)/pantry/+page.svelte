@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { t, locale } from '$lib/i18n';
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/enhance.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { onReturn } from '$lib/pwa.svelte';
@@ -65,7 +65,7 @@
 					{#each items as i (i.id)}
 						<li class:low={low(i)}>
 							{#if editing === i.id}
-								<form method="POST" action="?/save" use:enhance={() => async ({ update }) => { editing = null; await update(); }} class="edit">
+								<form method="POST" action="?/save" use:enhance={() => async ({ result, update }) => { if (result.type === 'success') editing = null; await update(); }} class="edit">
 									<input type="hidden" name="id" value={i.id} />
 									<input class="input" name="food" value={i.food} aria-label={t('Food')} />
 									<input class="input n" name="quantity" type="number" step="any" value={i.quantity} placeholder={t('Qty')} aria-label={t('Quantity')} />

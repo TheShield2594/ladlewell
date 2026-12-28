@@ -1256,5 +1256,9 @@
 	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "Nicht erkannt: {list}. Der Ernährungsfilter lässt dieses Rezept aus, bis du angibst, was darin enthalten ist.",
 	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Nicht erkannt: {list}. Der Allergenfilter lässt dieses Rezept aus, bis du angibst, was darin enthalten ist.",
 	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Das hat nicht geklappt. Prüfe deine Verbindung und versuch es noch mal; deine Eingaben sind noch da.",
-	"The backup couldn’t be made: {message}": "Die Sicherung konnte nicht erstellt werden: {message}"
+	"The backup couldn’t be made: {message}": "Die Sicherung konnte nicht erstellt werden: {message}",
+	"Leave without saving? What you typed will be lost.": "Ohne Speichern verlassen? Deine Eingaben gehen verloren.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Jemand anderes hat dieses Rezept gespeichert, während du es bearbeitet hast. Wenn du noch einmal speicherst, ersetzt deine Fassung die andere.",
+	"Save anyway": "Trotzdem speichern",
+	"Open their version": "Andere Fassung öffnen"
 }

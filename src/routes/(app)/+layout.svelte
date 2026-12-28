@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { stayed } from '$lib/leave';
 	import { t } from '$lib/i18n';
 	import { navigating, page, updated } from '$app/state';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
@@ -69,8 +70,8 @@
 		}
 	}
 	// After a new version is deployed, the next move between pages loads it whole, so old and new code never mix.
-	beforeNavigate(({ willUnload, to }) => {
-		if (updated.current && !willUnload && to?.url) location.href = to.url.href;
+	beforeNavigate((nav) => {
+		if (updated.current && !nav.willUnload && nav.to?.url) queueMicrotask(() => { if (!stayed.has(nav)) location.href = nav.to!.url!.href; });
 	});
 	const themeIcon = $derived(theme === 'dark' ? 'moon' : theme === 'light' ? 'sun' : 'sparkle');
 	function cycleTheme() {
@@ -262,7 +263,7 @@
 		.tabs .plus { background: var(--text); color: var(--surface); margin: 0 7px; }
 		.tabs .plus:active { background: color-mix(in srgb, var(--text) 84%, var(--ember)); }
 		/* While a form's own bar is at the bottom of the screen (saving a recipe, changing many at once), it takes the tabs' place. */
-		.shell:has(:global(.savebar), :global(.bulkbar)) .tabs, .shell:has(:global(.savebar), :global(.bulkbar))::after { display: none; }
+		.shell:has(:global(.savebar:not([hidden] *)), :global(.bulkbar)) .tabs, .shell:has(:global(.savebar:not([hidden] *)), :global(.bulkbar))::after { display: none; }
 	}
 	/* Phones held sideways: height is what's short, so the tabs sit side by side with their icons. */
 	@media (max-width: 960px) and (max-height: 480px) and (orientation: landscape) {

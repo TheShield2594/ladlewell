@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { t } from '$lib/i18n';
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/enhance.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
 	import { formatQuantity, unitFor, foodFor, ingredientText } from '$lib/format';
@@ -185,7 +185,7 @@
 	</form>
 
 	{#if ordering}
-		<form class="card order stack" method="POST" action="?/order" use:enhance={() => async ({ update }) => { ordering = false; await update(); }}>
+		<form class="card order stack" method="POST" action="?/order" use:enhance={() => async ({ result, update }) => { if (result.type === 'success') ordering = false; await update(); }}>
 			<div class="spread wrap"><b class="serif">{t('Store order')}</b><span class="small muted">{t('Drag aisles into the order you walk the shop.')}</span></div>
 			<input type="hidden" name="order" value={JSON.stringify(order)} />
 			<ol>
@@ -249,7 +249,7 @@
 			<div class="spread" style="flex-wrap:wrap">
 				<h2 class="eyebrow">{t('In the basket')} · {done.length}</h2>
 				<div class="row" style="gap:6px">
-					<form method="POST" action="?/putAway" use:enhance={() => async () => { queue.clear(); await invalidateAll(); }}><button class="btn sm" title={t('Add checked items to your pantry')}><Icon name="jar" size={16} /> {t('Put away')}</button></form>
+					<form method="POST" action="?/putAway" use:enhance={() => async ({ result }) => { if (result.type !== 'success') return; queue.clear(); await invalidateAll(); }}><button class="btn sm" title={t('Add checked items to your pantry')}><Icon name="jar" size={16} /> {t('Put away')}</button></form>
 					<form method="POST" action="?/clear" use:enhance><button class="btn sm ghost">{t('Clear')}</button></form>
 				</div>
 			</div>
