@@ -1248,5 +1248,8 @@
 	"One recipe, up to 12 pages. You check everything before saving.": "レシピ1つ、12ページまで。保存する前にすべて確認できます。",
 	"Text size: {n} of {total}": "文字の大きさ：{n}／{total}",
 	"For {n}": "{n}人分",
-	"Pick the last day to repeat on.": "繰り返しの最終日を選んでください。"
+	"Pick the last day to repeat on.": "繰り返しの最終日を選んでください。",
+	"Not recognised: {list}. The diet and allergen filters leave this recipe out until you say what these contain.": "認識できない食材：{list}。何が含まれるかを設定するまで、このレシピは食事制限とアレルゲンの絞り込みに表示されません。",
+	"Recipes with ingredients Ladlewell doesn’t recognise are left out of the diet and allergen filters.": "Ladlewellが認識できない材料を含むレシピは、食事制限とアレルゲンの絞り込みから除外されます。",
+	"Not recognised from its name": "名前から認識できません"
 }

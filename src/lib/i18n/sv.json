@@ -1248,5 +1248,8 @@
 	"One recipe, up to 12 pages. You check everything before saving.": "Ett recept, upp till 12 sidor. Du kontrollerar allt innan du sparar.",
 	"Text size: {n} of {total}": "Textstorlek: {n} av {total}",
 	"For {n}": "För {n}",
-	"Pick the last day to repeat on.": "Välj den sista dagen det ska upprepas."
+	"Pick the last day to repeat on.": "Välj den sista dagen det ska upprepas.",
+	"Not recognised: {list}. The diet and allergen filters leave this recipe out until you say what these contain.": "Känns inte igen: {list}. Filtren för kost och allergener utelämnar receptet tills du anger vad dessa innehåller.",
+	"Recipes with ingredients Ladlewell doesn’t recognise are left out of the diet and allergen filters.": "Recept med ingredienser som Ladlewell inte känner igen utelämnas ur filtren för kost och allergener.",
+	"Not recognised from its name": "Känns inte igen på namnet"
 }

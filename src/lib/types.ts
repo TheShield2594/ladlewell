@@ -138,6 +138,8 @@ export interface Recipe extends RecipeDraft {
 	/** Worked out from its ingredients' names and food records (see $lib/diet): a guide, not a label */
 	allergens: import('$lib/diet').Allergen[];
 	diet: import('$lib/diet').Diet;
+	/** Foods Ladlewell can't judge, so the diet and allergen filters leave this recipe out; null when it lists no ingredients */
+	unknownFoods: { allergens: string[]; diet: string[] } | null;
 }
 
 export interface RecipeSummary {

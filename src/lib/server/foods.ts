@@ -317,7 +317,8 @@ type RecordRow = Record<string, string | number | null>;
 /** Move a food or unit record along with a rename (merging into an existing record keeps that one). */
 export function renameRecord(table: 'foods' | 'units', from: string, to: string | null) {
 	const old = get<RecordRow>(`SELECT * FROM ${table} WHERE name = ?`, from);
-	if (!old) return;
+	// Without a record there's still a new name to read allergens from.
+	if (!old) return invalidate();
 	run(`DELETE FROM ${table} WHERE name = ?`, from);
 	if (to && !get(`SELECT 1 FROM ${table} WHERE name = ?`, to)) {
 		const cols = Object.keys(old);

@@ -386,6 +386,12 @@ export const MIGRATIONS: Migration[] = [
 	ALTER TABLE meal_plan ADD COLUMN series_id TEXT;
 	CREATE INDEX meal_plan_series ON meal_plan(series_id) WHERE series_id IS NOT NULL;
 	ALTER TABLE recipes ADD COLUMN nutrients TEXT;
+	`,
+	/* 20: journal entries an import brought are marked, so importing again replaces only those. Each recipe keeps the
+	   foods nothing is known about (JSON: names for allergens and for diet; NULL: nothing to go by), so the filters
+	   leave it out rather than call it safe (filled in on the next start, see diet.ts) */ `
+	ALTER TABLE journal ADD COLUMN imported INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE recipes ADD COLUMN unknown_foods TEXT;
 	`
 ];
 

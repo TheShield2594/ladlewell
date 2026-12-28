@@ -7,7 +7,9 @@ import { join } from 'node:path';
 const dir = mkdtempSync(join(tmpdir(), 'ladlewell-test-'));
 process.env.LADLEWELL_DATA = dir;
 process.env.LADLEWELL_DB = join(dir, 'test.db');
-const { all, get, IMAGE_DIR } = await import('../../db');
+const { all, get, run, IMAGE_DIR } = await import('../../db');
+const { applySwitches, setUserRecipe } = await import('../../recipes');
+const journal = await import('../../journal');
 const auth = await import('../../auth');
 const { applyBundle, persistImportedRecipe } = await import('../index');
 type ImportedRecipe = import('../types').ImportedRecipe;
@@ -60,6 +62,51 @@ describe('saving an imported recipe', () => {
 	});
 });
 
+describe('updating a recipe that’s already here', () => {
+	const other = auth.createUser('other@x.test', 'Other', 'password1');
+	const bodies = (id: string) => all<{ body: string }>('SELECT body FROM journal WHERE recipe_id = ? ORDER BY body', id).map((r) => r.body);
+	const made = (body: string, at: string | null = '2025-03-01T10:00:00Z') => ({ kind: 'made' as const, subject: '', body, at });
+
+	it('leaves a recipe someone else locked alone', async () => {
+		const { id } = await persistImportedRecipe(recipe('locked'), ctx);
+		applySwitches(id, { locked: true });
+		journal.addEntry(id, user, 'made', '', 'Mine');
+		const theirs = recipe('locked', { draft: { name: 'Taken over', ingredients: [], steps: [] }, journal: [made('Theirs')] });
+		expect(await persistImportedRecipe(theirs, { ...ctx, userId: other })).toMatchObject({ id, outcome: 'skipped', locked: true });
+		expect(get('SELECT name FROM recipes WHERE id = ?', id)).toEqual({ name: 'Recipe locked' });
+		expect(bodies(id)).toEqual(['Mine']);
+		// Whoever locked it can still update it.
+		expect(await persistImportedRecipe(recipe('locked'), ctx)).toMatchObject({ outcome: 'updated' });
+	});
+
+	it('replaces only the journal entries it brought', async () => {
+		const { id } = await persistImportedRecipe(recipe('j', { journal: [made('Old'), made('Edited here')] }), ctx);
+		journal.addEntry(id, user, 'made', '', 'Written here');
+		journal.addEntry(id, other, 'comment', '', 'From someone else');
+		const edited = get<{ id: string }>("SELECT id FROM journal WHERE body = 'Edited here'")!.id;
+		journal.updateEntry(edited, { id: user, isAdmin: false } as never, { body: 'Edited since' });
+		await persistImportedRecipe(recipe('j', { journal: [made('New')] }), ctx);
+		expect(bodies(id)).toEqual(['Edited since', 'From someone else', 'New', 'Written here']);
+	});
+
+	it('doesn’t repeat entries imported before they were marked', async () => {
+		const { id } = await persistImportedRecipe(recipe('legacy', { journal: [made('Once')] }), ctx);
+		run('UPDATE journal SET imported = 0 WHERE recipe_id = ?', id);
+		await persistImportedRecipe(recipe('legacy', { journal: [made('Once')] }), ctx);
+		expect(bodies(id)).toEqual(['Once']);
+	});
+
+	it('keeps a rating, favorite and temperature the import doesn’t have', async () => {
+		const { id } = await persistImportedRecipe(recipe('r'), ctx);
+		setUserRecipe(user, id, { rating: 5, favorite: true });
+		run("UPDATE recipes SET cook_temp = '54°C' WHERE id = ?", id);
+		await persistImportedRecipe(recipe('r', { favorite: true }), ctx);
+		await persistImportedRecipe(recipe('r', { rating: 4 }), ctx);
+		expect(get('SELECT rating, favorite FROM user_recipes WHERE recipe_id = ? AND user_id = ?', id, user)).toEqual({ rating: 4, favorite: 1 });
+		expect(get('SELECT cook_temp FROM recipes WHERE id = ?', id)).toEqual({ cook_temp: '54°C' });
+	});
+});
+
 describe('running an import', () => {
 	it('counts each recipe once, and unreadable items as failed', async () => {
 		const items: ImportItem[] = [
@@ -68,7 +115,6 @@ describe('running an import', () => {
 			recipe('f', { journal: [{ kind: 'bogus' as never, subject: '', body: '', at: null }] })
 		];
 		const p = { created: 0, updated: 0, skipped: 0, failed: 0, images: 0, mealPlan: 0, shoppingItems: 0, pantry: 0 };
-		const { run } = await import('../../db');
 		run("INSERT INTO imports (id, source, created_by) VALUES ('imp', 'paprika', ?)", user);
 		await applyBundle('imp', { source: 'paprika', recipes: items }, user, { duplicates: 'skip', includeMealPlan: false, includePantry: false, includeShopping: false }, p);
 		expect(p).toMatchObject({ created: 1, failed: 2, updated: 0 });

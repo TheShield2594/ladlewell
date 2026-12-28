@@ -1,5 +1,5 @@
 import { all, get, run, tx, uid } from '../db';
-import { attachImage, householdOf, saveRecipe, setUserRecipe } from '../recipes';
+import { attachImage, canEdit, getRecipe, householdOf, saveRecipe, setUserRecipe } from '../recipes';
 import { recipeWhere } from '../recipe-filter';
 import { removeImage } from '../images';
 import { emit } from '../webhooks';
@@ -200,6 +200,15 @@ export interface Persisted {
 	outcome: 'created' | 'updated' | 'skipped';
 	/** Whether a photo was stored */
 	image: boolean;
+	/** Skipped because the importer may not edit the recipe that's already here */
+	locked?: boolean;
+}
+
+/** Whether this person may change a recipe, as when they edit it by hand. */
+function mayUpdate(recipeId: string, userId: string): boolean {
+	const r = getRecipe(recipeId);
+	const u = get<{ is_admin: number; household_id: string }>('SELECT is_admin, household_id FROM users WHERE id = ?', userId);
+	return !!r && !!u && canEdit(r, { id: userId, isAdmin: !!u.is_admin, householdId: u.household_id });
 }
 
 /**
@@ -213,6 +222,7 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 		get<{ id: string }>(`SELECT r.id FROM recipes r WHERE r.import_source LIKE ? AND r.external_id = ? AND ${v.sql}`, ctx.source.split('-')[0] + '%', item.externalId, ...v.params);
 	const known = find();
 	if (known && ctx.duplicates === 'skip') return { id: known.id, outcome: 'skipped', image: false };
+	if (known && ctx.duplicates === 'update' && !mayUpdate(known.id, ctx.userId)) return { id: known.id, outcome: 'skipped', image: false, locked: true };
 	const bytes = await resolveImage(item.image);
 	const photo: { name: string | null } = { name: null };
 	let saved: Persisted;
@@ -222,13 +232,21 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 			const existing = find();
 			if (existing && ctx.duplicates === 'skip') return { id: existing.id, outcome: 'skipped' as const, image: false };
 			const updating = !!existing && ctx.duplicates === 'update';
-			const { id } = saveRecipe(item.draft, { id: updating ? existing.id : undefined, userId: ctx.userId, importSource: ctx.source, externalId: item.externalId, slug: item.slug });
-			if (item.rating || item.favorite) setUserRecipe(ctx.userId, id, { rating: item.rating ?? null, favorite: !!item.favorite });
+			if (updating && !mayUpdate(existing.id, ctx.userId)) return { id: existing.id, outcome: 'skipped' as const, image: false, locked: true };
+			// Most apps have no cooking temperature: one added here stays unless the import brings its own.
+			const draft = updating && item.draft.cookTemp === undefined ? { ...item.draft, cookTemp: getRecipe(existing.id)?.cookTemp } : item.draft;
+			const { id } = saveRecipe(draft, { id: updating ? existing.id : undefined, userId: ctx.userId, importSource: ctx.source, externalId: item.externalId, slug: item.slug });
+			if (item.rating || item.favorite) setUserRecipe(ctx.userId, id, { rating: item.rating || undefined, favorite: item.favorite || undefined });
 			if (item.journal?.length) {
-				if (updating) run('DELETE FROM journal WHERE recipe_id = ?', id);
-				for (const j of item.journal)
-					run("INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, at) VALUES (?,?,?,?,?,?, coalesce(?, datetime('now')))",
-						uid(), id, ctx.userId, j.kind, j.subject, j.body, sqlTime(j.at));
+				// Only what this person's earlier import brought is replaced; what people wrote here stays.
+				if (updating) run('DELETE FROM journal WHERE recipe_id = ? AND user_id = ? AND imported = 1', id, ctx.userId);
+				for (const j of item.journal) {
+					const at = sqlTime(j.at);
+					// Entries imported before they were marked as such are recognised by what they say.
+					if (updating && get('SELECT 1 FROM journal WHERE recipe_id = ? AND kind = ? AND subject = ? AND body = ? AND at = coalesce(?, at)', id, j.kind, j.subject, j.body, at)) continue;
+					run("INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, at, imported) VALUES (?,?,?,?,?,?, coalesce(?, datetime('now')), 1)",
+						uid(), id, ctx.userId, j.kind, j.subject, j.body, at);
+				}
 			}
 			// Attached last, so the photo the recipe had before is taken only once the rest of the
 			// save has succeeded: a rollback (a rejected journal entry, say) can't leave the recipe
@@ -242,7 +260,7 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 		invalidateFoods();
 		throw e;
 	}
-	return { id: saved.id, outcome: saved.outcome, image: saved.image };
+	return saved;
 }
 
 export async function applyBundle(importId: string, bundle: ImportBundle, userId: string, options: ImportOptions, p: Progress) {
@@ -264,6 +282,7 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 			idMap.set(item.externalId, saved.id);
 			p[saved.outcome]++;
 			if (saved.image) p.images++;
+			if (saved.locked) log(importId, `· ${item.draft.name}: locked, so it was left as it is`);
 			if (saved.outcome !== 'skipped')
 				item.draft.ingredients.forEach((ing, pos) => {
 					const key = ing.refSlug || ing.refName;

@@ -1,8 +1,11 @@
+import { CUT_WORDS, FOREIGN_WORDS, PHRASES, SAFE_WORDS } from './diet-words';
+
 /**
  * Allergens and diets of foods and recipes. A food's own record (Organize → Foods) says what it contains;
- * without one, its English name is matched against common ingredients. A recipe gets every allergen its
- * foods have and the most restrictive diet all of them fit. This reads ingredient names, not labels:
- * the page says so wherever it shows the result.
+ * without one, its name is matched against common ingredients, in English and the languages of diet-words.ts.
+ * A recipe gets every allergen its foods have and the most restrictive diet all of them fit. A name that isn't
+ * recognised says nothing (see `recognised`): it is never taken for free of anything. This reads ingredient
+ * names, not labels: the page says so wherever it shows the result.
  */
 
 /** The 14 allergens EU food law names. */
@@ -23,7 +26,7 @@ const w = (s: string) => new RegExp(`\\b(?:${s})(?:s|es)?\\b`, 'i');
 
 /** English names; order doesn't matter. */
 const ALLERGEN_WORDS: Record<Allergen, RegExp> = {
-	gluten: w('wheat|flour|bread|breadcrumb|shortbread|flatbread|cornbread|gingerbread|sourdough|panko|pasta|spaghetti|linguine|fettuccine|tagliatelle|penne|macaroni|lasagna|lasagne|noodle|udon|ramen|couscous|bulgur|semolina|barley|rye|spelt|farro|seitan|cracker|biscuit|cookie|cake|cupcake|pancake|cheesecake|pastry|puff pastry|filo|phyllo|pie crust|tortilla|pita|naan|bagel|brioche|croissant|crouton|baguette|ciabatta|focaccia|beer|ale|lager|malt|soy sauce|shoyu|teriyaki|hoisin|wonton|dumpling wrapper|gnocchi'),
+	gluten: w('wheat|oat|oatmeal|flour|bread|breadcrumb|shortbread|flatbread|cornbread|gingerbread|sourdough|panko|pasta|spaghetti|linguine|fettuccine|tagliatelle|penne|macaroni|lasagna|lasagne|noodle|udon|ramen|couscous|bulgur|semolina|barley|rye|spelt|farro|seitan|cracker|biscuit|cookie|cake|cupcake|pancake|cheesecake|pastry|puff pastry|filo|phyllo|pie crust|tortilla|pita|naan|bagel|brioche|croissant|crouton|baguette|ciabatta|focaccia|beer|ale|lager|malt|soy sauce|shoyu|teriyaki|hoisin|wonton|dumpling wrapper|gnocchi|orzo|rigatoni|ravioli|tortellini|tortelloni|cannelloni|agnolotti|fusilli|farfalle|bucatini|orecchiette|pappardelle|vermicelli|ziti|ditalini|durum|freekeh|matzo|matzah|bun|dough|pizza'),
 	crustaceans: w('shrimp|prawn|crab|lobster|crayfish|langoustine|scampi|krill'),
 	eggs: w('egg|eggnog|mayonnaise|mayo|aioli|meringue|hollandaise|custard|brioche|egg noodle'),
 	fish: w('fish|salmon|tuna|cod|haddock|halibut|trout|sardine|anchovy|anchovies|mackerel|herring|tilapia|sea bass|bass|snapper|sole|pollock|swordfish|catfish|carp|bonito|katsuobushi|fish sauce|worcestershire|caesar dressing|dashi'),
@@ -34,7 +37,7 @@ const ALLERGEN_WORDS: Record<Allergen, RegExp> = {
 	celery: w('celery|celeriac'),
 	mustard: w('mustard'),
 	sesame: w('sesame|tahini|halva|halvah|za\'?atar|gomasio'),
-	sulphites: w('wine|vermouth|sherry|port|marsala|madeira|mirin|dried apricot|sulphite|sulfite'),
+	sulphites: w('wine|balsamic|vermouth|sherry|port|marsala|madeira|mirin|dried apricot|sulphite|sulfite'),
 	lupin: w('lupin|lupine'),
 	molluscs: w('mussel|clam|oyster|scallop|squid|calamari|octopus|cuttlefish|snail|escargot|abalone|cockle|whelk|oyster sauce')
 };
@@ -50,20 +53,61 @@ const NOT_WHAT_IT_SAYS: [RegExp, string][] = [
 	// "Eggplant" is an aubergine; "butternut" a squash.
 	[/\beggplants?\b/gi, 'aubergine'],
 	[/\bbutternuts?\b/gi, 'squash'],
-	// "Vegetable stock", "vegan sausage", "plant-based chicken": the word after isn't meat.
-	[/\b(vegetable|veggie|vegan|plant-based|meatless|mushroom)\s+[\w']+/gi, '$1']
+	// "Kidney beans", "butter beans", "oyster mushrooms", "beef tomatoes": plants named after something else.
+	[/\b(?:kidney|butter)\s+(beans?)\b/gi, '$1'],
+	[/\bbutter\s+(lettuce)\b/gi, '$1'],
+	[/\boyster\s+(mushrooms?)\b/gi, '$1'],
+	[/\bbeef\s+(tomato(?:es)?)\b/gi, '$1'],
+	// "Vegetable stock" has no meat in it.
+	[/\b(vegetable|veggie|mushroom)\s+(?:stock|broth|bouillon)(?:\s+(?:cubes?|powder))?\b/gi, '$1'],
+	// "Vegan sausage", "plant-based chicken": no meat or dairy either, but what's in it instead isn't known.
+	[/\b(?:vegan|plant-based|meatless|meat-free)\s+[\w']+/gi, 'substitute'],
+	[/\b(?:vegetable|veggie|vegetarian|mushroom)\s+(?:sausage|burger|patty|patties|mince|meatball|bacon|ham|chicken)s?\b/gi, 'substitute']
 ];
 
-/** What a food's English name suggests. Names it doesn't know count as plant foods with no allergens. */
-export function guessFood(name: string): DietProfile {
-	let n = name.normalize('NFKC');
+/** Dishes whose name leaves out what else is in them: what they surely have counts, but they aren't recognised. */
+const DEPENDS = /\b(?:ravioli|tortellini|tortelloni|cannelloni|agnolotti|pizza|cookies?|cakes?(?!\s+flour)|biscuits?|crackers?|satay|sausages?|meatballs?|(?:lasagn[ae])(?!\s+(?:sheets?|noodles?)))\b/;
+
+/** Lower case, without accents, so "Crème fraîche" and "creme fraiche" are the same words. */
+const fold = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/ß/g, 'ss').replace(/œ/g, 'oe').replace(/[’‘]/g, "'");
+const WORD = /[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu;
+
+/** A name's folded text with misleading phrases turned into what they are. */
+function plainly(name: string): string {
+	// French "pâtes" are pasta; without its accent that would read as pâté.
+	let n = fold(name.normalize('NFC').replace(/pâtes?(?!\p{L})/giu, 'nudeln'));
+	for (const [re, to] of PHRASES) n = n.replace(re, to);
 	for (const [re, to] of NOT_WHAT_IT_SAYS) n = n.replace(re, to);
-	const allergens = ALLERGENS.filter((a) => ALLERGEN_WORDS[a].test(n));
-	const meat = MEAT.test(n);
+	return n;
+}
+
+/** The name's words from other languages that say what it contains. */
+const foreign = (n: string) => (n.match(WORD) ?? []).flatMap((x) => [x, ...x.split('-')]).flatMap((x) => FOREIGN_WORDS.get(x) ?? []);
+
+/** What a food's name suggests. It finds nothing in names it doesn't know: ask `recognised` before relying on that. */
+export function guessFood(name: string): DietProfile {
+	const n = plainly(name);
+	const others = foreign(n);
+	const allergens = ALLERGENS.filter((a) => ALLERGEN_WORDS[a].test(n) || others.some((o) => o.allergens.includes(a)));
+	const meat = MEAT.test(n) || others.some((o) => o.diet === 'meat');
 	const seafood = allergens.some((a) => a === 'fish' || a === 'crustaceans' || a === 'molluscs');
-	const animal = allergens.includes('milk') || allergens.includes('eggs') || ANIMAL.test(n);
+	const animal = allergens.includes('milk') || allergens.includes('eggs') || ANIMAL.test(n) || others.some((o) => o.diet === 'vegetarian');
 	const diet: Diet = meat ? 'meat' : seafood ? 'pescatarian' : animal ? 'vegetarian' : 'vegan';
 	return { allergens, diet };
+}
+
+const KNOWN = [...Object.values(ALLERGEN_WORDS), MEAT, ANIMAL].map((re) => new RegExp(re.source, 'gi'));
+
+/** Whether every word of a food's name is one we know, so that finding nothing in it means something. */
+export function recognised(name: string): boolean {
+	let n = plainly(name);
+	if (DEPENDS.test(n)) return false;
+	for (const re of KNOWN) n = n.replace(re, ' known ');
+	const words = (n.match(WORD) ?? []).flatMap((x) => (SAFE_WORDS.has(x) || FOREIGN_WORDS.has(x) ? [x] : x.split('-')));
+	// Single Latin letters are units and scraps ("g", "l", "d'"); amounts stuck to a unit read as the unit.
+	const said = words.map((x) => x.replace(/^\p{N}+/u, '')).filter((x) => x && !/^[a-z]$/.test(x));
+	const animal = ['meat', 'pescatarian'].includes(guessFood(name).diet);
+	return said.length > 0 && said.every((x) => x === 'known' || SAFE_WORDS.has(x) || FOREIGN_WORDS.has(x) || (animal && CUT_WORDS.has(x)));
 }
 
 /** A recipe's profile from its foods' profiles: every allergen, and the least restrictive diet among them. */

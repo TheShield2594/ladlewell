@@ -47,6 +47,7 @@
 	// Listed on the offline page while this recipe's copy is saved on the device.
 	$effect(() => rememberRecipe(r.slug, r.name));
 	function setUnits(u: UnitSystem) { units = u; localStorage.setItem('units', u); }
+	const unknownFoods = $derived([...new Set([...(r.unknownFoods?.allergens ?? []), ...(r.unknownFoods?.diet ?? [])])]);
 	const hasConvertible = $derived(r.ingredients.some((i) => convertible(i.unit, physicalOf(i.meta))) || [r.cookTemp ?? '', ...r.steps.map((s) => s.text)].some((s) => convertText(s, 'metric') !== s || convertText(s, 'us') !== s));
 	let madeOpen = $state(false);
 	let editingEntry = $state<string | null>(null);
@@ -304,9 +305,10 @@
 				<section class="stack" style="gap:6px" aria-labelledby="diet-h">
 					<h2 id="diet-h">{t('Allergens & diet')}</h2>
 					<div class="row" style="gap:6px">
-						{#if r.diet !== 'meat'}<a class="chip soft sm-chip" href="/?diet={r.diet}">{dietLabel(r.diet)}</a>{/if}
-						{#each r.allergens as a (a)}<span class="chip soft sm-chip">{allergenLabel(a)}</span>{:else}<span class="small muted">{t('No common allergens found')}</span>{/each}
+						{#if r.diet !== 'meat' && !r.unknownFoods?.diet.length}<a class="chip soft sm-chip" href="/?diet={r.diet}">{dietLabel(r.diet)}</a>{/if}
+						{#each r.allergens as a (a)}<span class="chip soft sm-chip">{allergenLabel(a)}</span>{:else}{#if !r.unknownFoods?.allergens.length}<span class="small muted">{t('No common allergens found')}</span>{/if}{/each}
 					</div>
+					{#if unknownFoods.length}<p class="small">{t('Not recognised: {list}. The diet and allergen filters leave this recipe out until you say what these contain.', { list: unknownFoods.join(', ') })} <a href="/organize?tab=foods">{t('Foods')}</a></p>{/if}
 					<p class="small muted">{t('Worked out from the ingredient names, not from labels: check the packaging when it matters.')}</p>
 				</section>
 			{/if}

@@ -10,7 +10,10 @@ process.env.LADLEWELL_DB = join(dir, 'test.db');
 const auth = await import('./auth');
 const recipes = await import('./recipes');
 const foods = await import('./foods');
-const { run } = await import('./db');
+const { all, run } = await import('./db');
+const { renameText } = await import('./organize');
+const { SEED_LANGUAGES, seedDefaults } = await import('./seed');
+const { recognised } = await import('$lib/diet');
 
 const cook = auth.createUser('cook@x.test', 'Cook', 'password1');
 const save = (name: string, lines: [string | null, string][]) =>
@@ -65,5 +68,56 @@ describe('sub-recipes', () => {
 		expect(recipes.getRecipe('sauced-greens')).toMatchObject({ allergens: [], diet: 'vegan' });
 		recipes.saveRecipe({ name: 'Plain sauce', ingredients: [{ food: 'butter', originalText: 'butter' }], steps: [] }, { userId: cook, id: sauce.id });
 		expect(recipes.getRecipe('sauced-greens')).toMatchObject({ allergens: ['milk'], diet: 'vegetarian' });
+	});
+});
+
+describe('foods nobody has vouched for', () => {
+	const found = (q: Parameters<typeof recipes.listRecipes>[1], name: string) => names(q).includes(name);
+
+	it('reads names in the languages it knows', () => {
+		save('Erdnusssuppe', [['Erdnüsse', '200 g Erdnüsse'], ['Schweinefleisch', '100 g Schweinefleisch']]);
+		expect(recipes.getRecipe('erdnusssuppe')).toMatchObject({ allergens: ['peanuts'], diet: 'meat', unknownFoods: { allergens: [], diet: [] } });
+		expect(found({ without: ['peanuts'] }, 'Erdnusssuppe')).toBe(false);
+	});
+
+	it('keep a recipe out of the filters until a record says what they contain', () => {
+		save('Mystery stew', [['potatoes', '1 kg potatoes'], ['арахіс', '100 г арахіс']]);
+		expect(recipes.getRecipe('mystery-stew')!.unknownFoods).toEqual({ allergens: ['арахіс'], diet: ['арахіс'] });
+		expect(found({ diet: 'vegan' }, 'Mystery stew')).toBe(false);
+		expect(found({ without: ['milk'] }, 'Mystery stew')).toBe(false);
+		expect(found({}, 'Mystery stew')).toBe(true);
+		foods.saveFood('арахіс', { allergens: ['peanuts'] });
+		expect(found({ without: ['milk'] }, 'Mystery stew')).toBe(true);
+		expect(found({ without: ['peanuts'] }, 'Mystery stew')).toBe(false);
+		expect(found({ diet: 'vegan' }, 'Mystery stew')).toBe(false);
+		foods.saveFood('арахіс', { diet: 'vegan' });
+		expect(found({ diet: 'vegan' }, 'Mystery stew')).toBe(true);
+	});
+
+	it('take one name they’re known by as enough', () => {
+		save('Slaw', [['jordnötter', 'jordnötter']]);
+		foods.saveFood('jordnötter', { aliases: ['peanuts'] });
+		expect(recipes.getRecipe('slaw')).toMatchObject({ allergens: ['peanuts'], unknownFoods: { allergens: [], diet: [] } });
+	});
+
+	it('reach the recipes that use a recipe, and an empty one isn’t vegan', () => {
+		const dip = recipes.saveRecipe({ name: 'Dip', ingredients: [{ food: 'zorblax' }], steps: [] }, { userId: cook });
+		const empty = recipes.saveRecipe({ name: 'Blank', ingredients: [], steps: [] }, { userId: cook });
+		recipes.saveRecipe({ name: 'Platter', ingredients: [{ food: 'carrots' }, { food: 'Dip', refSlug: dip.slug }, { food: 'Blank', refSlug: empty.slug }], steps: [] }, { userId: cook });
+		expect(recipes.getRecipe('platter')!.unknownFoods!.diet.sort()).toEqual(['Blank', 'zorblax']);
+		expect(recipes.getRecipe('blank')!.unknownFoods).toBeNull();
+		expect(found({ diet: 'vegan' }, 'Blank')).toBe(false);
+	});
+
+	it('are read again when a food without a record is renamed', () => {
+		save('Thickened soup', [['starch', '1 tbsp starch'], ['water', 'water']]);
+		expect(found({ without: ['gluten'] }, 'Thickened soup')).toBe(true);
+		renameText('food', 'starch', 'wheat flour');
+		expect(found({ without: ['gluten'] }, 'Thickened soup')).toBe(false);
+	});
+
+	it('don’t include any starter food', () => {
+		for (const lang of SEED_LANGUAGES) seedDefaults(lang);
+		expect(all<{ name: string }>('SELECT name FROM foods').map((f) => f.name).filter((n) => !recognised(n) && !['арахіс', 'jordnötter', 'red lentils'].includes(n))).toEqual([]);
 	});
 });

@@ -2,7 +2,7 @@ import { all, get, run, tx } from './db';
 import { foodRecord, foodsVersion } from './foods';
 import { nutrientsPerServing } from '$lib/costing';
 import { recipeEstimate } from './costing';
-import { combineProfiles, guessFood, isAllergen, isDiet, type DietProfile } from '$lib/diet';
+import { combineProfiles, guessFood, isAllergen, isDiet, recognised, type DietProfile } from '$lib/diet';
 
 /**
  * Each recipe keeps the allergens and diet of its ingredients (recipes.allergens, recipes.diet) and its
@@ -16,6 +16,19 @@ export function foodProfile(name: string): DietProfile {
 	const r = foodRecord(name);
 	const guess = guessFood([r?.name ?? name, name, r?.plural ?? '', ...(r?.aliases ?? [])].filter(Boolean).join(' ; '));
 	return { allergens: r?.allergens ?? guess.allergens, diet: r?.diet ?? guess.diet };
+}
+
+/** Foods nothing is known about: their names, for allergens and for diet (a record may say one and not the other). */
+export interface UnknownFoods {
+	allergens: string[];
+	diet: string[];
+}
+
+/** What isn't known about a food. One name we recognise is enough: the others mean the same thing. */
+function unknownOf(name: string): { allergens: boolean; diet: boolean } {
+	const r = foodRecord(name);
+	const known = [name, r?.name, r?.plural, ...(r?.aliases ?? [])].some((n) => n && recognised(n));
+	return { allergens: !r?.allergens && !known, diet: !r?.diet && !known };
 }
 
 type Line = { food: string | null; original_text: string | null; ref_recipe_id?: string | null };
@@ -35,9 +48,33 @@ export const profileOf = (lines: Line[], subRecipe: (id: string) => DietProfile 
 const linesOf = (recipeId: string) => all<Line>('SELECT food, original_text, ref_recipe_id FROM recipe_ingredients WHERE recipe_id = ?', recipeId);
 
 /** Work out a recipe's profile, sub-recipes included (each once, so a loop of links can't recurse forever). */
-function compute(recipeId: string, seen = new Set<string>()): DietProfile {
+function compute(recipeId: string, seen = new Set<string>()): DietProfile & { unknown: UnknownFoods | null } {
 	seen.add(recipeId);
-	return profileOf(linesOf(recipeId), (id) => (seen.has(id) ? null : compute(id, seen)));
+	const lines = linesOf(recipeId);
+	const unknown = { allergens: new Set<string>(), diet: new Set<string>() };
+	const empty = new Set<string>();
+	let read = 0;
+	const add = (u: UnknownFoods) => {
+		for (const n of u.allergens) unknown.allergens.add(n);
+		for (const n of u.diet) unknown.diet.add(n);
+	};
+	const profile = profileOf(lines, (id) => {
+		if (seen.has(id)) return null;
+		const sub = compute(id, seen);
+		// An empty sub-recipe is as good as unknown; its line's own name is all there is to go by.
+		if (!sub.unknown) return void empty.add(id), null;
+		read++;
+		add(sub.unknown);
+		return sub;
+	});
+	for (const l of lines) {
+		const text = l.food?.trim() || l.original_text?.trim();
+		if (!text || (l.ref_recipe_id && seen.has(l.ref_recipe_id) && !empty.has(l.ref_recipe_id))) continue;
+		read++;
+		const u = unknownOf(text);
+		add({ allergens: u.allergens ? [text] : [], diet: u.diet ? [text] : [] });
+	}
+	return { ...profile, unknown: read ? { allergens: [...unknown.allergens], diet: [...unknown.diet] } : null };
 }
 
 function nutrients(recipeId: string) {
@@ -54,7 +91,7 @@ function nutrients(recipeId: string) {
 function store(recipeId: string) {
 	const p = compute(recipeId);
 	const n = nutrients(recipeId);
-	run('UPDATE recipes SET allergens = ?, diet = ?, nutrients = ? WHERE id = ?', JSON.stringify(p.allergens), p.diet, n && JSON.stringify(n), recipeId);
+	run('UPDATE recipes SET allergens = ?, diet = ?, unknown_foods = ?, nutrients = ? WHERE id = ?', JSON.stringify(p.allergens), p.diet, p.unknown && JSON.stringify(p.unknown), n && JSON.stringify(n), recipeId);
 }
 
 let refreshedAt = -1;
@@ -87,9 +124,9 @@ export function ensureProfiles() {
 }
 
 /** A recipe's stored profile. */
-export function storedProfile(recipeId: string): DietProfile {
+export function storedProfile(recipeId: string): DietProfile & { unknownFoods: UnknownFoods | null } {
 	ensureProfiles();
-	const r = get<{ allergens: string; diet: string | null }>('SELECT allergens, diet FROM recipes WHERE id = ?', recipeId);
+	const r = get<{ allergens: string; diet: string | null; unknown_foods: string | null }>('SELECT allergens, diet, unknown_foods FROM recipes WHERE id = ?', recipeId);
 	const allergens = (JSON.parse(r?.allergens ?? '[]') as string[]).filter(isAllergen);
-	return { allergens, diet: isDiet(r?.diet) ? r.diet : 'vegan' };
+	return { allergens, diet: isDiet(r?.diet) ? r.diet : 'vegan', unknownFoods: r?.unknown_foods ? JSON.parse(r.unknown_foods) : null };
 }

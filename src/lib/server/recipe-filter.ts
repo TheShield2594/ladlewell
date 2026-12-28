@@ -129,12 +129,13 @@ function conditions(f: RecipeFilter, where: string[], params: unknown[]) {
 	}
 	if (f.diet) {
 		const ok = dietsWithin(f.diet);
-		where.push(`r.diet IN (${placeholders(ok.length)})`);
+		// Only when every ingredient is known: a food nobody has vouched for isn't vegan.
+		where.push(`r.diet IN (${placeholders(ok.length)}) AND json_array_length(r.unknown_foods, '$.diet') = 0`);
 		params.push(...ok);
 	}
 	const without = [...new Set(f.without ?? [])].filter(isAllergen);
 	if (without.length) {
-		where.push(`NOT EXISTS (SELECT 1 FROM json_each(r.allergens) a WHERE a.value IN (${placeholders(without.length)}))`);
+		where.push(`NOT EXISTS (SELECT 1 FROM json_each(r.allergens) a WHERE a.value IN (${placeholders(without.length)})) AND json_array_length(r.unknown_foods, '$.allergens') = 0`);
 		params.push(...without);
 	}
 	for (const k of NUTRIENTS) {
