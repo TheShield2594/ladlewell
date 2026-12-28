@@ -11,7 +11,7 @@ import { env } from '$env/dynamic/private';
 import { parse as parseHtml } from 'node-html-parser';
 import type { RecipeDraft } from '$lib/types';
 import { download } from '../outbound';
-import { parseRecipeText } from '../text-recipe';
+import { isIngredientsHeading, parseRecipeText } from '../text-recipe';
 import { aiEnabled, recipeFromText } from '../ai';
 import { scrapeUrl } from './schemaorg';
 import { trimLink } from '$lib/share-target';
@@ -232,7 +232,7 @@ export function draftFromDescription(info: Pick<VideoInfo, 'title' | 'descriptio
 	const draft = parseRecipeText([cleanTitle(info.title), ...lines].join('\n'));
 	const real = draft.ingredients.filter((i) => i.food && (i.quantity != null || i.unit));
 	// Headed "Ingredients" with steps, two lines will do; a caption without that structure needs three.
-	const structured = lines.some((l) => /^(ingredients?|you('ll)? need|what you need)\s*:?$/i.test(l.replace(/[#*]/g, '').trim())) && draft.steps.length > 0;
+	const structured = lines.some((l) => isIngredientsHeading(l)) && draft.steps.length > 0;
 	if (real.length < (structured ? 1 : 3)) return null;
 	return draft;
 }

@@ -57,9 +57,9 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | --- | --- | --- |
 | Full-window, one step at a time | ✅ | |
 | Highlights the step's ingredients | ✅ | |
-| Working countdown timers | ✅ | Several at once, +1 min, chime, vibration, notification |
+| Working countdown timers | ✅ | Several at once, +1 min, chime, vibration, notification; they go on outside cook mode |
 | Step list and ingredients panel | ✅ | Drawer |
-| Arrow keys / swipe | ✅ | Space toggles the timer |
+| Left and right arrow keys / swipe | ✅ | Space toggles the timer |
 | Screen stays awake | ✅ | Wake Lock API |
 | Scaled amounts, units, text size | ✅ | Not in the fork. Uses the servings and units picked on the recipe; **Aa** changes the text size |
 | Custom timer | ✅ | Wheel picker sheet |

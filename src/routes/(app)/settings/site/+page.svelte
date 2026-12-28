@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { deserialize, enhance } from '$app/forms';
+	import { deserialize } from '$app/forms';
+	import { enhance } from '$lib/enhance.svelte';
 	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
 	import { t } from '$lib/i18n';
@@ -139,7 +140,7 @@
 			{#if brandMessage}<p class="small muted" role="status">{brandMessage}</p>{/if}
 		</form>
 		{#if data.brand.logo}
-			<form method="POST" action="?/clearBrand" use:enhance={() => async ({ update }) => { brandMessage = t('Back to the ladle.'); iconPreview = null; await update(); }}>
+			<form method="POST" action="?/clearBrand" use:enhance={() => async ({ result, update }) => { if (result.type === 'success') { brandMessage = t('Back to the ladle.'); iconPreview = null; } await update(); }}>
 				<button class="btn sm ghost">{t('Use the built-in ladle')}</button>
 			</form>
 		{/if}

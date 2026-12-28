@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Avatar from '$lib/components/Avatar.svelte';
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/enhance.svelte';
 	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
 	import RecipeSwitches from '$lib/components/RecipeSwitches.svelte';

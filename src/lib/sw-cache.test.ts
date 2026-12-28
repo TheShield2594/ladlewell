@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cacheWrites, coversRequest, dataKey, dataSaver, isLegacyDataKey, isWholeData, latestWins, pagePath, putIfCurrent, servesPlainLink } from './sw-cache';
+import { cacheWrites, coversRequest, dataKey, dataSaver, isLegacyDataKey, isWholeData, latestWins, pagePath, putIfCurrent, savedAddress, servesPlainLink } from './sw-cache';
 
 const u = (s: string) => new URL(s, 'https://cook.example');
 
@@ -19,6 +19,16 @@ describe('coversRequest', () => {
 	});
 	it('query order does not matter', () => {
 		expect(coversRequest(u('/__data.json?a=1&b=2&x-sveltekit-invalidated=111'), u('/__data.json?x-sveltekit-invalidated=011&b=2&a=1'))).toBe(true);
+	});
+});
+
+describe('cook mode', () => {
+	it('is saved once for every step', () => {
+		const at = (path: string) => new URL(path, 'https://cook.example');
+		expect(savedAddress(at('/r/soup/cook?step=2')).href).toBe('https://cook.example/r/soup/cook');
+		expect(dataKey(at('/r/soup/cook/__data.json?step=2&x-sveltekit-invalidated=001'))).toBe(dataKey(at('/r/soup/cook/__data.json?x-sveltekit-invalidated=001')));
+		expect(coversRequest(at('/r/soup/cook/__data.json?x-sveltekit-invalidated=111'), at('/r/soup/cook/__data.json?step=2&x-sveltekit-invalidated=001'))).toBe(true);
+		expect(savedAddress(at('/plan?step=2')).search).toBe('?step=2');
 	});
 });
 

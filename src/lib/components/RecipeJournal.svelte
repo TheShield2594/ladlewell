@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { photoSources } from '$lib/photo';
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/enhance.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { t, locale } from '$lib/i18n';
 	import { formatQuantity } from '$lib/format';
+	import { dayOffset, localDay, localToday } from '$lib/today.svelte';
 	import type { RecipeJournalEntry } from '$lib/server/journal';
 	import type { PantryUse } from '$lib/server/pantry';
 
@@ -28,10 +30,10 @@
 		disableComments: boolean | undefined;
 	} = $props();
 
-	const entryDay = (at: string) => {
-		const d = new Date(at + 'Z');
-		return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-	};
+	const clock = localToday(untrack(() => today));
+	/** The day picked in "I made this"; the hidden offset goes with it, so the entry lands on that day here. */
+	let madeDay = $state('');
+	$effect(() => { madeDay = open ? clock.value : ''; });
 	const pantryAmount = (q: number | null, unit: string | null) => (q == null ? '' : [formatQuantity(q), unit].filter(Boolean).join(' '));
 	/** Four significant figures: 2 g of a kilo bag is 0.002, not 0. */
 	const typed = (q: number | null) => (q == null ? '' : String(Number(q.toPrecision(4))));
@@ -45,7 +47,8 @@
 	{#if open}
 		<form method="POST" action="?/made" enctype="multipart/form-data" use:enhance class="card made-form stack">
 			<textarea class="textarea" name="body" rows="2" aria-label={t('Journal note')} placeholder={t('How did it go? (optional)')}></textarea>
-			<label class="row small">{t('Made on')} <input class="input day" type="date" name="day" value={today} max={today} /></label>
+			<label class="row small">{t('Made on')} <input class="input day" type="date" name="day" bind:value={madeDay} max={clock.value} /></label>
+			<input type="hidden" name="tz" value={dayOffset(madeDay)} />
 			<label class="row small"><Icon name="image" size={16} /> {t('Photo')} <input type="file" name="photo" accept="image/*" /></label>
 			{#if pantry.length}
 				<fieldset class="use stack">
@@ -78,10 +81,10 @@
 			<span class="dot" class:made={j.kind === 'made'}></span>
 			{#if editing === j.id}
 				<form method="POST" action="?/editJournal" use:enhance class="stack entry-edit">
-					<input type="hidden" name="id" value={j.id} />
+					<input type="hidden" name="id" value={j.id} /><input type="hidden" name="dayWas" value={localDay(j.at)} />
 					<textarea class="textarea" name="body" rows="2" aria-label={t('Entry text')}>{j.body}</textarea>
 					<div class="row">
-						<label class="row small">{j.kind === 'made' ? t('Made on') : t('Date')} <input class="input day" type="date" name="day" value={entryDay(j.at)} max={today} /></label>
+						<label class="row small">{j.kind === 'made' ? t('Made on') : t('Date')} <input class="input day" type="date" name="day" value={localDay(j.at)} max={clock.value} /></label>
 						<button class="btn sm solid">{t('Save')}</button>
 						<button type="button" class="btn sm ghost" onclick={() => (editing = null)}>{t('Cancel')}</button>
 					</div>

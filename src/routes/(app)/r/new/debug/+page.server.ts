@@ -1,5 +1,5 @@
 import { parse as parseHtml } from 'node-html-parser';
-import { extractFromHtml, fetchPage, findRecipeNodes } from '$lib/server/importers/schemaorg';
+import { extractFromHtml, fetchPage, findRecipeNodes, parseJsonLd } from '$lib/server/importers/schemaorg';
 import { translate } from '$lib/i18n/core';
 
 /** Scraper debug: show what a page offers (JSON-LD blocks, recipe nodes, microdata) and what Ladlewell makes of it. */
@@ -15,7 +15,7 @@ export const load = async ({ url, locals }) => {
 		const blocks = root.querySelectorAll('script[type="application/ld+json"]').map((s) => {
 			const raw = s.text.trim();
 			try {
-				const json = JSON.parse(raw.replace(/^\s*<!--|-->\s*$/g, ''));
+				const json = parseJsonLd(raw);
 				return { ok: true, recipes: findRecipeNodes(json).length, text: JSON.stringify(json, null, 2).slice(0, 20000) };
 			} catch (e) {
 				return { ok: false, recipes: 0, text: `${translate(locals.locale, 'Broken JSON: {message}', { message: (e as Error).message })}\n\n${raw.slice(0, 4000)}` };

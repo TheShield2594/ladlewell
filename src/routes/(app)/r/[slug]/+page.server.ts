@@ -34,6 +34,9 @@ export const load = ({ params, locals }) => {
 	};
 };
 
+/** The browser's getTimezoneOffset, when the form sent a sensible one. */
+const offsetOf = (v: FormDataEntryValue | null) => (typeof v === 'string' && /^-?\d{1,3}$/.test(v) ? Number(v) : null);
+
 export const actions = {
 	favorite: async ({ params, locals, request }) => {
 		const f = await request.formData();
@@ -50,7 +53,7 @@ export const actions = {
 		const r = recipeFor(locals, params.slug);
 		const photo = f.get('photo');
 		const image = photo instanceof File && photo.size ? storeImage(r.id, new Uint8Array(await photo.arrayBuffer())) : null;
-		markMade(r, locals.user!, { body, image, day: String(f.get('day') ?? '') });
+		markMade(r, locals.user!, { body, image, day: String(f.get('day') ?? ''), tz: offsetOf(f.get('tz')) });
 		// Ticked pantry rows: take what was used off the pantry.
 		const uses = f.getAll('pantry').map((n) => ({ id: String(f.get(`pid-${n}`) ?? ''), quantity: Number(String(f.get(`qty-${n}`) ?? '').replace(',', '.')) }));
 		const used = uses.length ? usePantry(locals.user!.householdId, uses) : 0;
@@ -89,7 +92,7 @@ export const actions = {
 	},
 	editJournal: async ({ request, locals }) => {
 		const f = await request.formData();
-		if (!updateEntry(String(f.get('id')), locals.user!, { body: String(f.get('body') ?? ''), day: String(f.get('day') ?? '') })) return fail(403);
+		if (!updateEntry(String(f.get('id')), locals.user!, { body: String(f.get('body') ?? ''), day: String(f.get('day') ?? ''), dayWas: String(f.get('dayWas') ?? '') })) return fail(403);
 		return { journalSaved: true };
 	},
 	unjournal: async ({ request, locals }) => {

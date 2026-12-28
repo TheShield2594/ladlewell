@@ -1,5 +1,8 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/enhance.svelte';
+	import { beforeNavigate } from '$app/navigation';
+	import { untrack } from 'svelte';
+	import { stayed } from '$lib/leave';
 	import type { RecipeDraft } from '$lib/types';
 	import { ingredientsToText, relink, stepsToText, textToIngredients, textToSteps } from '$lib/editor';
 	import Plate from './Plate.svelte';
@@ -7,7 +10,24 @@
 	import { t } from '$lib/i18n';
 	import { MAX_EXTRAS, MAX_EXTRA_KEY, MAX_EXTRA_VALUE, extraKey } from '$lib/extras';
 
-	let { recipe, image = null, imageUrl = null, cancelHref = '/', error = '', action = '' }: { recipe: RecipeDraft; action?: string; image?: string | null; imageUrl?: string | null; cancelHref?: string; error?: string } = $props();
+	interface Props {
+		recipe: RecipeDraft;
+		action?: string;
+		image?: string | null;
+		imageUrl?: string | null;
+		cancelHref?: string;
+		error?: string;
+		/** When the recipe being edited was last saved, so a save can tell that someone else got there first. */
+		updatedAt?: string | null;
+		/** Someone did: when their version was saved. Saving again replaces it. */
+		conflict?: string | null;
+		/** The recipe isn't kept anywhere yet, though nothing was typed here: a draft from a photo, say. */
+		unsaved?: boolean;
+		/** Whether anything was changed here. */
+		edited?: boolean;
+	}
+	let { recipe, image = null, imageUrl = null, cancelHref = '/', error = '', action = '', updatedAt = null, conflict = null, unsaved = false, edited = $bindable(false) }: Props = $props();
+	const openedAt = untrack(() => updatedAt);
 
 	let d = $state(structuredClone($state.snapshot(recipe)) as RecipeDraft);
 	let ingText = $state(ingredientsToText(recipe.ingredients ?? []));
@@ -56,13 +76,30 @@
 
 	function pickImage(e: Event) {
 		const f = (e.currentTarget as HTMLInputElement).files?.[0];
-		if (f) preview = URL.createObjectURL(f);
+		if (f) { preview = URL.createObjectURL(f); picked = true; }
 	}
+
+	let picked = $state(false);
+	const opened = untrack(() => payload);
+	$effect(() => { edited = picked || payload !== opened; });
+	/** Saved, or told to go: nothing is left to ask about. */
+	let leaving = false;
+	beforeNavigate((nav) => {
+		if (leaving || !(unsaved || picked || payload !== opened)) return;
+		// Closing or reloading the page: the browser asks, in its own words.
+		if (nav.willUnload) return nav.cancel();
+		if (confirm(t('Leave without saving? What you typed will be lost.'))) leaving = true;
+		else {
+			stayed.add(nav);
+			nav.cancel();
+		}
+	});
 	const NUT = $derived([['calories', t('Calories')], ['protein', t('Protein')], ['fat', t('Fat')], ['carbohydrate', t('Carbs')], ['sugar', t('Sugar')], ['fiber', t('Fibre')], ['sodium', t('Sodium')]]);
 </script>
 
-<form method="POST" {action} enctype="multipart/form-data" class="editor" use:enhance={() => { saving = true; return async ({ update }) => { await update({ reset: false }); saving = false; }; }}>
+<form method="POST" {action} enctype="multipart/form-data" class="editor" use:enhance={() => { saving = true; return async ({ result, update }) => { if (result.type === 'redirect') leaving = true; await update({ reset: false }); saving = false; }; }}>
 	<input type="hidden" name="recipe" value={payload} />
+	{#if conflict ?? openedAt}<input type="hidden" name="updatedAt" value={conflict ?? openedAt} />{/if}
 	{#if imageUrl}<input type="hidden" name="imageUrl" value={imageUrl} />{/if}
 
 	<div class="top">
@@ -132,11 +169,11 @@
 		</section>
 	{/if}
 
-	{#if error}<p class="err" role="alert">{error}</p>{/if}
-	{#if extrasError}<p class="err" role="alert">{extrasError}</p>{/if}
 	<div class="savebar">
+		{#if error}<p class="err" role="alert">{error}{#if conflict}{' '}<a href={cancelHref} target="_blank">{t('Open their version')}</a>{/if}</p>{/if}
+		{#if extrasError}<p class="err" role="alert">{extrasError}</p>{/if}
 		<a class="btn" href={cancelHref}>{t('Cancel')}</a>
-		<button class="btn solid caps" disabled={saving || !!extrasError}>{saving ? t('Saving…') : t('Save recipe')}</button>
+		<button class="btn solid caps" disabled={saving || !!extrasError}>{saving ? t('Saving…') : conflict ? t('Save anyway') : t('Save recipe')}</button>
 	</div>
 </form>
 
@@ -160,7 +197,9 @@
 	.extra { flex-wrap: nowrap; }
 	.extra .input { flex: 2; min-width: 0; }
 	.extra .key { flex: 1; }
-	.savebar { position: sticky; bottom: 12px; display: flex; justify-content: flex-end; gap: 10px; padding: 12px; border-radius: 16px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); box-shadow: var(--shadow); z-index: 5; }
+	/* What went wrong is said beside the button: under the form it would be off the screen. */
+	.savebar .err { flex: 1 1 100%; margin: 0; }
+	.savebar { position: sticky; bottom: 12px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding: 12px; border-radius: 16px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); box-shadow: var(--shadow); z-index: 5; }
 	.err { color: var(--danger); }
 	@media (max-width: 800px) {
 		.top { flex-direction: column; align-items: stretch; }

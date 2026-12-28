@@ -11,22 +11,77 @@ export const termsWithCounts = (kind: TermKind) =>
 		 WHERE t.kind = ? GROUP BY t.id ORDER BY t.name COLLATE NOCASE`, kind
 	);
 
+/** Where a saved cookbook filter keeps each kind of term, and the meal-rule column that does (rules don't pick by tool). */
+const TERM_LISTS = { tag: 'tags', category: 'categories', tool: 'tools' } as const;
+
+/** A saved list with some of its values changed, without repeats. Null when nothing in it changes. */
+function replaced(list: unknown, swap: (v: string) => string): string[] | null {
+	if (!Array.isArray(list)) return null;
+	const next = list.map((v) => (typeof v === 'string' ? swap(v) : v));
+	return next.some((v, i) => v !== list[i]) ? [...new Set(next)] : null;
+}
+
+/** Change values in a JSON list column of the meal rules. */
+function replaceInRules(column: 'categories' | 'tags' | 'foods' | 'exclude_foods', swap: (v: string) => string) {
+	for (const r of all<{ id: string; list: string }>(`SELECT id, ${column} AS list FROM meal_rules`)) {
+		const next = replaced(parseJson(r.list), swap);
+		if (next) run(`UPDATE meal_rules SET ${column} = ? WHERE id = ?`, JSON.stringify(next), r.id);
+	}
+}
+
+/**
+ * Cookbooks, meal rules and the "tools we own" list keep a term's slug, not its id. They follow when it changes,
+ * or a cookbook filtered on it would come up empty and a rule would match nothing.
+ */
+function moveSlug(kind: TermKind, from: string, to: string) {
+	if (from === to) return;
+	const swap = (v: string) => (v === from ? to : v);
+	const key = TERM_LISTS[kind];
+	for (const c of all<{ id: string; filter: string }>('SELECT id, filter FROM cookbooks')) {
+		const filter = parseJson(c.filter) as Record<string, unknown> | null;
+		const next = replaced(filter?.[key], swap);
+		if (next) run('UPDATE cookbooks SET filter = ? WHERE id = ?', JSON.stringify({ ...filter, [key]: next }), c.id);
+	}
+	if (kind === 'tool') {
+		for (const h of all<{ id: string; tools: string }>('SELECT id, kitchen_tools AS tools FROM households WHERE kitchen_tools IS NOT NULL')) {
+			const tools = parseJson(h.tools) as { owned?: unknown } | null;
+			const next = replaced(tools?.owned, swap);
+			if (next) run('UPDATE households SET kitchen_tools = ? WHERE id = ?', JSON.stringify({ ...tools, owned: next }), h.id);
+		}
+	} else replaceInRules(kind === 'tag' ? 'tags' : 'categories', swap);
+}
+
+function parseJson(text: string): unknown {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return null;
+	}
+}
+
 /** Rename a term; if the new name already exists, the two are merged. */
 export function renameTerm(id: string, name: string) {
-	const t = get<{ kind: string }>('SELECT kind FROM terms WHERE id = ?', id);
+	const t = get<{ kind: TermKind; slug: string }>('SELECT kind, slug FROM terms WHERE id = ?', id);
 	const clean = name.trim().replace(/\s+/g, ' ');
 	if (!t || !clean) return;
-	const other = get<{ id: string }>('SELECT id FROM terms WHERE kind = ? AND slug = ? AND id != ?', t.kind, slugify(clean), id);
-	if (other) mergeTerms(id, other.id);
-	run('UPDATE terms SET name = ?, slug = ? WHERE id = ?', clean, slugify(clean), other?.id ?? id);
-	if (other) run('UPDATE terms SET name = ? WHERE id = ?', clean, other.id);
+	const slug = slugify(clean);
+	tx(() => {
+		const other = get<{ id: string }>('SELECT id FROM terms WHERE kind = ? AND slug = ? AND id != ?', t.kind, slug, id);
+		if (other) mergeTerms(id, other.id);
+		else moveSlug(t.kind, t.slug, slug);
+		run('UPDATE terms SET name = ?, slug = ? WHERE id = ?', clean, slug, other?.id ?? id);
+	});
 }
 
 export function mergeTerms(fromId: string, intoId: string) {
 	if (fromId === intoId) return;
 	tx(() => {
+		const term = (id: string) => get<{ kind: TermKind; slug: string }>('SELECT kind, slug FROM terms WHERE id = ?', id);
+		const [from, into] = [term(fromId), term(intoId)];
+		if (!from || !into || from.kind !== into.kind) return;
 		run('INSERT OR IGNORE INTO recipe_terms (recipe_id, term_id) SELECT recipe_id, ? FROM recipe_terms WHERE term_id = ?', intoId, fromId);
 		run('DELETE FROM terms WHERE id = ?', fromId);
+		moveSlug(from.kind, from.slug, into.slug);
 	});
 }
 
@@ -97,12 +152,18 @@ export function renameText(column: 'food' | 'unit', from: string, to: string) {
 	// Every spelling that reads as this food or unit (its plural, other names, abbreviation) moves with it.
 	const canon = column === 'food' ? canonFood : canonUnit;
 	const k = (canon(from) ?? from).toLowerCase();
+	const same = (v: string) => v.toLowerCase() === from.toLowerCase() || (canon(v) ?? v).toLowerCase() === k;
 	tx(() => {
 		for (const t of FOOD_TABLES) {
 			const spellings = all<{ v: string }>(`SELECT DISTINCT ${column} AS v FROM ${t} WHERE ${column} IS NOT NULL`, )
 				.map((r) => r.v)
-				.filter((v) => v.toLowerCase() === from.toLowerCase() || (canon(v) ?? v).toLowerCase() === k);
+				.filter(same);
 			for (const v of spellings) n += Number(run(`UPDATE ${t} SET ${column} = ? WHERE ${column} = ?`, target, v).changes);
+		}
+		// Meal rules name foods too. They're settings rather than uses, so they aren't in the count.
+		if (column === 'food' && target) {
+			replaceInRules('foods', (v) => (same(v) ? target : v));
+			replaceInRules('exclude_foods', (v) => (same(v) ? target : v));
 		}
 		renameRecord(column === 'food' ? 'foods' : 'units', from, target);
 	});

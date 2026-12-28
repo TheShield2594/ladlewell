@@ -11,6 +11,9 @@ services:
     environment:
       # The address you open Ladlewell at. Needed so form posts pass the origin check.
       ORIGIN: http://localhost:3000
+      # Your time zone (e.g. Europe/Berlin): when "today" starts on the plan, and what time daily webhooks go out.
+      # Without it the container runs on UTC.
+      TZ: ${TZ:-UTC}
     volumes:
       - ladlewell-data:/data
 

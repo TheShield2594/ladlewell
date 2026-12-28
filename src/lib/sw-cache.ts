@@ -11,6 +11,16 @@ export const INVALIDATED = 'x-sveltekit-invalidated';
 export const isDataPath = (pathname: string) => pathname.endsWith('/__data.json');
 
 /**
+ * The address a page or its data is saved under. Cook mode's `step` only says which step to show first, which the
+ * page reads from its own address, so one saved copy serves them all.
+ */
+export function savedAddress(url: URL): URL {
+	const key = new URL(url);
+	if (/^\/r\/[^/]+\/cook(\/__data\.json)?$/.test(key.pathname)) key.searchParams.delete('step');
+	return key;
+}
+
+/**
  * Whether a saved data answer (`have`) can stand in for a request (`want`): the same page and query, and
  * every part the request asks for is in the answer. Extra parts are fine; the client just uses them.
  */
@@ -20,7 +30,7 @@ export function coversRequest(have: URL, want: URL): boolean {
 	const w = want.searchParams.get(INVALIDATED) ?? '';
 	if (h.length !== w.length || [...w].some((bit, i) => bit === '1' && h[i] !== '1')) return false;
 	const rest = (u: URL) => {
-		const q = new URLSearchParams(u.search);
+		const q = savedAddress(u).searchParams;
 		q.delete(INVALIDATED);
 		q.sort();
 		return q.toString();
@@ -112,7 +122,7 @@ export function cacheWrites(current: () => number) {
  * page and parts) share one entry and a newer answer always replaces the older one.
  */
 export function dataKey(url: URL): string {
-	const key = new URL(url);
+	const key = savedAddress(url);
 	key.searchParams.sort();
 	return key.href;
 }

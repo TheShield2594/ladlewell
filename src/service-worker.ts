@@ -3,7 +3,7 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 import { build, files, version } from '$service-worker';
-import { cacheWrites, coversRequest, dataKey, dataSaver, isLegacyDataKey, isDataPath, OFFLINE_PAGE, CACHES } from '$lib/sw-cache';
+import { cacheWrites, coversRequest, dataKey, dataSaver, isLegacyDataKey, isDataPath, savedAddress, OFFLINE_PAGE, CACHES } from '$lib/sw-cache';
 
 const currentGeneration = () => generation;
 /** Writes that a sign-out made stale are waited out before any saved copy is read. */
@@ -13,7 +13,7 @@ const sw = self as unknown as ServiceWorkerGlobalScope;
 const SHELL = `shell-${version}`;
 const { pages: PAGES, images: IMAGES } = CACHES;
 /** Oldest entries go first once a cache holds more than this. */
-const LIMITS: Record<string, number> = { [PAGES]: 300, [IMAGES]: 500 };
+const LIMITS: Record<string, number> = { [PAGES]: 600, [IMAGES]: 500 };
 /**
  * Bumped when the offline copies are cleared (sign-out, sign-in, Settings). A response fetched before the
  * clear is never written after it, so an answer meant for the last person can't come back.
@@ -107,13 +107,13 @@ async function networkFirst(e: FetchEvent, req: Request, url: URL): Promise<Resp
 	const network = (async () => {
 		const preloaded = req.mode === 'navigate' ? ((await e.preloadResponse) as Response | undefined) : undefined;
 		const res = preloaded ?? (await fetch(req));
-		if (keepable(res, data)) e.waitUntil(saveData ? saveData(cache, res.clone()).then(() => trim(PAGES)) : savePage(cache, req, res.clone(), gen));
+		if (keepable(res, data)) e.waitUntil(saveData ? saveData(cache, res.clone()).then(() => trim(PAGES)) : savePage(cache, savedAddress(url).href, res.clone(), gen));
 		if (req.mode === 'navigate' && res.ok) e.waitUntil(refreshOfflinePage());
 		return res;
 	})();
 	const saved = async () => {
 		await writes.settled();
-		return data ? savedData(cache, url) : cache.match(req);
+		return data ? savedData(cache, url) : cache.match(savedAddress(url).href, { ignoreVary: true });
 	};
 	// A slow answer with a saved copy at hand shows the copy; the answer still updates it for next time.
 	const slow = new Promise<Response | undefined>((ok) => setTimeout(async () => ok(await saved()), SLOW_MS));
@@ -158,8 +158,8 @@ const pagesData = dataSaver({
 	put: writes.put
 });
 
-async function savePage(cache: Cache, req: Request, res: Response, gen: number) {
-	await writes.put(cache, req, res, gen);
+async function savePage(cache: Cache, key: string, res: Response, gen: number) {
+	await writes.put(cache, key, res, gen);
 	await trim(PAGES);
 }
 

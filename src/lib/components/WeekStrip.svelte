@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { t, locale } from '$lib/i18n';
+	import { isoDate } from '$lib/format';
 	import type { PlannedMeal } from '$lib/server/mealplan';
 
 	let { plan, today }: { plan: PlannedMeal[]; today: string } = $props();
@@ -8,7 +9,7 @@
 		const out: { date: string; label: string; items: PlannedMeal[] }[] = [];
 		const d = new Date(today + 'T12:00:00');
 		for (let i = 0; i < 7; i++) {
-			const iso = d.toISOString().slice(0, 10);
+			const iso = isoDate(d);
 			out.push({ date: iso, label: i === 0 ? t('Today') : d.toLocaleDateString(locale(), { weekday: 'short' }), items: plan.filter((p) => p.date === iso) });
 			d.setDate(d.getDate() + 1);
 		}

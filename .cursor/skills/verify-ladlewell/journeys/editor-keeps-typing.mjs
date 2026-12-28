@@ -1,0 +1,106 @@
+// Feature: recipe-create (recipe-edit): nothing typed is lost to a failed save, a wrong click or another editor.
+export default async ({ page, url, step, shot, api, expect }) => {
+  const asked = [];
+  let answer = true;
+  page.removeAllListeners('dialog');
+  page.on('dialog', (d) => { asked.push(d.type()); return answer ? d.accept() : d.dismiss(); });
+  const description = page.getByRole('textbox', { name: 'Description' });
+  const save = page.getByRole('button', { name: 'Save recipe' });
+  const alert = page.getByRole('alert').filter({ hasText: 'That didn’t go through.' });
+  const EDIT = '/r/verify-tomato-soup/edit';
+
+  step('a save that never arrives keeps the form, and says so');
+  await page.goto(EDIT);
+  await description.fill('Typed on a train');
+  await page.route('**/edit', (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
+  await save.click();
+  await alert.waitFor();
+  expect((await description.inputValue()) === 'Typed on a train' && (await save.isEnabled()), 'text kept, Save ready again');
+  await shot('failed-save');
+  step('so does a proxy’s own error page');
+  await page.unroute('**/edit');
+  await page.route('**/edit', (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }) : r.continue()));
+  await save.click();
+  await alert.waitFor();
+  expect((await description.inputValue()) === 'Typed on a train', 'text kept');
+  await page.unroute('**/edit');
+
+  step('leaving asks first; No stays');
+  answer = false;
+  await page.getByRole('link', { name: 'Cancel' }).click();
+  await page.waitForTimeout(300);
+  expect(asked.join() === 'confirm' && page.url().endsWith(EDIT) && (await description.inputValue()) === 'Typed on a train', 'asked once, stayed');
+  step('saving does not ask');
+  await save.click();
+  await page.getByText('Typed on a train').waitFor();
+  expect(asked.length === 1, 'no question after a save');
+
+  step('someone else saves in between');
+  await page.goto(EDIT);
+  const theirs = await page.context().newPage();
+  await theirs.goto(EDIT);
+  await page.waitForTimeout(1100); // saves are stamped to the second
+  await theirs.getByRole('textbox', { name: 'Description' }).fill('Theirs');
+  await theirs.getByRole('button', { name: 'Save recipe' }).click();
+  await theirs.getByText('Theirs').waitFor();
+  await theirs.close();
+  await description.fill('Mine');
+  await save.click();
+  await page.getByRole('alert').filter({ hasText: 'Someone else saved this recipe' }).waitFor();
+  const box = await page.getByRole('link', { name: 'Open their version' }).boundingBox();
+  expect(box.y > 0 && box.y + box.height < 900, 'the message is on screen, by the button');
+  expect((await api('/api/recipes/verify-tomato-soup')).description === 'Theirs', 'theirs is still there');
+  await page.getByRole('link', { name: 'Open their version' }).waitFor();
+  await shot('conflict');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await shot('conflict-phone');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole('button', { name: 'Save anyway' }).click();
+  await page.waitForURL('**/r/verify-tomato-soup');
+  expect((await api('/api/recipes/verify-tomato-soup')).description === 'Mine', 'saved once told to');
+
+  step('new recipe: the tabs keep what is in them');
+  await page.goto('/r/new?tab=manual');
+  await page.getByRole('textbox', { name: 'Name' }).fill('Half a pie');
+  await page.getByRole('tab', { name: 'Paste' }).click();
+  await page.locator('textarea[name=text]').fill('Scones\n\nIngredients\n350g flour\n\nMethod\n1. Bake.');
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await page.locator('.tabs').isVisible(), 'phone: tab bar shows while the editor is hidden');
+  await page.getByRole('tab', { name: 'Write it' }).click();
+  expect((await page.getByRole('textbox', { name: 'Name' }).inputValue()) === 'Half a pie', 'the editor kept its name');
+  expect(!(await page.locator('.tabs').isVisible()), 'phone: the save bar takes its place');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole('tab', { name: 'Paste' }).click();
+  asked.length = 0;
+  await page.getByRole('button', { name: 'Sort it out' }).click();
+  await page.waitForTimeout(300);
+  expect(asked.join() === 'confirm' && (await page.locator('textarea[name=text]').inputValue()).startsWith('Scones'), 'pasting over it asks; No keeps both');
+  answer = true;
+  await page.getByRole('button', { name: 'Sort it out' }).click();
+  await save.waitFor();
+  expect((await page.getByRole('textbox', { name: 'Name' }).inputValue()) === 'Scones', 'the draft is in the editor');
+
+  step('a draft that was never saved asks as well, and closing the page asks in the browser’s words');
+  asked.length = 0;
+  answer = false;
+  await page.getByRole('link', { name: 'Plan' }).first().click();
+  await page.waitForTimeout(300);
+  expect(asked.join() === 'confirm' && page.url().includes('/r/new'), 'stayed on the draft');
+  answer = true;
+  await page.reload();
+  expect(asked.join() === 'confirm,beforeunload', `the browser asked (${asked})`);
+  await page.getByRole('link', { name: 'Plan' }).first().click();
+  await page.waitForURL('**/plan');
+  expect(asked.length === 2, 'nothing typed, nothing asked');
+
+  step('other forms keep what was typed too');
+  await page.goto('/pantry');
+  await page.route('**/pantry?**', (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
+  await page.locator('form[action="?/add"] input[name]').first().fill('2 kg flour');
+  await page.locator('form[action="?/add"] button').first().click();
+  await alert.waitFor();
+  expect((await page.locator('form[action="?/add"] input[name]').first().inputValue()) === '2 kg flour', 'pantry line kept');
+  await shot('pantry-failed');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await alert.waitFor({ state: 'detached' });
+};

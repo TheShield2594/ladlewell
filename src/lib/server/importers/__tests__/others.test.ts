@@ -49,8 +49,51 @@ describe('URL scraping', () => {
 		]);
 		expect(imageUrl).toBe('https://site.test/img/s.jpg');
 	});
+	const page = (...ld: string[]) => `<html><head><meta property="og:image" content="/og.jpg">${ld.map((l) => `<script type="application/ld+json">${l}</script>`).join('')}</head></html>`;
+	const read = (recipe: object, ...more: object[]) => extractFromHtml(page(JSON.stringify([{ '@type': 'Recipe', name: 'Pie', recipeIngredient: ['1 egg'], ...recipe }, ...more])), 'https://site.test/r/');
+	const texts = (recipe: object, ...more: object[]) => read(recipe, ...more).draft.steps.map((s) => (s.section ? `${s.section}: ${s.text}` : s.text));
+
+	it('reads steps kept in lists, list items and directions', () => {
+		expect(texts({ recipeInstructions: { '@type': 'ItemList', itemListElement: [
+			{ '@type': 'ListItem', position: 2, item: { '@type': 'HowToStep', text: 'Bake.' } },
+			{ '@type': 'ListItem', position: 1, item: { '@type': 'HowToStep', text: 'Mix.' } }
+		] } })).toEqual(['Mix.', 'Bake.']);
+		expect(texts({ recipeInstructions: [
+			{ '@type': 'HowToStep', name: 'Dough', itemListElement: [{ '@type': 'HowToDirection', text: 'Rub in the butter.' }, { '@type': 'HowToTip', text: 'Keep it cold.' }] },
+			{ '@type': 'http://schema.org/HowToSection', name: 'Filling', itemListElement: [{ '@type': 'HowToDirection', text: 'Slice the apples.' }] },
+			{ '@type': 'ListItem', name: 'Serve warm.' }
+		] })).toEqual(['Rub in the butter. Keep it cold.', 'Filling: Slice the apples.', 'Serve warm.']);
+	});
+
+	it('follows @id references to photos and steps', () => {
+		const photo = { '@type': 'ImageObject', '@id': 'https://site.test/r/#primaryimage', url: 'https://site.test/pie.jpg' };
+		expect(read({ image: { '@id': photo['@id'] } }, photo).imageUrl).toBe('https://site.test/pie.jpg');
+		// Nothing on the page says what it is: the page's own photo, not an address that is no picture.
+		expect(read({ image: { '@id': 'https://site.test/r/#primaryimage' } }).imageUrl).toBe('https://site.test/og.jpg');
+		expect(read({ image: { '@id': 'https://site.test/pie.webp' } }).imageUrl).toBe('https://site.test/pie.webp');
+		expect(texts({ recipeInstructions: [{ '@id': '#s1' }] }, { '@type': 'HowToStep', '@id': '#s1', text: 'Mix.' })).toEqual(['Mix.']);
+	});
+
+	it('reads JSON-LD with line breaks inside its strings', () => {
+		const html = page('{"@type":"Recipe","name":"Pie","recipeIngredient":["1 egg"],\n"description":"Say \\"yes\\"\n\tto pie","recipeInstructions":"Mix.\nBake."}');
+		const { draft } = extractFromHtml(html, 'https://site.test/');
+		expect(draft.description).toMatch(/^Say "yes"\s+to pie$/);
+		expect(draft.steps.map((s) => s.text)).toEqual(['Mix.', 'Bake.']);
+	});
 	it('explains when there is no recipe', () => {
 		expect(() => extractFromHtml('<html><body>hi</body></html>', 'https://x.test')).toThrow(/Couldn't find a recipe/);
+	});
+});
+
+describe('a damaged entry', () => {
+	const broken = strToU8('{"name": "Half');
+	it('is named, and the rest of a Paprika archive still comes in', () => {
+		const files = unzip(zipSync({ 'A.paprikarecipe': gzipSync(broken), 'B.paprikarecipe': gzipSync(strToU8(JSON.stringify({ name: 'Scones' }))) }));
+		expect([...(paprika(files).recipes as Iterable<unknown>)]).toMatchObject([{ failed: expect.stringMatching(/^A\.paprikarecipe: /) }, { draft: { name: 'Scones' } }]);
+	});
+	it('does not stop a Tandoor archive either', () => {
+		const files = unzip(zipSync({ '1.zip': strToU8('not a zip at all'), '2.zip': zipSync({ 'recipe.json': strToU8(JSON.stringify({ name: 'Dal' })) }) }));
+		expect([...(tandoor(files).recipes as Iterable<unknown>)]).toMatchObject([{ failed: expect.stringMatching(/^1\.zip: /) }, { draft: { name: 'Dal' } }]);
 	});
 });
 

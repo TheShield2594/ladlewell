@@ -158,6 +158,17 @@ function save(id: string, p: Progress, status?: string) {
 	else run('UPDATE imports SET summary = ? WHERE id = ?', JSON.stringify(p), id);
 }
 
+/**
+ * Imports run inside the server, so any still marked as running when it starts were cut short. Called once at
+ * start-up; what they had saved stays, and importing again skips it.
+ */
+export function failInterruptedImports() {
+	for (const { id } of all<{ id: string }>("SELECT id FROM imports WHERE status = 'running'")) {
+		log(id, '✕ The server restarted before this import finished. Start it again: recipes that are already here can be skipped.');
+		run("UPDATE imports SET status = 'failed', finished_at = datetime('now') WHERE id = ?", id);
+	}
+}
+
 export function startImport(open: () => Promise<ImportBundle> | ImportBundle, sourceHint: string, userId: string, options: ImportOptions): string {
 	const id = uid();
 	run('INSERT INTO imports (id, source, created_by) VALUES (?, ?, ?)', id, sourceHint, userId);

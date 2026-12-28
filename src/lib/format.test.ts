@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { convertAmount, ingredientColumns, webUrl } from './format';
+import { convertAmount, formatSeconds, ingredientColumns, webUrl } from './format';
+
+it.each([[45, '45s'], [60, '1m'], [90, '1m 30s'], [1200, '20m'], [5400, '1h 30m'], [0, '0s']])('a %i second timer reads %s', (s, out) => expect(formatSeconds(s)).toBe(out));
 
 describe('convertAmount', () => {
 	it('turns cups and pounds into metric, leaving spoons alone', () => {

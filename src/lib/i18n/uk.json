@@ -1254,5 +1254,11 @@
 	"Not recognised from its name": "Не розпізнано за назвою",
 	"Only someone with this permission can change it.": "Змінити це може лише той, хто має цей дозвіл.",
 	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "Не розпізнано: {list}. Фільтр дієт пропускає цей рецепт, доки ви не вкажете, що вони містять.",
-	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Не розпізнано: {list}. Фільтр алергенів пропускає цей рецепт, доки ви не вкажете, що вони містять."
+	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Не розпізнано: {list}. Фільтр алергенів пропускає цей рецепт, доки ви не вкажете, що вони містять.",
+	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Не вдалося надіслати. Перевір з’єднання й спробуй ще раз; усе введене залишилося тут.",
+	"The backup couldn’t be made: {message}": "Не вдалося створити резервну копію: {message}",
+	"Leave without saving? What you typed will be lost.": "Вийти без збереження? Введене буде втрачено.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Хтось інший зберіг цей рецепт, поки ти його редагуєш. Якщо зберегти ще раз, твоя версія замінить іншу.",
+	"Save anyway": "Усе одно зберегти",
+	"Open their version": "Відкрити іншу версію"
 }

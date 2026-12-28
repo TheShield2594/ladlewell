@@ -3,13 +3,33 @@ import { cleanExtras } from '$lib/extras';
 import { parse as parseHtml } from 'node-html-parser';
 import { cleanText, findTimer, parseDuration, parseIngredient, parseServings } from '$lib/parse';
 import type { Nutrition, RecipeDraft, Step } from '$lib/types';
-import type { ImportBundle, ImportedRecipe } from './types';
+import type { ImportBundle, ImportItem } from './types';
 import { json, type Files } from './zip';
 import { download } from '../outbound';
 
 type O = Record<string, any>;
 
-const isRecipeType = (t: unknown) => (Array.isArray(t) ? t : [t]).some((x) => String(x).toLowerCase() === 'recipe');
+/** Whether a node has a type, written "Recipe" or "http://schema.org/Recipe". */
+const isTypeOf = (o: O, ...types: string[]) =>
+	(Array.isArray(o['@type']) ? o['@type'] : [o['@type']]).some((t) => types.includes(String(t).replace(/^https?:\/\/schema\.org\//i, '').toLowerCase()));
+
+/**
+ * JSON-LD as sites write it: wrapped in HTML comments, or with real line breaks and tabs inside its strings,
+ * which JSON doesn't allow. Throws when it still isn't JSON.
+ */
+export function parseJsonLd(raw: string): unknown {
+	const src = raw.trim().replace(/^\s*<!--|-->\s*$/g, '');
+	try {
+		return JSON.parse(src);
+	} catch (e) {
+		const escaped = (c: string) => JSON.stringify(c).slice(1, -1);
+		const fixed = src.replace(/"[^"\\]*(?:\\[\s\S][^"\\]*)*"/g, (s) =>
+			s.replace(/\\([\s\S])|[\u0000-\u001f]/g, (m, next?: string) => (next === undefined ? escaped(m) : next < ' ' ? escaped(next) : m))
+		);
+		if (fixed === src) throw e;
+		return JSON.parse(fixed);
+	}
+}
 
 /** Find every Recipe node inside arbitrarily nested JSON-LD (@graph, arrays, mainEntity…). */
 export function findRecipeNodes(data: unknown, out: O[] = [], depth = 0): O[] {
@@ -19,9 +39,45 @@ export function findRecipeNodes(data: unknown, out: O[] = [], depth = 0): O[] {
 		return out;
 	}
 	const o = data as O;
-	if (isRecipeType(o['@type'])) out.push(o);
+	if (isTypeOf(o, 'recipe')) out.push(o);
 	for (const k of ['@graph', 'mainEntity', 'mainEntityOfPage', 'itemListElement', 'item']) if (o[k]) findRecipeNodes(o[k], out, depth + 1);
 	return out;
+}
+
+/** The nodes a page describes once and refers to by `@id` elsewhere. */
+function nodesById(data: unknown, out = new Map<string, O>(), depth = 0) {
+	if (!data || typeof data !== 'object' || depth > 10) return out;
+	if (!Array.isArray(data)) {
+		const o = data as O;
+		const id = o['@id'];
+		// A bare reference ({"@id": "…"}, perhaps with its type) says nothing about the node.
+		if (typeof id === 'string' && !out.has(id) && Object.keys(o).some((k) => k !== '@id' && k !== '@type')) out.set(id, o);
+	}
+	for (const v of Object.values(data)) nodesById(v, out, depth + 1);
+	return out;
+}
+
+/** Put the nodes in place of the references to them, through the lists that steps are kept in. */
+function resolved(v: unknown, nodes: Map<string, O>, depth = 0): unknown {
+	if (!v || typeof v !== 'object' || depth > 8) return v;
+	if (Array.isArray(v)) return v.map((x) => resolved(x, nodes, depth + 1));
+	const o = v as O;
+	const known = typeof o['@id'] === 'string' && !Object.keys(o).some((k) => k !== '@id' && k !== '@type') ? nodes.get(o['@id']) : undefined;
+	const out = { ...(known ?? o) };
+	for (const k of ['itemListElement', 'steps', 'item']) if (out[k]) out[k] = resolved(out[k], nodes, depth + 1);
+	return out;
+}
+
+/** Every recipe in the JSON-LD of a page or file, with the photos, steps and nutrition it only refers to filled in. */
+export function recipesIn(data: unknown): O[] {
+	const found = findRecipeNodes(data);
+	if (!found.length) return found;
+	const nodes = nodesById(data);
+	return found.map((r) => {
+		const out = { ...r };
+		for (const k of ['image', 'recipeInstructions', 'instructions', 'nutrition']) if (out[k]) out[k] = resolved(out[k], nodes);
+		return out;
+	});
 }
 
 const textOf = (v: unknown): string => {
@@ -48,13 +104,26 @@ function steps(v: unknown, section: string | null = null): Step[] {
 	}
 	if (Array.isArray(v)) return v.flatMap((x) => steps(x, section));
 	const o = v as O;
-	if (isTypeOf(o, 'HowToSection')) return steps(o.itemListElement ?? o.steps, textOf(o.name) || section);
-	const text = cleanText(o.text ?? o.name ?? o.description ?? '');
+	const inner = inOrder(o.itemListElement ?? o.steps ?? o.item);
+	if (isTypeOf(o, 'howtosection') && inner.length) return steps(inner, textOf(o.name) || section);
+	let text = cleanText(typeof o.text === 'string' ? o.text : '');
+	if (!text && inner.length) {
+		// A list of steps, or a list item around one. A step made of directions and tips stays one step.
+		const parts = inner.some((x) => x && typeof x === 'object' && isTypeOf(x as O, 'howtostep', 'howtosection'));
+		if (parts || !isTypeOf(o, 'howtostep')) return steps(inner, parts && isTypeOf(o, 'howtostep') ? textOf(o.name) || section : section);
+		text = steps(inner).map((s) => s.text).join(' ');
+	}
+	text ||= cleanText(o.name ?? o.description ?? '');
 	if (!text) return [];
 	return [{ section, text, timerSeconds: parseDuration(o.timeRequired) ? parseDuration(o.timeRequired)! * 60 : findTimer(text) }];
 }
 
-const isTypeOf = (o: O, t: string) => (Array.isArray(o['@type']) ? o['@type'] : [o['@type']]).includes(t);
+/** What a list holds, by its items' positions when every one has a number. */
+function inOrder(v: unknown): unknown[] {
+	const items = v == null ? [] : Array.isArray(v) ? v : [v];
+	const at = (x: unknown) => Number((x as O | null)?.position ?? NaN);
+	return items.every((x) => !Number.isNaN(at(x))) ? [...items].sort((a, b) => at(a) - at(b)) : items;
+}
 
 function nutrition(n: O | undefined): Nutrition | null {
 	if (!n || typeof n !== 'object') return null;
@@ -71,9 +140,21 @@ function nutrition(n: O | undefined): Nutrition | null {
 export function imageUrlOf(v: unknown): string | null {
 	if (!v) return null;
 	if (typeof v === 'string') return v;
-	if (Array.isArray(v)) return imageUrlOf(v[v.length > 1 ? v.length - 1 : 0]) ?? imageUrlOf(v[0]);
+	if (Array.isArray(v)) return v.length ? (imageUrlOf(v[v.length - 1]) ?? v.map(imageUrlOf).find(Boolean) ?? null) : null;
+	if (typeof v !== 'object') return null;
 	const o = v as O;
-	return o.url ?? o.contentUrl ?? o['@id'] ?? null;
+	const id = o['@id'];
+	// An @id is usually only a name ("…/#primaryimage"); some sites do put the photo's address there.
+	return imageUrlOf(o.url) ?? imageUrlOf(o.contentUrl) ?? (typeof id === 'string' && /\.(jpe?g|png|webp|gif|avif)(\?|$)/i.test(id) ? id : null);
+}
+
+/** A photo's address in full, or null when it isn't one. */
+function fullUrl(img: string | null, page: string): string | null {
+	try {
+		return img ? new URL(img, page).href : null;
+	} catch {
+		return null;
+	}
 }
 
 export function normalizeSchemaRecipe(r: O, sourceUrl?: string | null): RecipeDraft {
@@ -126,20 +207,20 @@ export async function scrapeUrl(url: string): Promise<{ draft: RecipeDraft; imag
 
 export function extractFromHtml(html: string, url: string): { draft: RecipeDraft; imageUrl: string | null } {
 	const root = parseHtml(html, { blockTextElements: { script: true, style: false } });
-	const nodes: O[] = [];
+	const blocks: unknown[] = [];
 	for (const s of root.querySelectorAll('script[type="application/ld+json"]')) {
 		try {
-			findRecipeNodes(JSON.parse(s.text.trim().replace(/^\s*<!--|-->\s*$/g, '')), nodes);
+			blocks.push(parseJsonLd(s.text));
 		} catch {
 			/* sites ship broken JSON-LD surprisingly often */
 		}
 	}
 	const og = (p: string) => root.querySelector(`meta[property="${p}"]`)?.getAttribute('content') ?? root.querySelector(`meta[name="${p}"]`)?.getAttribute('content') ?? null;
+	const nodes = recipesIn(blocks);
 	if (nodes.length) {
 		const best = nodes.sort((a, b) => (b.recipeIngredient?.length ?? 0) - (a.recipeIngredient?.length ?? 0))[0];
 		const draft = normalizeSchemaRecipe(best, url);
-		const img = imageUrlOf(best.image) ?? og('og:image');
-		return { draft, imageUrl: img ? new URL(img, url).href : null };
+		return { draft, imageUrl: fullUrl(imageUrlOf(best.image), url) ?? fullUrl(og('og:image'), url) };
 	}
 	// Microdata fallback (itemprop=recipeIngredient etc.)
 	const ingredients = root.querySelectorAll('[itemprop="recipeIngredient"], [itemprop="ingredients"]').map((n) => n.text.trim());
@@ -154,8 +235,7 @@ export function extractFromHtml(html: string, url: string): { draft: RecipeDraft
 			},
 			url
 		);
-		const img = og('og:image');
-		return { draft, imageUrl: img ? new URL(img, url).href : null };
+		return { draft, imageUrl: fullUrl(og('og:image'), url) };
 	}
 	throw new Error("Couldn't find a recipe on that page. It may not publish structured recipe data.");
 }
@@ -167,24 +247,25 @@ export function isNextcloud(files: Files): boolean {
 }
 
 export function nextcloud(files: Files): ImportBundle {
-	function* recipes(): Generator<ImportedRecipe> {
+	function* recipes(): Generator<ImportItem> {
 		for (const k of Object.keys(files).filter((k) => /(^|\/)recipe\.json$/.test(k))) {
 			const dir = k.slice(0, k.lastIndexOf('/') + 1);
-			let obj: O;
+			let item: ImportItem;
 			try {
-				obj = json(files[k]);
-			} catch {
-				continue;
+				const obj: O = json(files[k]);
+				const img = ['full.jpg', 'full.png', 'full.webp', 'full.jpeg'].map((f) => dir + f).find((f) => files[f]);
+				item = { externalId: String(obj.id ?? dir), draft: normalizeSchemaRecipe(obj), image: img ? files[img] : null };
+			} catch (e) {
+				item = { failed: `${k}: ${(e as Error).message}` };
 			}
-			const img = ['full.jpg', 'full.png', 'full.webp', 'full.jpeg'].map((f) => dir + f).find((f) => files[f]);
-			yield { externalId: String(obj.id ?? dir), draft: normalizeSchemaRecipe(obj), image: img ? files[img] : null };
+			yield item;
 		}
 	}
 	return { source: 'nextcloud', recipes: recipes() };
 }
 
 export function schemaJson(data: unknown): ImportBundle {
-	const nodes = findRecipeNodes(data);
+	const nodes = recipesIn(data);
 	return {
 		source: 'schema-json',
 		recipes: nodes.map((n, i) => ({ externalId: String(n['@id'] ?? n.url ?? n.name ?? i), draft: normalizeSchemaRecipe(n) }))

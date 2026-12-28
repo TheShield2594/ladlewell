@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/enhance.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { t } from '$lib/i18n';
 	let { data, form } = $props();
@@ -10,7 +10,7 @@
 <svelte:head><title>{t('Webhooks')} · {t('Settings')} · Ladlewell</title></svelte:head>
 
 {#snippet hookForm(h: typeof blank)}
-	<form method="POST" action="?/save" use:enhance={() => ({ update }) => { editing = null; update(); }} class="stack">
+	<form method="POST" action="?/save" use:enhance={() => async ({ result, update }) => { await update(); if (result.type === 'success') editing = null; }} class="stack">
 		<input type="hidden" name="id" value={h.id} />
 		<div class="grid2">
 			<label class="field"><span>{t('Name')}</span><input class="input" name="name" value={h.name} placeholder="Home Assistant" /></label>

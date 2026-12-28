@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/enhance.svelte';
 	import { t } from '$lib/i18n';
 	let { data, form } = $props();
 	const f = $derived(form as { sent?: boolean; error?: string; email?: string } | null);

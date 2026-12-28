@@ -1,9 +1,12 @@
 <script lang="ts">
 	import '../app.css';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { recordVisit } from '$lib/back';
 	import { forgetOtherAccount, startPwa } from '$lib/pwa.svelte';
+	import { runTimers } from '$lib/timers.svelte';
+	import FormAlert from '$lib/components/FormAlert.svelte';
+	import TimerDock from '$lib/components/TimerDock.svelte';
 	import { t } from '$lib/i18n';
 	let { children, data } = $props();
 	/** Moves focus itself: following the #main link would add a step to the back button's history. */
@@ -16,7 +19,9 @@
 	}
 	onMount(startPwa);
 	afterNavigate(({ to }) => { if (to) recordVisit(to.url.pathname); });
-	$effect(() => forgetOtherAccount(data.user?.id));
+	const userId = $derived(data.user?.id);
+	$effect(() => forgetOtherAccount(userId));
+	$effect(() => { if (userId) return untrack(() => runTimers(userId)); });
 </script>
 
 <svelte:head>
@@ -29,3 +34,5 @@
 </svelte:head>
 <a class="skip" href="#main" onclick={skip}>{t('Skip to content')}</a>
 {@render children()}
+<FormAlert />
+{#if userId}<TimerDock />{/if}

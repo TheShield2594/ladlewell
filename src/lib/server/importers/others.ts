@@ -1,12 +1,21 @@
 /** Paprika (.paprikarecipes), Tandoor (zip of zips), Plan to Eat / generic CSV. */
 import { cleanText, findTimer, parseDuration, parseIngredient, parseServings } from '$lib/parse';
 import type { RecipeDraft } from '$lib/types';
-import type { ImportBundle, ImportedRecipe } from './types';
+import type { ImportBundle, ImportItem } from './types';
 import { gunzip, isGzip, json, text, unzip, type Files } from './zip';
 
 type O = Record<string, any>;
 
 const lines = (s: unknown) => String(s ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+
+/** One entry of an archive. A damaged one is counted and named in the import's log; the rest still come in. */
+function readable(name: string, read: () => ImportItem | null): ImportItem | null {
+	try {
+		return read();
+	} catch (e) {
+		return { failed: `${name}: ${(e as Error).message}` };
+	}
+}
 
 /* ─────────────── Paprika: zip of gzipped JSON, photo as base64 ─────────────── */
 
@@ -46,20 +55,23 @@ export function paprikaRecipe(r: O): RecipeDraft {
 }
 
 export function paprika(files: Files): ImportBundle {
-	function* recipes(): Generator<ImportedRecipe> {
+	function* recipes(): Generator<ImportItem> {
 		for (const k of Object.keys(files).filter((k) => k.endsWith('.paprikarecipe'))) {
-			const raw = files[k];
-			const r: O = json(isGzip(raw) ? gunzip(raw) : raw);
-			if (!r.name) continue;
-			const draft = paprikaRecipe(r);
-			if (r.nutritional_info) draft.notes = [...(draft.notes ?? []), { title: 'Nutrition', text: String(r.nutritional_info) }];
-			yield {
-				externalId: String(r.uid ?? r.hash ?? r.name),
-				draft,
-				image: r.photo_data ? Uint8Array.from(Buffer.from(r.photo_data, 'base64')) : null,
-				rating: r.rating ? Number(r.rating) : null,
-				favorite: !!r.on_favorites
-			};
+			const item = readable(k, () => {
+				const raw = files[k];
+				const r: O = json(isGzip(raw) ? gunzip(raw) : raw);
+				if (!r.name) return null;
+				const draft = paprikaRecipe(r);
+				if (r.nutritional_info) draft.notes = [...(draft.notes ?? []), { title: 'Nutrition', text: String(r.nutritional_info) }];
+				return {
+					externalId: String(r.uid ?? r.hash ?? r.name),
+					draft,
+					image: r.photo_data ? Uint8Array.from(Buffer.from(r.photo_data, 'base64')) : null,
+					rating: r.rating ? Number(r.rating) : null,
+					favorite: !!r.on_favorites
+				};
+			});
+			if (item) yield item;
 		}
 	}
 	return { source: 'paprika', recipes: recipes() };
@@ -109,14 +121,17 @@ export function tandoorRecipe(r: O): RecipeDraft {
 }
 
 export function tandoor(files: Files): ImportBundle {
-	function* recipes(): Generator<ImportedRecipe> {
+	function* recipes(): Generator<ImportItem> {
 		for (const k of Object.keys(files)) {
-			const inner = unzip(files[k]);
-			const jk = Object.keys(inner).find((x) => x.endsWith('.json'));
-			if (!jk) continue;
-			const r = json(inner[jk]);
-			const img = Object.keys(inner).find((x) => /(^|\/)image\.(jpe?g|png|webp|gif)$/i.test(x));
-			yield { externalId: String(r.id ?? r.name ?? k), draft: tandoorRecipe(r), image: img ? inner[img] : null };
+			const item = readable(k, () => {
+				const inner = unzip(files[k]);
+				const jk = Object.keys(inner).find((x) => x.endsWith('.json'));
+				if (!jk) return null;
+				const r = json(inner[jk]);
+				const img = Object.keys(inner).find((x) => /(^|\/)image\.(jpe?g|png|webp|gif)$/i.test(x));
+				return { externalId: String(r.id ?? r.name ?? k), draft: tandoorRecipe(r), image: img ? inner[img] : null };
+			});
+			if (item) yield item;
 		}
 	}
 	return { source: 'tandoor', recipes: recipes() };

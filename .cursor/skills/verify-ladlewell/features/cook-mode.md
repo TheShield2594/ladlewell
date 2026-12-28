@@ -5,8 +5,8 @@ Cook mode shows one step at a time full-screen with the plate inside a progress 
 ## Sub-features
 
 - `cook-open` opens cook mode from the recipe page or a timer chip.
-- `cook-steps` moves between steps with buttons, step dots, arrow keys or swipes.
-- `cook-timer` starts a countdown taken from the step text.
+- `cook-steps` moves between steps with buttons, step dots, the left and right arrow keys or swipes (up and down scroll).
+- `cook-timer` starts a countdown taken from the step text. Timers belong to the whole app (`src/lib/timers.svelte.ts`): out of cook mode, a chip in the corner (`TimerDock`, list `Timer`) counts down and leads back to the step.
 - `cook-ingredients` opens the ingredients drawer.
 - `cook-made` logs "I made this" from the last step.
 
@@ -27,15 +27,15 @@ Preconditions:
 - **Timer.** On step 1 or 2 click `Start` (the big button under the clock; it becomes `Pause`, then `Resume`, and `+1 min` appears). Read the big clock (the only text matching `^\d\d:\d\d:\d\d$`, format `00:05:00`) before and ~2.5 s after: it must decrease. A chip `<label> · mm:ss` for the running timer appears.
 - **Ingredients.** Click `Ingredients`; complementary `Ingredients` lists the five foods; `Close` hides it.
 - **Made it.** Go to `Step 3` and click `Done · I made this`; text `Enjoy it. Logged in your journal.` appears. Read back: reload `/r/verify-tomato-soup` (journal section shows today's entry) or `/timeline` (`1 entry`, link `Verify Tomato Soup`, text `Verify Cook made it`).
-- **Journey:** `../journeys/cook-mode.mjs` covers all five sub-features.
+- **Journey:** `../journeys/cook-mode.mjs` covers all five sub-features; `../journeys/cook-timers.mjs` covers timers outside cook mode, in two tabs, and on the last step.
 
 ## Gotchas
 
 - The big clock has no role or label; locate it by its `hh:mm:ss` text. The running-timer chip reads `<label> · mm:ss` and does not match that pattern.
 - There is no journal API; the second view is the recipe page journal and `/timeline`.
 
-- The page holds a screen wake lock and requests notification permission; headless Chromium denies notifications silently, so the chime/notification side of a finished timer cannot be proven here, only the countdown.
+- The page holds a screen wake lock and requests notification permission; headless Chromium denies notifications silently, so the notification side of a finished timer cannot be proven here. The chime can: count `OscillatorNode.start` calls (three per chime).
 - A 20 minute timer is too long to finish in a journey; prove the countdown is moving, or use a recipe with a seconds-long step (`simmer for 10 seconds`) made through the API.
 - `?step=<n>` is 0-based (`?step=1` opens the second step); check the visible step text, not the number.
-- `Done · I made this` only renders on the last step when that step has no timer and no timer is running/selected there; on a timed last step the big button is `Start` instead. That is why the seed's last step has no timer.
+- `Done · I made this` is on the last step, under the timer's own buttons when that step has one.
 - Two buttons are named `Next step` on non-final untimed steps (the icon button and the big text button): use `.first()` or the keyboard.

@@ -1254,5 +1254,11 @@
 	"Not recognised from its name": "名前から認識できません",
 	"Only someone with this permission can change it.": "この権限を持つ人だけが変更できます。",
 	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "認識できない食材：{list}。何が含まれるかを設定するまで、このレシピは食事制限の絞り込みに表示されません。",
-	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "認識できない食材：{list}。何が含まれるかを設定するまで、このレシピはアレルゲンの絞り込みに表示されません。"
+	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "認識できない食材：{list}。何が含まれるかを設定するまで、このレシピはアレルゲンの絞り込みに表示されません。",
+	"That didn’t go through. Check your connection and try again; what you entered is still here.": "送信できませんでした。接続を確認して、もう一度お試しください。入力した内容はそのまま残っています。",
+	"The backup couldn’t be made: {message}": "バックアップを作成できませんでした：{message}",
+	"Leave without saving? What you typed will be lost.": "保存せずに移動しますか？入力した内容は失われます。",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "編集中に、ほかの人がこのレシピを保存しました。もう一度保存すると、相手の内容があなたの内容に置き換わります。",
+	"Save anyway": "それでも保存",
+	"Open their version": "相手の内容を開く"
 }

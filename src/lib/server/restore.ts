@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { unzipSync } from 'fflate';
+import { openZip } from './zip-stream';
 
 export const RESTORE_FILE = 'restore-pending.zip';
 
@@ -8,7 +8,8 @@ export const RESTORE_FILE = 'restore-pending.zip';
 export function applyPendingRestore(dataDir: string, dbFile: string) {
 	const pending = join(dataDir, RESTORE_FILE);
 	if (!existsSync(pending)) return;
-	const files = unzipSync(readFileSync(pending));
+	// Opened first: a file that can't be read leaves everything as it was.
+	const zip = openZip(pending);
 	const images = join(dataDir, 'images');
 	const assets = join(dataDir, 'assets');
 	const brand = join(dataDir, 'brand');
@@ -17,12 +18,13 @@ export function applyPendingRestore(dataDir: string, dbFile: string) {
 		rmSync(dir, { recursive: true, force: true });
 		mkdirSync(dir, { recursive: true });
 	}
-	for (const [name, data] of Object.entries(files)) {
-		if (name === 'ladlewell.db') writeFileSync(dbFile, data);
-		else if (/^images\/[\w-]+\.\w+$/.test(name)) writeFileSync(join(images, name.slice(7)), data);
-		else if (/^assets\/[0-9a-f-]{36}$/.test(name)) writeFileSync(join(assets, name.slice(7)), data);
-		else if (/^brand\/[\w-]+\.(png|svg|jpg|webp)$/.test(name)) writeFileSync(join(brand, name.slice(6)), data);
+	for (const e of zip.entries) {
+		if (e.name === 'ladlewell.db') zip.extract(e, dbFile);
+		else if (/^images\/[\w-]+\.\w+$/.test(e.name)) zip.extract(e, join(images, e.name.slice(7)));
+		else if (/^assets\/[0-9a-f-]{36}$/.test(e.name)) zip.extract(e, join(assets, e.name.slice(7)));
+		else if (/^brand\/[\w-]+\.(png|svg|jpg|webp)$/.test(e.name)) zip.extract(e, join(brand, e.name.slice(6)));
 	}
+	zip.close();
 	unlinkSync(pending);
 	console.log('[ladlewell] restored a backup');
 }

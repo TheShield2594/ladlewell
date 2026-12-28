@@ -1254,5 +1254,11 @@
 	"Not recognised from its name": "Non riconosciuto dal nome",
 	"Only someone with this permission can change it.": "Solo chi ha questa autorizzazione può modificarla.",
 	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "Non riconosciuti: {list}. Il filtro per dieta esclude questa ricetta finché non indichi cosa contengono.",
-	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Non riconosciuti: {list}. Il filtro per allergeni esclude questa ricetta finché non indichi cosa contengono."
+	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Non riconosciuti: {list}. Il filtro per allergeni esclude questa ricetta finché non indichi cosa contengono.",
+	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Invio non riuscito. Controlla la connessione e riprova; quello che hai scritto è ancora qui.",
+	"The backup couldn’t be made: {message}": "Impossibile creare il backup: {message}",
+	"Leave without saving? What you typed will be lost.": "Uscire senza salvare? Quello che hai scritto andrà perso.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Qualcun altro ha salvato questa ricetta mentre la modificavi. Se salvi di nuovo, la tua versione sostituirà la sua.",
+	"Save anyway": "Salva comunque",
+	"Open their version": "Apri l’altra versione"
 }

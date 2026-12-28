@@ -1,20 +1,26 @@
 <script lang="ts">
 	import { t, locale } from '$lib/i18n';
-	import { enhance } from '$app/forms';
-	import { onMount } from 'svelte';
+	import { enhance } from '$lib/enhance.svelte';
+	import { onMount, untrack } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { onReturn } from '$lib/pwa.svelte';
+	import { localToday } from '$lib/today.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Plate from '$lib/components/Plate.svelte';
-	import { formatQuantity } from '$lib/format';
+	import { formatQuantity, isoDate } from '$lib/format';
 
 	let { data, form } = $props();
 	let editing = $state<string | null>(null);
 	onMount(() => onReturn(() => { if (!editing) void invalidateAll(); }));
 	let tab = $state<'stock' | 'ideas'>('stock');
 	let withText = $state(data.extra.join(', '));
-	const today = new Date().toISOString().slice(0, 10);
-	const soon = new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10);
+	const clock = localToday(untrack(() => data.today));
+	const today = $derived(clock.value);
+	const soon = $derived.by(() => {
+		const d = new Date(today + 'T12:00:00');
+		d.setDate(d.getDate() + 4);
+		return isoDate(d);
+	});
 	const groups = $derived.by(() => {
 		const m = new Map<string, typeof data.items>();
 		for (const i of data.items) m.set(i.location ?? 'Unsorted', [...(m.get(i.location ?? 'Unsorted') ?? []), i]);
@@ -59,7 +65,7 @@
 					{#each items as i (i.id)}
 						<li class:low={low(i)}>
 							{#if editing === i.id}
-								<form method="POST" action="?/save" use:enhance={() => async ({ update }) => { editing = null; await update(); }} class="edit">
+								<form method="POST" action="?/save" use:enhance={() => async ({ result, update }) => { if (result.type === 'success') editing = null; await update(); }} class="edit">
 									<input type="hidden" name="id" value={i.id} />
 									<input class="input" name="food" value={i.food} aria-label={t('Food')} />
 									<input class="input n" name="quantity" type="number" step="any" value={i.quantity} placeholder={t('Qty')} aria-label={t('Quantity')} />

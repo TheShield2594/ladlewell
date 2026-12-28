@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -88,6 +88,36 @@ describe('timeline', () => {
 		expect(journal.journalTime('2999-01-01')).toBeNull();
 		expect(journal.journalTime('2024-02-30')).toBeNull();
 		expect(journal.journalTime('')).toBeNull();
+	});
+
+	it('takes the chosen day as the reader’s own', () => {
+		vi.useFakeTimers({ now: new Date('2026-06-10T20:00:00Z'), toFake: ['Date'] });
+		try {
+			// Auckland (UTC+12) is already on the 11th: that's now, and the 10th is a past day there.
+			expect(journal.journalTime('2026-06-11', -720)).toBeNull();
+			expect(journal.journalTime('2026-06-10', -720)).toBe('2026-06-10 00:00:00');
+			expect(journal.journalTime('2026-06-09', -780)).toBe('2026-06-08 23:00:00');
+			// Los Angeles (UTC-7) is still on the 10th.
+			expect(journal.journalTime('2026-06-10', 420)).toBeNull();
+			expect(journal.journalTime('2026-06-09', 420)).toBe('2026-06-09 19:00:00');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('moves an entry by the days it was moved in the form, and not at all when the day is the same', () => {
+		const at = (id: string) => get<{ at: string }>('SELECT at FROM journal WHERE id = ?', id)!.at;
+		const id = journal.addEntry(rid, ana, 'made', 'Made this', '');
+		// 9 pm on 4 March in Los Angeles.
+		run("UPDATE journal SET at = '2024-03-05 05:00:00' WHERE id = ?", id);
+		journal.updateEntry(id, user(ana), { body: 'Same day', day: '2024-03-04', dayWas: '2024-03-04' });
+		expect(at(id)).toBe('2024-03-05 05:00:00');
+		journal.updateEntry(id, user(ana), { day: '2024-03-02', dayWas: '2024-03-04' });
+		expect(at(id)).toBe('2024-03-03 05:00:00');
+		// Never into the future.
+		journal.updateEntry(id, user(ana), { day: '2999-01-01', dayWas: '2024-03-02' });
+		expect(Date.parse(at(id).replace(' ', 'T') + 'Z')).toBeLessThanOrEqual(Date.now());
+		journal.deleteEntry(id, user(ana));
 	});
 
 	it('shows the household’s entries, and lets only their authors or admins change them', () => {

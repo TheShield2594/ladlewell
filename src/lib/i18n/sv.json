@@ -1254,5 +1254,11 @@
 	"Not recognised from its name": "Känns inte igen på namnet",
 	"Only someone with this permission can change it.": "Bara den som har behörigheten kan ändra den.",
 	"Not recognised: {list}. The diet filter leaves this recipe out until you say what these contain.": "Känns inte igen: {list}. Kostfiltret utelämnar receptet tills du anger vad dessa innehåller.",
-	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Känns inte igen: {list}. Allergenfiltret utelämnar receptet tills du anger vad dessa innehåller."
+	"Not recognised: {list}. The allergen filter leaves this recipe out until you say what these contain.": "Känns inte igen: {list}. Allergenfiltret utelämnar receptet tills du anger vad dessa innehåller.",
+	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Det gick inte. Kontrollera anslutningen och försök igen; det du skrev finns kvar här.",
+	"The backup couldn’t be made: {message}": "Säkerhetskopian kunde inte skapas: {message}",
+	"Leave without saving? What you typed will be lost.": "Lämna utan att spara? Det du har skrivit går förlorat.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Någon annan sparade receptet medan du redigerade det. Om du sparar igen ersätter din version den andra.",
+	"Save anyway": "Spara ändå",
+	"Open their version": "Öppna den andra versionen"
 }

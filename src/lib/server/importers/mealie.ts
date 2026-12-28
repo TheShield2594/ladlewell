@@ -14,7 +14,7 @@ import type { Ingredient, Meal, Nutrition, RecipeDraft, RecipeSettings, Step } f
 import { MEALS } from '$lib/types';
 import { cleanExtras } from '$lib/extras';
 import type {
-	ImportBundle, ImportedMealPlanEntry, ImportedPantryItem, ImportedRecipe, ImportedShoppingList
+	ImportBundle, ImportItem, ImportedMealPlanEntry, ImportedPantryItem, ImportedRecipe, ImportedShoppingList
 } from './types';
 import { json, type Files } from './zip';
 
@@ -95,7 +95,15 @@ export function normalizeMealieIngredients(list: O[], disableAmount = false): In
 		// Unparsed Mealie ingredient: the whole line lives in `note` (quantity is often a bogus 1).
 		const line = String(note || pick(i, 'display') || original || '').trim();
 		if (!line) return { section, note: '' };
+		// More than 1 of something is an amount somebody entered beside the note ("2", "eggs"), unless the note repeats it.
+		const amount = !disableAmount && qty && qty !== 1 ? Math.round(qty * 1000) / 1000 : null;
+		if (amount && !/^[\d½¼¾⅓⅔⅛⅜⅝⅞]/.test(line)) {
+			const whole = `${amount} ${line}`;
+			return { ...parseIngredient(whole), quantity: amount, section, originalText: original ?? whole, ...extra };
+		}
 		const parsed = parseIngredient(line);
+		// "2" beside "400 g cans tomatoes": two of them, so the note stays whole.
+		if (amount && parsed.quantity !== amount) return { section, quantity: amount, unit: null, food: line, note: null, originalText: original ?? `${amount} × ${line}`, ...extra };
 		return { ...parsed, section, originalText: original ?? line, ...extra };
 	});
 }
@@ -241,7 +249,21 @@ export async function mealieApi(opts: MealieApiOptions): Promise<ImportBundle> {
 		const res = await f(`${base}/api${path}`, { headers, signal: AbortSignal.timeout(60000) });
 		if (res.status === 401 || res.status === 403) throw new Error('Mealie rejected the API token (401/403). Create one under Profile → API Tokens.');
 		if (!res.ok) throw new Error(`Mealie ${path} answered ${res.status}`);
-		return res.json();
+		// An address the server doesn't know gets Mealie's own web page, with a 200.
+		return res.json().catch(() => {
+			throw new Error(`Mealie ${path} didn’t answer with data`);
+		});
+	}
+
+	/** Plans and lists belong to households since Mealie 2; before that, to groups. */
+	async function ofHousehold<T>(read: (root: string) => Promise<T>): Promise<T> {
+		try {
+			return await read('/households');
+		} catch (e) {
+			return read('/groups').catch(() => {
+				throw e;
+			});
+		}
 	}
 
 	async function paged(path: string): Promise<O[]> {
@@ -289,13 +311,13 @@ export async function mealieApi(opts: MealieApiOptions): Promise<ImportBundle> {
 	for (const c of comments)
 		pushJ(c.recipeId ?? c.recipe_id, { kind: 'comment', subject: c.user?.fullName ?? c.user?.username ?? '', body: String(c.text ?? ''), at: c.createdAt ?? c.created_at ?? null });
 
-	async function* recipes(): AsyncGenerator<ImportedRecipe> {
+	async function* recipes(): AsyncGenerator<ImportItem> {
 		for (const s of summaries) {
 			let full: O;
 			try {
 				full = await getJson(`/recipes/${encodeURIComponent(s.slug)}`);
 			} catch (e) {
-				warnings.push(`Skipped "${s.name}": ${(e as Error).message}`);
+				yield { failed: `${s.name}: ${(e as Error).message}` };
 				continue;
 			}
 			const id = String(full.id ?? s.id);
@@ -322,7 +344,7 @@ export async function mealieApi(opts: MealieApiOptions): Promise<ImportBundle> {
 		recipes: recipes(),
 		warnings,
 		extras: async () => ({
-			mealPlan: (await optional('Meal plans', () => paged('/households/mealplans'), [] as O[])).map(
+			mealPlan: (await optional('Meal plans', () => ofHousehold((root) => paged(`${root}/mealplans`)), [] as O[])).map(
 				(m): ImportedMealPlanEntry => ({
 					date: String(m.date),
 					meal: mealOf(m.entryType ?? m.entry_type),
@@ -332,15 +354,15 @@ export async function mealieApi(opts: MealieApiOptions): Promise<ImportBundle> {
 					scale: Number(m.recipeScale ?? m.recipe_scale ?? 1) || 1
 				})
 			),
-			shoppingLists: await optional('Shopping lists', async () => {
-				const lists = await paged('/households/shopping/lists');
+			shoppingLists: await optional('Shopping lists', () => ofHousehold(async (root) => {
+				const lists = await paged(`${root}/shopping/lists`);
 				const out: ImportedShoppingList[] = [];
 				for (const l of lists) {
-					const full = await getJson(`/households/shopping/lists/${l.id}`);
+					const full = await getJson(`${root}/shopping/lists/${l.id}`);
 					out.push(shoppingFromMealie(full.name ?? l.name, full.listItems ?? full.list_items ?? []));
 				}
 				return out;
-			}, []),
+			}), []),
 			pantry: (await optional('Pantry', () => paged('/households/pantry'), [] as O[])).map(pantryFromMealie)
 		})
 	};

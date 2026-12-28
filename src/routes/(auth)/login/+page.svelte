@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { t } from '$lib/i18n';
-	import { enhance } from '$app/forms';
+	import { enhance } from '$lib/enhance.svelte';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { clearOffline } from '$lib/pwa.svelte';
