@@ -2,8 +2,10 @@ import { existsSync, readdirSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { all, db, DATA_DIR, IMAGE_DIR, run } from './db';
 import { ASSET_DIR } from './assets';
+import { cleanSizes, SIZES_DIR } from './photo-sizes';
 
-const dirSize = (dir: string) => (existsSync(dir) ? readdirSync(dir).reduce((n, f) => n + statSync(join(dir, f)).size, 0) : 0);
+// A file may go between listing and measuring it, as photos' smaller versions do while they're written.
+const dirSize = (dir: string) => (existsSync(dir) ? readdirSync(dir).reduce((n, f) => n + (statSync(join(dir, f), { throwIfNoEntry: false })?.size ?? 0), 0) : 0);
 
 function orphans() {
 	const usedImages = new Set(all<{ f: string }>('SELECT image AS f FROM recipes WHERE image IS NOT NULL UNION SELECT image FROM journal WHERE image IS NOT NULL UNION SELECT avatar FROM users WHERE avatar IS NOT NULL').map((r) => r.f));
@@ -22,7 +24,7 @@ export function report() {
 		node: process.version,
 		uptime: Math.round(process.uptime()),
 		dbSize: existsSync(dbFile) ? statSync(dbFile).size + (existsSync(dbFile + '-wal') ? statSync(dbFile + '-wal').size : 0) : 0,
-		imageSize: dirSize(IMAGE_DIR),
+		imageSize: dirSize(IMAGE_DIR) + dirSize(SIZES_DIR),
 		assetSize: dirSize(ASSET_DIR),
 		orphanImages: o.images.length,
 		orphanAssets: o.assets.length,
@@ -39,6 +41,7 @@ export function cleanOrphans() {
 	const o = orphans();
 	for (const f of o.images) unlinkSync(join(IMAGE_DIR, f));
 	for (const f of o.assets) unlinkSync(join(ASSET_DIR, f));
+	cleanSizes();
 	return o.images.length + o.assets.length;
 }
 

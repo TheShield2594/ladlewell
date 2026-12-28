@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { IMAGE_DIR, get } from './db';
 import { download } from './outbound';
+import { removeSizes } from './photo-sizes';
 
 const TYPES: [string, (b: Uint8Array) => boolean][] = [
 	['jpg', (b) => b[0] === 0xff && b[1] === 0xd8],
@@ -40,6 +41,7 @@ export function removeImage(name: string | null | undefined) {
 	if (get('SELECT 1 FROM recipes WHERE image = ? UNION ALL SELECT 1 FROM journal WHERE image = ? LIMIT 1', name, name)) return;
 	const p = join(IMAGE_DIR, name);
 	if (existsSync(p)) unlinkSync(p);
+	removeSizes(name);
 }
 
 /** Download a photo from an address someone gave, through the outbound guard. Null unless it is an image. */

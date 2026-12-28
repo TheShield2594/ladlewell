@@ -80,13 +80,17 @@ sw.addEventListener('fetch', (e) => {
 	e.respondWith(networkFirst(e, req, url));
 });
 
+/** Photos never change, except an original served where a smaller version couldn't be made: that's asked for again after a day. */
+const expired = (res: Response) => !/immutable/i.test(res.headers.get('cache-control') ?? '') && Date.now() - Date.parse(res.headers.get('date') ?? '') > 86_400_000;
+
 async function cacheFirst(e: FetchEvent, req: Request) {
 	const c = await caches.open(IMAGES);
 	await writes.settled();
 	const hit = await c.match(req);
-	if (hit) return hit;
+	if (hit && !expired(hit)) return hit;
 	const gen = generation;
-	const res = await fetch(req);
+	const res = await fetch(req).catch((err) => { if (hit) return hit; throw err; });
+	if (res === hit) return hit;
 	if (res.ok && res.type === 'basic') {
 		const copy = res.clone();
 		e.waitUntil((async () => { await writes.put(c, req, copy, gen); await trim(IMAGES); })());

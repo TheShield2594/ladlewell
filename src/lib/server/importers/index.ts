@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { all, get, run, tx, uid } from '../db';
 import { attachImage, canEdit, getRecipe, householdOf, saveRecipe, setUserRecipe } from '../recipes';
 import { recipeWhere } from '../recipe-filter';
@@ -272,6 +273,8 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 	let n = 0;
 	for await (const item of bundle.recipes) {
 		n++;
+		// Saving is synchronous, so each recipe lets the requests that arrived meanwhile go first.
+		await nextTurn();
 		if (isFailure(item)) {
 			p.failed++;
 			log(importId, `✕ ${item.failed}`);
@@ -297,21 +300,25 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 		if (n % 10 === 0) save(importId, p);
 	}
 	const visible = recipeWhere({ visibleTo: householdOf(userId) });
-	const linked = new Set<string>();
-	// A long import leaves time for someone to lock a recipe or change its ingredients: those stay as they are.
-	const may = new Map<string, boolean>();
-	for (const { rid, pos, key, food, text } of pendingRefs) {
-		if (!may.has(rid)) may.set(rid, mayUpdate(rid, userId));
-		if (!may.get(rid)) continue;
-		const { changes } = run(
-			`UPDATE recipe_ingredients SET ref_recipe_id = (SELECT r.id FROM recipes r WHERE (r.slug = ? OR r.name = ? COLLATE NOCASE) AND r.id != ? AND ${visible.sql} LIMIT 1)
-			 WHERE recipe_id = ? AND position = ? AND food IS ? AND original_text IS ? AND ref_recipe_id IS NULL`,
-			key, key, rid, ...visible.params, rid, pos, food, text
-		);
-		if (changes) linked.add(rid);
+	for (const [rid, refs] of Map.groupBy(pendingRefs, (r) => r.rid)) {
+		await nextTurn();
+		// A long import leaves time for someone to lock a recipe or change its ingredients: those stay as they are.
+		if (!mayUpdate(rid, userId)) continue;
+		tx(() => {
+			let linked = false;
+			for (const { pos, key, food, text } of refs) {
+				const { changes } = run(
+					`UPDATE recipe_ingredients SET ref_recipe_id = (SELECT r.id FROM recipes r WHERE (r.slug = ? OR r.name = ? COLLATE NOCASE) AND r.id != ? AND ${visible.sql} LIMIT 1)
+					 WHERE recipe_id = ? AND position = ? AND food IS ? AND original_text IS ? AND ref_recipe_id IS NULL`,
+					key, key, rid, ...visible.params, rid, pos, food, text
+				);
+				if (changes) linked = true;
+			}
+			// Its diet and nutrition were worked out before the recipes it uses were there. They change together with
+			// the links, so the filters never go by the old ones.
+			if (linked) refreshProfile(rid);
+		});
 	}
-	// Their diet and nutrition were worked out before the recipes they use were there.
-	for (const rid of linked) refreshProfile(rid);
 	save(importId, p);
 	log(importId, `✓ ${p.created} new, ${p.updated} updated, ${p.skipped} already here, ${p.images} photos`);
 

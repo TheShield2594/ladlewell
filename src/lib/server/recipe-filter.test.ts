@@ -55,6 +55,15 @@ describe('recipe filters', () => {
 		expect(names({ foods: ['Love apple'] })).toEqual(['Summer salad', 'Tomato soup']);
 		expect(names({ foods: ['tomato', 'onion'], foodsAll: true })).toEqual(['Tomato soup']);
 		expect(names({ excludeFoods: ['tomatoes'] })).toEqual(['100% toast', 'Beef stew']);
+		expect(names({ foods: ['LOVE APPLE'] })).toEqual(['Summer salad', 'Tomato soup']);
+		expect(names({ foods: ['CUCUMBER'] })).toEqual(['Summer salad']);
+		expect(names({ foods: ['love'] })).toEqual([]);
+	});
+
+	it('find foods through the index, however many recipes there are', () => {
+		const { sql, params } = recipeWhere({ foods: ['tomato'] });
+		const plan = all<{ detail: string }>(`EXPLAIN QUERY PLAN SELECT r.id FROM recipes r WHERE ${sql}`, ...params).map((p) => p.detail).join('\n');
+		expect(plan).toMatch(/SEARCH i USING (COVERING )?INDEX ri_food/);
 	});
 
 	it('search text literally, and narrow by time, household and ids', () => {

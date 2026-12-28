@@ -157,3 +157,44 @@ describe('running an import', () => {
 		expect(get<{ allergens: string }>("SELECT allergens FROM recipes WHERE name = 'Pie'")!.allergens).toContain('milk');
 	});
 });
+
+describe('a long import', () => {
+	it('lets other requests in between recipes', async () => {
+		run("INSERT INTO imports (id, source, created_by) VALUES ('long', 'paprika', ?)", user);
+		// How many recipes were saved each time something else got a turn.
+		const seen = new Set<number>();
+		const p = { created: 0, updated: 0, skipped: 0, failed: 0, images: 0, mealPlan: 0, shoppingItems: 0, pantry: 0 };
+		let going = true;
+		const other = () => { seen.add(p.created); if (going) setImmediate(other); };
+		setImmediate(other);
+		const items = Array.from({ length: 20 }, (_, n) => recipe(`long-${n}`));
+		await applyBundle('long', { source: 'paprika', recipes: items }, user, { duplicates: 'skip', includeMealPlan: false, includePantry: false, includeShopping: false }, p);
+		going = false;
+		expect(p.created).toBe(20);
+		expect(seen.size).toBeGreaterThanOrEqual(20);
+	});
+
+	it('never shows a link without the allergens it brings, nor links a recipe locked meanwhile', async () => {
+		run("INSERT INTO imports (id, source, created_by) VALUES ('links', 'paprika', ?)", user);
+		const p = { created: 0, updated: 0, skipped: 0, failed: 0, images: 0, mealPlan: 0, shoppingItems: 0, pantry: 0 };
+		const uses = (id: string, name: string): ImportedRecipe => ({ externalId: id, draft: { name, ingredients: [{ food: 'the sauce', refName: 'Zz sauce' }], steps: [{ text: 'Cook.' }] } });
+		const items = [uses('l1', 'Zz one'), uses('l2', 'Zz two'), { externalId: 'l3', draft: { name: 'Zz sauce', ingredients: [{ food: 'peanuts' }], steps: [{ text: 'Mix.' }] } }];
+		const mismatched: unknown[] = [];
+		let going = true;
+		const linked = () => all<{ name: string; allergens: string }>("SELECT r.name, r.allergens FROM recipes r JOIN recipe_ingredients i ON i.recipe_id = r.id WHERE i.ref_recipe_id IS NOT NULL AND r.name LIKE 'Zz%' ORDER BY r.name");
+		const other = () => {
+			const now = linked();
+			mismatched.push(...now.filter((r) => !r.allergens.includes('peanuts')));
+			// Someone else's locked recipe, from the moment the first link is in.
+			if (now.length === 1) run("UPDATE recipes SET settings = '{\"locked\":true}', created_by = NULL, household_id = 'elsewhere' WHERE name = 'Zz two'");
+			if (going) setImmediate(other);
+		};
+		run('UPDATE users SET is_admin = 0 WHERE id = ?', user);
+		setImmediate(other);
+		await applyBundle('links', { source: 'paprika', recipes: items }, user, { duplicates: 'skip', includeMealPlan: false, includePantry: false, includeShopping: false }, p);
+		going = false;
+		expect(p).toMatchObject({ created: 3, failed: 0 });
+		expect(mismatched).toEqual([]);
+		expect(linked().map((r) => r.name)).toEqual(['Zz one']);
+	});
+});

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { photoSources } from '$lib/photo';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import Icon from '$lib/components/Icon.svelte';
@@ -88,7 +89,7 @@
 							{:else}
 								<span class="small muted">{#if e.who}<Avatar name={e.who} image={e.avatar} size={20} />{' '}{/if}{heading(e)}</span>
 								{#if e.body}<p>{e.body}</p>{/if}
-								{#if e.image}<a href="/images/{e.image}" target="_blank"><img class="photo" src="/images/{e.image}" alt={t('How it turned out')} loading="lazy" /></a>{/if}
+								{#if e.image}<a href="/images/{e.image}" target="_blank"><img class="photo" {...photoSources(e.image)} sizes="160px" alt={t('How it turned out')} loading="lazy" /></a>{/if}
 							{/if}
 						</div>
 						{#if e.canChange && editing !== e.id}

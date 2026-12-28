@@ -131,7 +131,7 @@
 					</div>
 				{/if}
 			</div>
-			{#if hero?.slug}<a class="hero-plate" href="/r/{hero.slug}" tabindex="-1" aria-hidden="true"><Plate src={hero.image} /></a>{/if}
+			{#if hero?.slug}<a class="hero-plate" href="/r/{hero.slug}" tabindex="-1" aria-hidden="true"><Plate src={hero.image} sizes="(max-width: 600px) 104px, 210px" /></a>{/if}
 		</section>
 
 		<WeekStrip plan={data.plan} today={data.today} />

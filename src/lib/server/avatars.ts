@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { IMAGE_DIR, get, run } from './db';
 import { sniffImage } from './images';
+import { removeSizes } from './photo-sizes';
 
 /* Profile pictures. The browser crops and shrinks them to a square before upload; the server
    only checks that what arrives is a small image. They live with the recipe photos, so backups
@@ -16,6 +17,7 @@ function unlinkAvatar(name: string | null) {
 	if (!name || !/^avatar-[\w-]+\.\w+$/.test(name)) return;
 	const p = join(IMAGE_DIR, name);
 	if (existsSync(p)) unlinkSync(p);
+	removeSizes(name);
 }
 
 /** Store a new picture for someone, replacing the old one. Null when it isn't a (small enough) image. */

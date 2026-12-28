@@ -392,6 +392,16 @@ export const MIGRATIONS: Migration[] = [
 	   leave it out rather than call it safe (filled in on the next start, see diet.ts) */ `
 	ALTER TABLE journal ADD COLUMN imported INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE recipes ADD COLUMN unknown_foods TEXT;
+	`,
+	/* 21: indexes for large libraries: filtering by food and term, ratings, the newest first, the recipes that use a
+	   recipe, and an import finding a recipe by its name or its id in the other app */ `
+	CREATE INDEX ri_food ON recipe_ingredients(food COLLATE NOCASE, recipe_id);
+	CREATE INDEX ri_ref ON recipe_ingredients(ref_recipe_id) WHERE ref_recipe_id IS NOT NULL;
+	CREATE INDEX user_recipes_recipe ON user_recipes(recipe_id, user_id, rating, favorite);
+	CREATE INDEX recipes_created ON recipes(created_at DESC) WHERE deleted_at IS NULL;
+	CREATE INDEX recipe_terms_term ON recipe_terms(term_id, recipe_id);
+	CREATE INDEX recipes_name ON recipes(name COLLATE NOCASE);
+	CREATE INDEX recipes_external_id ON recipes(external_id) WHERE external_id IS NOT NULL;
 	`
 ];
 

@@ -3,13 +3,15 @@
  *
  * Text is set in PDF's built-in Helvetica plus Playfair Display for headings, so it covers the
  * Western European languages Ladlewell speaks; characters those fonts lack are spelled out (⅓ → 1/3)
- * or left out, and labels in a language they can't show (Ukrainian, Japanese…) are in English. Photos are included when they are JPEG or PNG.
+ * or left out, and labels in a language they can't show (Ukrainian, Japanese…) are in English. Photos are
+ * included as JPEGs of a size for print, or as they are when they can't be resized and are JPEG or PNG.
  */
 import PDFDocument from 'pdfkit';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import { IMAGE_DIR } from './db';
+import { sizedPhoto } from './photo-sizes';
 import { formatMinutes, formatQuantity, ingredientColumns, substitutesOf } from '$lib/format';
 import { translate, type Params } from '$lib/i18n/core';
 import type { Recipe } from '$lib/types';
@@ -108,8 +110,12 @@ function heading(doc: Doc, text: string) {
 	doc.fillColor(INK);
 }
 
-function imageFile(r: Recipe): Buffer | null {
-	if (!r.image || r.image.includes('/') || r.image.includes('..') || !/\.(jpe?g|png)$/i.test(r.image)) return null;
+async function imageFile(r: Recipe): Promise<Buffer | null> {
+	if (!r.image || r.image.includes('/') || r.image.includes('..')) return null;
+	// The originals would make a large cookbook hundreds of megabytes, all of it in memory.
+	const sized = await sizedPhoto(r.image, 1280, 'jpg');
+	if (sized) return sized;
+	if (!/\.(jpe?g|png)$/i.test(r.image)) return null;
 	const p = join(IMAGE_DIR, r.image);
 	try {
 		return existsSync(p) ? readFileSync(p) : null;
@@ -120,9 +126,9 @@ function imageFile(r: Recipe): Buffer | null {
 
 /* ───────────── one recipe ───────────── */
 
-function drawRecipe(doc: Doc, r: Recipe, t: (key: string, params?: Params) => string, serifFor: (s: string, bold?: boolean) => string, locale: string | null) {
+async function drawRecipe(doc: Doc, r: Recipe, t: (key: string, params?: Params) => string, serifFor: (s: string, bold?: boolean) => string, locale: string | null) {
 	const W = width(doc);
-	const photo = imageFile(r);
+	const photo = await imageFile(r);
 	if (photo) {
 		const h = 190;
 		try {
@@ -271,7 +277,7 @@ export async function recipePdf(r: Recipe, opts: { site: string; locale?: string
 	const t = pdfTranslator(opts.locale);
 	const doc = newDoc(r.name, opts.site);
 	const serifFor = setup(doc);
-	drawRecipe(doc, r, t, serifFor, opts.locale ?? null);
+	await drawRecipe(doc, r, t, serifFor, opts.locale ?? null);
 	footers(doc, `${r.name} · ${opts.site}`, 0, t);
 	return finish(doc);
 }
@@ -312,13 +318,13 @@ export async function cookbookPdf(
 
 	// One recipe per page (long ones run on)
 	const starts: number[] = [];
-	recipes.forEach((r, n) => {
+	for (const [n, r] of recipes.entries()) {
 		doc.addPage();
 		starts.push(doc.bufferedPageRange().start + doc.bufferedPageRange().count - 1);
 		doc.addNamedDestination(`recipe-${n}`);
 		doc.outline.addItem(pdfText(r.name));
-		drawRecipe(doc, r, t, serifFor, opts.locale ?? null);
-	});
+		await drawRecipe(doc, r, t, serifFor, opts.locale ?? null);
+	}
 
 	// Fill in the contents
 	recipes.forEach((r, n) => {

@@ -1,5 +1,7 @@
 import { dietsWithin, isAllergen } from '$lib/diet';
 import { NUTRIENTS, type NutrientLimits } from '$lib/costing';
+import { all } from './db';
+import { jsonList } from './json';
 
 /**
  * Which recipes match: the one place that turns a filter into SQL on recipes `r`.
@@ -20,13 +22,20 @@ export const SEPARATE_LIBRARY = (col: string) => `coalesce((SELECT json_extract(
 /** Recipes `r` that people in household `?` (given twice) may see: their own, and others' unless either side keeps a separate library. */
 const VISIBLE_RECIPE = `(r.household_id IS ? OR (NOT ${SEPARATE_LIBRARY('?')} AND NOT ${SEPARATE_LIBRARY('r.household_id')}))`;
 
-/** A food record goes by its name, plural and other names. `?` is the name to test. */
-const RECORD_NAMED = (col: string) => `(${col} = f.name OR ${col} = f.plural COLLATE NOCASE OR EXISTS (SELECT 1 FROM json_each(f.aliases) a WHERE a.value = ${col} COLLATE NOCASE))`;
+/** Everything a food goes by: as typed, and the name, plural and other names of the records it names. */
+function foodNames(food: string): string[] {
+	const records = all<{ name: string; plural: string | null; aliases: string }>(
+		`SELECT f.name, f.plural, f.aliases FROM foods f WHERE f.name = ? OR f.plural = ? COLLATE NOCASE
+		 OR EXISTS (SELECT 1 FROM json_each(f.aliases) a WHERE a.value = ? COLLATE NOCASE)`, food, food, food
+	);
+	return [...new Set([food, ...records.flatMap((f) => [f.name, f.plural ?? '', ...jsonList(f.aliases)])])].filter(Boolean);
+}
 
-/** Whether recipe `r` has an ingredient line of a food: the food as typed, or any line whose food is the same record. */
-const HAS_FOOD = `EXISTS (SELECT 1 FROM recipe_ingredients i WHERE i.recipe_id = r.id AND (i.food = ? COLLATE NOCASE
-	OR EXISTS (SELECT 1 FROM foods f WHERE ${RECORD_NAMED('?')} AND ${RECORD_NAMED('i.food')})))`;
-const foodParams = (food: string) => [food, food, food, food];
+/**
+ * Whether recipe `r` has an ingredient line of a food, by any of its names. The names are looked up once, here,
+ * so the query finds the lines through the index on food instead of comparing each line with every food record.
+ */
+const hasFood = (names: string[]) => `r.id IN (SELECT i.recipe_id FROM recipe_ingredients i WHERE i.food COLLATE NOCASE IN (${placeholders(names.length)}))`;
 
 const HAS_TERM = 'EXISTS (SELECT 1 FROM recipe_terms rt JOIN terms t ON t.id = rt.term_id WHERE rt.recipe_id = r.id AND t.kind = ? AND t.slug = ?)';
 
@@ -104,12 +113,14 @@ function conditions(f: RecipeFilter, where: string[], params: unknown[]) {
 	}
 	const foods = [...new Set(f.foods ?? [])];
 	if (foods.length) {
-		where.push('(' + foods.map(() => HAS_FOOD).join((f.foodsAll ?? f.requireAll) ? ' AND ' : ' OR ') + ')');
-		for (const x of foods) params.push(...foodParams(x));
+		const names = foods.map(foodNames);
+		where.push('(' + names.map(hasFood).join((f.foodsAll ?? f.requireAll) ? ' AND ' : ' OR ') + ')');
+		params.push(...names.flat());
 	}
 	for (const x of new Set(f.excludeFoods ?? [])) {
-		where.push(`NOT ${HAS_FOOD}`);
-		params.push(...foodParams(x));
+		const names = foodNames(x);
+		where.push(`NOT ${hasFood(names)}`);
+		params.push(...names);
 	}
 	if (f.households?.length) {
 		where.push(`r.household_id IN (${placeholders(f.households.length)})`);

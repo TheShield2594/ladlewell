@@ -102,7 +102,7 @@ const toUnit = (r: UnitRow): UnitRecord => ({
 
 /* ---------- lookup cache: every name a record goes by → the record ---------- */
 
-let cache: { foods: Map<string, FoodRecord>; units: Map<string, UnitRecord>; unitsExact: Map<string, UnitRecord>; unitsPhysical: Map<string, UnitRecord>; physicalSpelling: Map<string, string>; abbrevKeys: Set<string> } | null = null;
+let cache: { foods: Map<string, FoodRecord>; units: Map<string, UnitRecord>; unitsExact: Map<string, UnitRecord>; unitsPhysical: Map<string, UnitRecord>; physicalSpelling: Map<string, string>; abbrevKeys: Set<string>; longestUnit: number } | null = null;
 /** Bumped whenever food or unit records change, so what's derived from them (recipes' allergens) knows to refresh. */
 export let foodsVersion = 0;
 export const invalidate = () => {
@@ -146,7 +146,9 @@ function lookup() {
 		const phys = converterUnit(spelling)!;
 		if (!unitsPhysical.has(phys)) unitsPhysical.set(phys, u);
 	}
-	return (cache = { foods, units, unitsExact, unitsPhysical, physicalSpelling, abbrevKeys });
+	// The most words any unit spelling (name, plural, abbreviation or alias) has.
+	const longestUnit = Math.max(1, ...unitRows.flatMap((u) => [u.name, u.plural, u.abbreviation, ...u.aliases]).map((s) => s?.trim().split(/\s+/).length ?? 0));
+	return (cache = { foods, units, unitsExact, unitsPhysical, physicalSpelling, abbrevKeys, longestUnit });
 }
 
 const abbrevKey = (s: string) => key(s.trim().replace(/\.$/, ''));
@@ -194,7 +196,7 @@ export function normalizeIngredient<T extends Pick<Ingredient, 'quantity' | 'uni
 	if (!unit && food && i.quantity != null) {
 		// The longest run of leading words that names a unit: "cuillères à soupe huile", "TL Salz".
 		const words = food.split(/\s+/);
-		for (let n = Math.min(longestUnit(), words.length - 1); n >= 1; n--) {
+		for (let n = Math.min(lookup().longestUnit, words.length - 1); n >= 1; n--) {
 			const u = unitRecord(words.slice(0, n).join(' '), false);
 			if (!u) continue;
 			unit = u.name;
@@ -203,14 +205,6 @@ export function normalizeIngredient<T extends Pick<Ingredient, 'quantity' | 'uni
 		}
 	}
 	return { ...i, unit: unit ? canonUnit(unit) : (unit ?? null), food: food ? canonFood(food) : (food ?? null) };
-}
-
-/** The most words any unit spelling (name, plural, abbreviation or alias) has. */
-function longestUnit(): number {
-	let most = 1;
-	for (const u of unitRecords())
-		for (const s of [u.name, u.plural, u.abbreviation, ...u.aliases]) if (s) most = Math.max(most, s.trim().split(/\s+/).length);
-	return most;
 }
 
 /** Display details for an ingredient, from its food and unit records. */
