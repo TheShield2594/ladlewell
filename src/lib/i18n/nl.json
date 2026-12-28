@@ -1251,5 +1251,6 @@
 	"Pick the last day to repeat on.": "Kies de laatste dag van de herhaling.",
 	"Not recognised: {list}. The diet and allergen filters leave this recipe out until you say what these contain.": "Niet herkend: {list}. De filters voor dieet en allergenen laten dit recept weg tot je aangeeft wat deze bevatten.",
 	"Recipes with ingredients Ladlewell doesn’t recognise are left out of the diet and allergen filters.": "Recepten met ingrediënten die Ladlewell niet herkent, worden weggelaten uit de filters voor dieet en allergenen.",
-	"Not recognised from its name": "Niet herkend aan de naam"
+	"Not recognised from its name": "Niet herkend aan de naam",
+	"Only someone with this permission can change it.": "Alleen iemand met deze bevoegdheid kan dit wijzigen."
 }

@@ -1251,5 +1251,6 @@
 	"Pick the last day to repeat on.": "Wybierz ostatni dzień powtarzania.",
 	"Not recognised: {list}. The diet and allergen filters leave this recipe out until you say what these contain.": "Nierozpoznane: {list}. Filtry diety i alergenów pomijają ten przepis, dopóki nie podasz, co te składniki zawierają.",
 	"Recipes with ingredients Ladlewell doesn’t recognise are left out of the diet and allergen filters.": "Przepisy ze składnikami, których Ladlewell nie rozpoznaje, są pomijane w filtrach diety i alergenów.",
-	"Not recognised from its name": "Nierozpoznane po nazwie"
+	"Not recognised from its name": "Nierozpoznane po nazwie",
+	"Only someone with this permission can change it.": "Zmienić to może tylko osoba z tym uprawnieniem."
 }

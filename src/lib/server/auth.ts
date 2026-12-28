@@ -96,6 +96,10 @@ export function canEditPermissions(actor: { id: string; isAdmin: boolean; househ
 	return actor.can.manageHousehold && !target.is_admin && target.household_id === actor.householdId;
 }
 
+/** Those of the asked-for permissions `actor` may hand out or take away: only ones they have themselves. */
+export const grantable = (actor: { can: Permissions }, wanted: Permissions): Partial<Permissions> =>
+	Object.fromEntries(PERMISSIONS.filter((k) => actor.can[k]).map((k) => [k, wanted[k]]));
+
 type UserRow = PermRow & { id: string; name: string; email: string; username: string | null; household_id: string; locale: string | null; avatar: string | null };
 const toUser = (r: UserRow) => ({
 	id: r.id, name: r.name, email: r.email, username: r.username ?? '', isAdmin: !!r.is_admin, householdId: r.household_id, locale: r.locale, avatar: r.avatar, can: permissionsOf(r)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { convertAmount, ingredientColumns } from './format';
+import { convertAmount, ingredientColumns, isWebUrl } from './format';
 
 describe('convertAmount', () => {
 	it('turns cups and pounds into metric, leaving spoons alone', () => {
@@ -42,4 +42,11 @@ describe('findTimer in other languages', async () => {
 		['add 2 tomatoes', null],
 		['use a 9 inch pan', null]
 	])('%s', (text, want) => expect(findTimer(text)).toBe(want));
+});
+
+describe('isWebUrl', () => {
+	it('accepts web addresses and nothing that could run code', () => {
+		for (const ok of ['https://example.com/pie', 'HTTP://example.com']) expect(isWebUrl(ok)).toBe(true);
+		for (const bad of ['javascript:alert(1)', ' JaVaScript:alert(1)', 'java\nscript:alert(1)', 'data:text/html,x', 'Grandma', '/r/pie', '', null, undefined]) expect(isWebUrl(bad), String(bad)).toBe(false);
+	});
 });

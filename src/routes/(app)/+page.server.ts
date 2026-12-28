@@ -45,14 +45,20 @@ export const actions = {
 		const op = String(f.get('op'));
 		if (!ids.length) return fail(400, { bulkError: t('Select some recipes first.') });
 		const name = String(f.get('name') ?? '').trim();
+		/** The selected recipes this person can see and change, as when they edit one by hand. */
+		const editable = () => ids.map((id) => getRecipe(id)).filter((r) => !!r && libraryVisible(r.householdId, locals.user!.householdId) && canEdit(r, locals.user!)).map((r) => r!.id);
+		const changed = (n: number) =>
+			n < ids.length ? t('Changed {n} of {total} (the rest are locked).', { n, total: ids.length }) : n === 1 ? t('Updated {n} recipe.', { n }) : t('Updated {n} recipes.', { n });
 		if (op === 'tag' || op === 'category' || op === 'tool' || op === 'untag') {
 			if (!name) return fail(400, { bulkError: t('Type a name.') });
-			bulkTerms(ids, op === 'untag' ? 'tag' : op, name, op === 'untag');
-			return { bulkDone: ids.length === 1 ? t('Updated {n} recipe.', { n: ids.length }) : t('Updated {n} recipes.', { n: ids.length }) };
+			const may = editable();
+			if (may.length) bulkTerms(may, op === 'untag' ? 'tag' : op, name, op === 'untag');
+			return { bulkDone: changed(may.length) };
 		}
 		if (op === 'favorite') {
-			for (const id of ids) setUserRecipe(locals.user!.id, id, { favorite: true });
-			return { bulkDone: t('Added {n} to favorites.', { n: ids.length }) };
+			const seen = ids.filter((id) => recipeVisible(id, locals.user!.householdId));
+			for (const id of seen) setUserRecipe(locals.user!.id, id, { favorite: true });
+			return { bulkDone: t('Added {n} to favorites.', { n: seen.length }) };
 		}
 		if (op === 'list') {
 			const list = ensureList(locals.user!.householdId);
@@ -63,24 +69,12 @@ export const actions = {
 		if (op === 'settings') {
 			const key = String(f.get('setting')) as RecipeSwitch;
 			if (!RECIPE_SWITCHES.includes(key)) return fail(400, { bulkError: t('Choose a setting.') });
-			let n = 0;
-			for (const id of ids) {
-				const r = getRecipe(id);
-				if (!r || !libraryVisible(r.householdId, locals.user!.householdId) || !canEdit(r, locals.user!)) continue;
-				applySwitches(r.id, { [key]: f.get('value') === 'on' });
-				n++;
-			}
-			const locked = ids.length - n;
-			if (locked) return { bulkDone: t('Changed {n} of {total} (the rest are locked).', { n, total: ids.length }) };
-			return { bulkDone: ids.length === 1 ? t('Updated {n} recipe.', { n }) : t('Updated {n} recipes.', { n }) };
+			const may = editable();
+			for (const id of may) applySwitches(id, { [key]: f.get('value') === 'on' });
+			return { bulkDone: changed(may.length) };
 		}
 		if (op === 'delete') {
-			const trashed: string[] = [];
-			for (const id of ids) {
-				const r = getRecipe(id);
-				if (!r || !libraryVisible(r.householdId, locals.user!.householdId) || !canEdit(r, locals.user!)) continue;
-				if (trashRecipe(r.id, locals.user!.id)) trashed.push(r.id);
-			}
+			const trashed = editable().filter((id) => trashRecipe(id, locals.user!.id));
 			const n = trashed.length;
 			const locked = ids.length - n;
 			const said = n === 1 ? t('Moved {n} recipe to the trash.', { n }) : t('Moved {n} recipes to the trash.', { n });

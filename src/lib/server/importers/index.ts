@@ -359,17 +359,18 @@ function findByExternal(ext: string, householdId: string): string | null {
 	return get<{ id: string }>(`SELECT r.id FROM recipes r WHERE r.external_id = ? AND ${v.sql}`, ext, ...v.params)?.id ?? null;
 }
 
-type ImportRow = { id: string; source: string; status: string; summary: string | null; log: string; created_at: string; finished_at: string | null };
+type ImportRow = { id: string; source: string; status: string; summary: string | null; log: string; created_by: string | null; created_at: string; finished_at: string | null };
 
-export function getImport(id: string) {
+/** An import's progress and log, for whoever started it or an admin; null for anyone else. */
+export function getImport(id: string, viewer: { id: string; isAdmin: boolean }) {
 	const r = get<ImportRow>('SELECT * FROM imports WHERE id = ?', id);
-	if (!r) return null;
+	if (!r || (!viewer.isAdmin && r.created_by !== viewer.id)) return null;
 	return { id: r.id, source: r.source, status: r.status as 'running' | 'done' | 'failed', summary: r.summary ? (JSON.parse(r.summary) as Progress) : null, log: JSON.parse(r.log) as string[], createdAt: r.created_at, finishedAt: r.finished_at };
 }
 
-/** The latest imports, newest first, without their logs. */
-export function recentImports(limit = 10) {
+/** The latest imports, newest first, without their logs: someone's own, or everyone's. */
+export function recentImports(limit = 10, userId?: string) {
 	return all<{ id: string; source: string; status: 'running' | 'done' | 'failed'; summary: string | null; createdAt: string; finishedAt: string | null }>(
-		'SELECT id, source, status, summary, created_at AS createdAt, finished_at AS finishedAt FROM imports ORDER BY created_at DESC LIMIT ?', limit
+		'SELECT id, source, status, summary, created_at AS createdAt, finished_at AS finishedAt FROM imports WHERE ? IS NULL OR created_by = ? ORDER BY created_at DESC LIMIT ?', userId ?? null, userId ?? null, limit
 	).map((r) => ({ ...r, summary: r.summary ? (JSON.parse(r.summary) as Progress) : null }));
 }

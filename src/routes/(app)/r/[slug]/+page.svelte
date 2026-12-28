@@ -11,7 +11,7 @@
 	import RecipeAssistant from '$lib/components/RecipeAssistant.svelte';
 	import { convertText } from '$lib/convert-text';
 	import { cleanScale, nextScale, scaleFromHash, withScale } from '$lib/scaling';
-	import { formatMinutes, ingredientColumns, formatQuantity, convertible, physicalOf, substitutesOf, type UnitSystem } from '$lib/format';
+	import { formatMinutes, ingredientColumns, formatQuantity, convertible, isWebUrl, physicalOf, substitutesOf, type UnitSystem } from '$lib/format';
 	import { onMount, untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { rememberRecipe } from '$lib/pwa.svelte';
@@ -355,7 +355,7 @@
 
 			<RecipeAttachments show={showAssets} assets={data.assets} canEdit={data.canEdit} slug={r.slug} assetError={form?.assetError} />
 
-			{#if r.sourceUrl}<p class="small muted">{t('Source:')} <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer">{(() => { try { return new URL(r.sourceUrl).hostname.replace(/^www\./, ''); } catch { return r.sourceUrl; } })()}</a></p>{/if}
+			{#if r.sourceUrl}<p class="small muted">{t('Source:')} {#if isWebUrl(r.sourceUrl)}<a href={r.sourceUrl} target="_blank" rel="noopener noreferrer">{new URL(r.sourceUrl).hostname.replace(/^www\./, '')}</a>{:else}{r.sourceUrl}{/if}</p>{/if}
 
 			<RecipeJournal bind:open={madeOpen} bind:editing={editingEntry} {scale} {servings} today={data.today} pantry={data.pantry} journal={data.journal} disableComments={r.settings.disableComments} />
 		</div>

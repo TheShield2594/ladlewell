@@ -1251,5 +1251,6 @@
 	"Pick the last day to repeat on.": "Vælg den sidste dag, det skal gentages.",
 	"Not recognised: {list}. The diet and allergen filters leave this recipe out until you say what these contain.": "Ikke genkendt: {list}. Filtrene for kost og allergener udelader denne opskrift, indtil du angiver, hvad de indeholder.",
 	"Recipes with ingredients Ladlewell doesn’t recognise are left out of the diet and allergen filters.": "Opskrifter med ingredienser, som Ladlewell ikke genkender, udelades af filtrene for kost og allergener.",
-	"Not recognised from its name": "Ikke genkendt ud fra navnet"
+	"Not recognised from its name": "Ikke genkendt ud fra navnet",
+	"Only someone with this permission can change it.": "Kun en person med denne tilladelse kan ændre den."
 }

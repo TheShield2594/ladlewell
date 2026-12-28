@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Plate from '$lib/components/Plate.svelte';
-	import { formatMinutes, ingredientColumns } from '$lib/format';
+	import { formatMinutes, ingredientColumns, isWebUrl } from '$lib/format';
 	import { t, locale } from '$lib/i18n';
 	let { data } = $props();
 	const r = $derived(data.recipe);
@@ -46,7 +46,7 @@
 			{#each r.notes as n}<div class="stack" style="gap:4px">{#if n.title}<h3 class="serif">{n.title}</h3>{/if}<p class="serif" style="white-space:pre-line">{n.text}</p></div>{/each}
 		</section>
 	{/if}
-	{#if r.sourceUrl && /^https?:\/\//i.test(r.sourceUrl)}<p class="small muted" style="text-align:center"><a href={r.sourceUrl} rel="noopener noreferrer nofollow">{t('Original recipe')}</a></p>{/if}
+	{#if isWebUrl(r.sourceUrl)}<p class="small muted" style="text-align:center"><a href={r.sourceUrl} rel="noopener noreferrer nofollow">{t('Original recipe')}</a></p>{/if}
 </main>
 
 <style>

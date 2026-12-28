@@ -3,7 +3,7 @@ import { mealieApi, openFile, recentImports, startImport, SOURCE_LABELS } from '
 import { translate } from '$lib/i18n/core';
 import type { ImportOptions } from '$lib/server/importers/types';
 
-export const load = ({ url }) => ({ recent: recentImports(), labels: SOURCE_LABELS, welcome: url.searchParams.has('welcome') });
+export const load = ({ url, locals }) => ({ recent: recentImports(10, locals.user!.isAdmin ? undefined : locals.user!.id), labels: SOURCE_LABELS, welcome: url.searchParams.has('welcome') });
 
 function options(f: FormData): ImportOptions {
 	const d = String(f.get('duplicates') ?? 'skip');

@@ -1251,5 +1251,6 @@
 	"Pick the last day to repeat on.": "请选择重复的最后一天。",
 	"Not recognised: {list}. The diet and allergen filters leave this recipe out until you say what these contain.": "无法识别：{list}。在你说明它们的成分之前，饮食和过敏原筛选不会显示这道食谱。",
 	"Recipes with ingredients Ladlewell doesn’t recognise are left out of the diet and allergen filters.": "含有 Ladlewell 无法识别的食材的食谱，不会出现在饮食和过敏原筛选结果中。",
-	"Not recognised from its name": "无法从名称识别"
+	"Not recognised from its name": "无法从名称识别",
+	"Only someone with this permission can change it.": "只有拥有此权限的人才能更改。"
 }
