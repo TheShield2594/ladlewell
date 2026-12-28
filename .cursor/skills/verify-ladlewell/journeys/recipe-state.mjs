@@ -13,6 +13,9 @@ export default async ({ page, step, shot, api, expect }) => {
   await page.keyboard.press('Control+k');
   const box = page.getByRole('searchbox', { name: 'Search', exact: true });
   await page.getByRole('dialog').getByRole('button', { name: /Verify/ }).first().waitFor();
+  // Something else is picked, so opening the old pick would show.
+  if (/Zebra/.test(await page.locator('.hit-row.sel').innerText())) await box.press('ArrowDown');
+  expect(!/Zebra/.test(await page.locator('.hit-row.sel').innerText()), 'another recipe is picked first');
   await box.fill('zebra');
   await box.press('Enter'); // before the results have caught up
   await page.getByRole('heading', { level: 1, name: 'Verify Zebra Cake' }).waitFor();

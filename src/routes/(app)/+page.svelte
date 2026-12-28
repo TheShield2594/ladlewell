@@ -2,7 +2,7 @@
 	import { tick, untrack } from 'svelte';
 	import type { Snapshot } from './$types';
 	import { t, tn, locale } from '$lib/i18n';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import RecipeCard from '$lib/components/RecipeCard.svelte';
 	import WeekStrip from '$lib/components/WeekStrip.svelte';
 	import FilterBar from '$lib/components/FilterBar.svelte';
@@ -31,9 +31,11 @@
 	/** Each recipe once: the library can shift between one page being fetched and the next, or before coming back here. */
 	const shown = $derived([...new Map([...data.results.items, ...more].map((r) => [r.id, r])).values()]);
 	// The shuffle goes in the address, so coming back shows the same order.
+	let qBefore = '';
+	beforeNavigate(() => { qBefore = q; });
 	afterNavigate(({ type }) => {
-		// A link or Back: the box shows what the address says. A search still being typed isn't one.
-		if (type === 'popstate' || type === 'link') { clearTimeout(timer); q = data.filters.q; }
+		// A link or Back: the box shows what the address says, unless someone typed in it meanwhile.
+		if ((type === 'popstate' || type === 'link') && q === qBefore) { clearTimeout(timer); q = data.filters.q; }
 		const u = new URL(location.href);
 		if (!data.filters.seed || u.searchParams.has('seed')) return;
 		u.searchParams.set('seed', String(data.filters.seed));

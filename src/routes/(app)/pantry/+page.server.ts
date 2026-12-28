@@ -49,7 +49,7 @@ export const actions = {
 	remove: async ({ request, locals }) => {
 		const id = String((await request.formData()).get('id'));
 		const name = removePantryItem(locals.user!.householdId, id);
-		if (name) return { removed: { ids: [id], name } };
+		if (name !== null) return { removed: { ids: [id], name } };
 	},
 	restore: async ({ request, locals }) => {
 		if (!restorePantryItem(locals.user!.householdId, String((await request.formData()).get('id')))) return fail(404, { gone: true });
