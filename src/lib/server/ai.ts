@@ -206,7 +206,9 @@ export async function chatWith(p: AiProvider, messages: { role: 'system' | 'user
 		throw new Error(e.name === 'TimeoutError' ? `${p.name} didn’t answer within ${p.timeoutSeconds} seconds.` : `Couldn’t reach ${p.name}: ${e.message}`);
 	});
 	if (!res.ok) throw new Error(`${p.name} said ${res.status}: ${(await res.text()).slice(0, 200)}`);
-	const data = await res.json();
+	const data = await res.json().catch(() => {
+		throw new Error(`${p.name} didn’t answer in the format expected. Check its address in Settings → AI.`);
+	});
 	return String(data.choices?.[0]?.message?.content ?? '');
 }
 
@@ -216,12 +218,24 @@ export async function chat(task: AiTask, messages: { role: 'system' | 'user' | '
 	return chatWith(p, messages, opts);
 }
 
-function extractJson(text: string): any {
+/** The JSON object in an answer. `problem` is what to say when there isn't one, or it's cut off or malformed. */
+function extractJson(text: string, problem = 'The AI didn’t return a recipe. Try again.'): any {
 	const t = text.replace(/^```(?:json)?\s*|\s*```$/g, '');
 	const start = t.indexOf('{');
 	const end = t.lastIndexOf('}');
-	if (start < 0 || end < start) throw new Error('The AI didn’t return a recipe.');
-	return JSON.parse(t.slice(start, end + 1));
+	if (start < 0 || end < start) throw new Error(problem);
+	try {
+		return JSON.parse(t.slice(start, end + 1));
+	} catch {
+		throw new Error(problem);
+	}
+}
+
+/** The recipe in an answer. One with neither ingredients nor steps isn't a recipe, however well formed. */
+function draftFrom(answer: string): RecipeDraft {
+	const draft = toDraft(extractJson(answer));
+	if (!draft.ingredients.length && !draft.steps.length) throw new Error('The AI didn’t return a recipe. Try again.');
+	return draft;
 }
 
 export function toDraft(j: any): RecipeDraft {
@@ -237,11 +251,11 @@ export function toDraft(j: any): RecipeDraft {
 		totalMinutes: parseDuration(s(j.totalTime)),
 		ingredients: list(j.ingredients)
 			.map((i: any) => (typeof i === 'string' ? { text: i, section: null } : i))
-			.filter((i: any) => s(i.text))
+			.filter((i: any) => s(i?.text))
 			.map((i: any) => ({ ...parseIngredient(s(i.text)), section: s(i.section) || null })),
 		steps: list(j.steps)
 			.map((st: any) => (typeof st === 'string' ? { text: st, section: null } : st))
-			.filter((st: any) => s(st.text))
+			.filter((st: any) => s(st?.text))
 			.map((st: any) => ({ text: s(st.text), section: s(st.section) || null, timerSeconds: findTimer(s(st.text)) })),
 		notes: list(j.notes).filter((n: any) => s(n?.text)).map((n: any) => ({ title: s(n.title), text: s(n.text) })),
 		tags: list(j.tags).map(s).filter(Boolean),
@@ -256,7 +270,7 @@ export async function recipeFromImages(images: { bytes: Uint8Array; mime: string
 		{ type: 'text', text: fill(prompt('image-import'), { schema: prompt('recipe-schema') }) },
 		...images.map((i) => ({ type: 'image_url' as const, image_url: { url: `data:${i.mime};base64,${Buffer.from(i.bytes).toString('base64')}` } }))
 	];
-	return toDraft(extractJson(await chat('image', [{ role: 'user', content: parts }])));
+	return draftFrom(await chat('image', [{ role: 'user', content: parts }]));
 }
 
 /** "Create with AI": write a recipe from a request like "a quick weeknight dal with spinach". */
@@ -269,12 +283,12 @@ export async function recipeFromPrompt(request: string): Promise<RecipeDraft> {
 		],
 		{ json: true }
 	);
-	return toDraft(extractJson(out));
+	return draftFrom(out);
 }
 
 /** Clean up messy text (or HTML stripped to text) into a recipe when the rule-based parser isn't enough. */
 export async function recipeFromText(text: string): Promise<RecipeDraft> {
-	return toDraft(extractJson(await chat('import', [{ role: 'user', content: fill(prompt('text-import'), { schema: prompt('recipe-schema'), text: text.slice(0, 30000) }) }], { json: true })));
+	return draftFrom(await chat('import', [{ role: 'user', content: fill(prompt('text-import'), { schema: prompt('recipe-schema'), text: text.slice(0, 30000) }) }], { json: true }));
 }
 
 /** Split ingredient lines into amount, unit, food and note: Mealie's "parse with AI" (OpenAI parser). */
@@ -287,8 +301,8 @@ export async function parseIngredientsAi(lines: string[]): Promise<{ quantity: n
 		],
 		{ json: true }
 	);
-	const j = extractJson(out);
-	const list: any[] = Array.isArray(j) ? j : (j.ingredients ?? []);
+	const j = extractJson(out, 'The AI’s answer couldn’t be read. Try again.');
+	const list: any[] = Array.isArray(j) ? j : Array.isArray(j.ingredients) ? j.ingredients : [];
 	return lines.map((_, i) => {
 		const x = list[i] ?? {};
 		const q = Number(x.quantity);

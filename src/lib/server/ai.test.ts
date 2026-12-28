@@ -14,6 +14,8 @@ const ai = await import('./ai');
 // A fake OpenAI-compatible server that records what it was sent.
 const seen: { auth?: string; extra?: string; body: any }[] = [];
 let server: http.Server;
+/** What the server says next, when a test sets it. */
+let answer: string | null = null;
 let base = '';
 beforeAll(async () => {
 	server = http.createServer((req, res) => {
@@ -22,7 +24,7 @@ beforeAll(async () => {
 		req.on('end', () => {
 			const body = JSON.parse(raw);
 			seen.push({ auth: req.headers.authorization, extra: req.headers['x-extra'] as string | undefined, body });
-			const reply = body.response_format ? '{"ingredients":[{"quantity":2,"unit":"cup","food":"flour","note":null}]}' : 'ready';
+			const reply = answer ?? (body.response_format ? '{"ingredients":[{"quantity":2,"unit":"cup","food":"flour","note":null}]}' : 'ready');
 			res.setHeader('content-type', 'application/json');
 			res.end(JSON.stringify({ choices: [{ message: { content: reply } }] }));
 		});
@@ -87,5 +89,19 @@ describe('asking about a recipe', () => {
 		expect(messages.at(-1).content).toBe('No lentils?');
 		expect(readHistory('nonsense')).toEqual([]);
 		expect(readHistory(Array.from({ length: 20 }, () => ({ role: 'user', content: 'x'.repeat(5000) })))).toHaveLength(8);
+	});
+
+	it('says so plainly when the answer is no recipe', async () => {
+		ai.saveProvider(null, { name: 'Vague', baseUrl: base, model: 'x', headers: {}, params: {}, timeoutSeconds: 30 });
+		const ask = (a: string) => { answer = a; return ai.recipeFromPrompt('a pie'); };
+		try {
+			for (const bad of ['Sorry, I can’t.', '{"name": "Pie", "steps": [', '{"name": "Pie" "steps": []}', '{}', '{"name":"Pie","ingredients":[null],"steps":"none"}'])
+				await expect(ask(bad)).rejects.toThrow('The AI didn’t return a recipe.');
+			expect((await ask('```json\n{"name":"Pie","ingredients":["1 egg",null],"steps":[{"text":"Bake."}]}\n```')).ingredients).toHaveLength(1);
+			answer = '{"ingredients": oops}';
+			await expect(ai.parseIngredientsAi(['1 egg'])).rejects.toThrow('couldn’t be read');
+		} finally {
+			answer = null;
+		}
 	});
 });

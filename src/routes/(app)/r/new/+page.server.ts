@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { extractFromHtml, findRecipeNodes, normalizeSchemaRecipe } from '$lib/server/importers/schemaorg';
+import { extractFromHtml, parseJsonLd, recipesIn, normalizeSchemaRecipe } from '$lib/server/importers/schemaorg';
 import { importFromUrl } from '$lib/server/importers/video';
 import { aiEnabled, recipeFromImages, recipeFromPrompt, recipeFromText } from '$lib/server/ai';
 import { sniffImage, MIME } from '$lib/server/images';
@@ -50,7 +50,7 @@ function fromPaste(text: string) {
 	const t = text.trim();
 	if (t.startsWith('{') || t.startsWith('[')) {
 		try {
-			const node = findRecipeNodes(JSON.parse(t))[0];
+			const node = recipesIn(parseJsonLd(t))[0];
 			if (node) return normalizeSchemaRecipe(node);
 		} catch {
 			/* not JSON after all */

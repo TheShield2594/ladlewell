@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { zipSync, strToU8 } from 'fflate';
-import { mealieApi, mealieBackup, normalizeMealieRecipe, isMealieBackup, mealieExport } from '../mealie';
+import { mealieApi, mealieBackup, normalizeMealieIngredients, normalizeMealieRecipe, isMealieBackup, mealieExport } from '../mealie';
 import { unzip } from '../zip';
 import { isFailure, type ImportedRecipe } from '../types';
 
@@ -39,6 +39,21 @@ const apiRecipe = {
 	dateAdded: '2025-03-01',
 	rating: 4
 };
+
+describe('ingredients Mealie never split', () => {
+	const read = (i: object, disableAmount = false) => normalizeMealieIngredients([{ unit: null, food: null, ...i }], disableAmount)[0];
+	it('keeps an amount entered beside the note', () => {
+		expect(read({ quantity: 2, note: 'eggs' })).toMatchObject({ quantity: 2, food: 'eggs' });
+		expect(read({ quantity: 0.5, note: 'cup milk' })).toMatchObject({ quantity: 0.5, unit: 'cup', food: 'milk' });
+		expect(read({ quantity: 2, note: '2 eggs' })).toMatchObject({ quantity: 2, food: 'eggs' });
+		expect(read({ quantity: 2, note: '400 g cans tomatoes' })).toMatchObject({ quantity: 2, unit: null, food: '400 g cans tomatoes' });
+	});
+	it('but not the 1 Mealie fills in, or any when the recipe hides amounts', () => {
+		expect(read({ quantity: 1, note: '2 cloves garlic' })).toMatchObject({ quantity: 2, unit: 'cloves', food: 'garlic' });
+		expect(read({ quantity: 1, note: 'Salt to taste' }).quantity ?? null).toBeNull();
+		expect(read({ quantity: 3, note: 'eggs' }, true).quantity ?? null).toBeNull();
+	});
+});
 
 describe('normalizeMealieRecipe', () => {
 	const d = normalizeMealieRecipe(apiRecipe);
@@ -136,6 +151,19 @@ describe('Mealie live API', () => {
 			{ quantity: 2, unit: null, food: 'lemons', note: null, checked: false, aisle: 'Produce' }
 		]);
 		expect(ex.pantry![0]).toMatchObject({ food: 'rice', quantity: 500, unit: 'gram', minimumQuantity: 200, location: 'Pantry' });
+	});
+
+	it('finds plans and lists on Mealie 1, where they belong to groups', async () => {
+		const { fetchImpl } = fakeMealie();
+		// Mealie 1 answers addresses it doesn't know with its web page.
+		const f = (async (u: string, i: RequestInit) =>
+			u.includes('/api/households/') ? new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } }) : fetchImpl(u.replace('/api/groups/', '/api/households/'), i)) as typeof fetch;
+		const b = await mealieApi({ baseUrl: 'https://mealie.test', token: 'tok', fetchImpl: f });
+		const ex = await b.extras!();
+		expect(ex.mealPlan).toHaveLength(2);
+		expect(ex.shoppingLists![0]).toMatchObject({ name: 'Groceries' });
+		expect(ex.shoppingLists![0].items).toHaveLength(2);
+		expect(b.warnings!.filter((w) => /^(Meal plans|Shopping lists)/.test(w))).toEqual([]);
 	});
 
 	it('gives a clear error for a bad token', async () => {

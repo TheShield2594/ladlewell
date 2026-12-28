@@ -197,4 +197,13 @@ describe('a long import', () => {
 		expect(mismatched).toEqual([]);
 		expect(linked().map((r) => r.name)).toEqual(['Zz one']);
 	});
+
+	it('an import cut short by a restart is failed, not running forever', async () => {
+		run("INSERT INTO imports (id, source, created_by) VALUES ('cut', 'paprika', ?)", user);
+		run("INSERT INTO imports (id, source, created_by, status) VALUES ('fine', 'paprika', ?, 'done')", user);
+		(await import('../index')).failInterruptedImports();
+		const status = (id: string) => get<{ status: string; log: string; finished_at: string | null }>('SELECT status, log, finished_at FROM imports WHERE id = ?', id)!;
+		expect(status('cut')).toMatchObject({ status: 'failed', log: expect.stringContaining('restarted'), finished_at: expect.any(String) });
+		expect(status('fine')).toMatchObject({ status: 'done', log: '[]' });
+	});
 });
