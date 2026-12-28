@@ -1,5 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
-import { labelOrder, listItems, listRecipeRefs, listVersion, ownList, removeRecipeFromList, renameList, setLabelOrder, uncheckAll } from '$lib/server/shopping';
+import { labelOrder, listChanged, listItems, listRecipeRefs, listVersion, ownList, removeRecipeFromList, renameList, setLabelOrder, uncheckAll } from '$lib/server/shopping';
 import { putAway } from '$lib/server/pantry';
 import { builtinAisles, labelColors } from '$lib/server/foods';
 import { aisleNames } from '$lib/server/organize';
@@ -27,7 +27,7 @@ export const load = ({ params, locals }) => ({
 export const actions = {
 	rename: async ({ request, params, locals }) => {
 		guard(params.id, locals);
-		renameList(params.id, String((await request.formData()).get('name') ?? ''));
+		if (renameList(params.id, String((await request.formData()).get('name') ?? ''))) listChanged(params.id, 1);
 	},
 	putAway: async ({ params, locals }) => {
 		guard(params.id, locals);
@@ -35,19 +35,23 @@ export const actions = {
 	},
 	removeRecipe: async ({ request, params, locals }) => {
 		guard(params.id, locals);
-		return { removed: removeRecipeFromList(params.id, String((await request.formData()).get('recipe') ?? '')) };
+		const removed = removeRecipeFromList(params.id, String((await request.formData()).get('recipe') ?? ''));
+		listChanged(params.id, removed);
+		return { removed };
 	},
 	order: async ({ request, params, locals }) => {
 		guard(params.id, locals);
 		try {
 			const order = JSON.parse(String((await request.formData()).get('order') ?? '[]'));
-			if (Array.isArray(order)) setLabelOrder(params.id, order);
+			if (!Array.isArray(order)) return;
+			setLabelOrder(params.id, order);
+			listChanged(params.id, 1);
 		} catch {
 			return fail(400);
 		}
 	},
 	uncheckAll: async ({ params, locals }) => {
 		guard(params.id, locals);
-		uncheckAll(params.id);
+		listChanged(params.id, Number(uncheckAll(params.id)));
 	}
 };

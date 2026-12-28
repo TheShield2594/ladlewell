@@ -1270,5 +1270,6 @@
 	"Removed {n} items.": "{n} items verwijderd.",
 	"{site} meal plan": "{site}: maaltijdplan",
 	"Ready in {n} min": "Klaar in {n} min",
-	"The PDF will leave out some letters, because its font doesn’t have them.": "In de pdf ontbreken sommige letters, omdat het lettertype ze niet heeft."
+	"The PDF will leave out some letters, because its font doesn’t have them.": "In de pdf ontbreken sommige letters, omdat het lettertype ze niet heeft.",
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Food and unit records, meal plan rules and other people’s ratings stay behind; a backup keeps everything.": "De export neemt recepten met foto’s en bijlagen, dagboeken, de maaltijdplanning, boodschappenlijsten, voorraad en kookboeken mee naar een andere server. Gegevens van ingrediënten en eenheden, planningsregels en beoordelingen van anderen blijven achter; een back-up bewaart alles."
 }

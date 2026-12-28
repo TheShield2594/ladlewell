@@ -3,7 +3,8 @@ import { extractFromHtml, parseJsonLd, recipesIn, normalizeSchemaRecipe } from '
 import { importFromUrl } from '$lib/server/importers/video';
 import { aiEnabled, recipeFromImages, recipeFromPrompt, recipeFromText } from '$lib/server/ai';
 import { sniffImage, MIME } from '$lib/server/images';
-import { attachImage, saveRecipe, slugForSource } from '$lib/server/recipes';
+import { slugForSource } from '$lib/server/recipes';
+import { addRecipeFromLink } from '$lib/server/recipe-link';
 import { fetchImage } from '$lib/server/images';
 import { handleRecipeForm } from '$lib/server/recipe-form';
 import { startImport } from '$lib/server/importers';
@@ -76,16 +77,11 @@ export const actions = {
 		if (!url) return fail(400, { tab: 'link', error: t('That doesn’t look like a web address.') });
 		const dupe = slugForSource(url, locals.user!.householdId);
 		if (dupe && f.text('force') !== '1') return fail(409, { tab: 'link', url, dupe, error: t('You already have this one.') });
-		let scraped;
+		let slug: string;
 		try {
-			scraped = await importFromUrl(url);
+			({ slug } = await addRecipeFromLink(url, locals.user!.id));
 		} catch (e) {
 			return fail(422, { tab: 'link', url, error: (e as Error).message });
-		}
-		const { id, slug } = saveRecipe(scraped.draft, { userId: locals.user!.id, importSource: 'url', externalId: url });
-		if (scraped.imageUrl) {
-			const bytes = await fetchImage(scraped.imageUrl);
-			if (bytes) attachImage(id, bytes);
 		}
 		throw redirect(303, `/r/${slug}?imported=1`);
 	},

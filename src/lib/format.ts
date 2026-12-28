@@ -65,12 +65,13 @@ export function unitFor(unit: string | null | undefined, qty: number | null | un
 	if (!unit) return '';
 	if (meta?.useAbbreviation && meta.unitAbbreviation) return meta.unitAbbreviation;
 	if (meta?.unitPlural) return qty != null && qty > 1 ? meta.unitPlural : unit;
-	if (qty != null && qty > 1 && PLURAL_UNITS.has(unit.toLowerCase())) {
-		if (unit.toLowerCase() === 'leaf') return 'leaves';
-		return /(ch|sh|s)$/i.test(unit) ? unit + 'es' : unit + 's';
-	}
-	return unit;
+	return qty != null && qty > 1 && PLURAL_UNITS.has(unit.toLowerCase()) ? pluralUnit(unit) : unit;
 }
+
+const pluralUnit = (unit: string) => (unit.toLowerCase() === 'leaf' ? 'leaves' : /(ch|sh|s)$/i.test(unit) ? unit + 'es' : unit + 's');
+const SINGULAR_UNITS = new Map([...PLURAL_UNITS].map((u) => [pluralUnit(u), u]));
+/** "cloves" → "clove", for the units whose plural `unitFor` knows; anything else as it was. */
+export const singularUnit = (unit: string): string => SINGULAR_UNITS.get(unit.toLowerCase()) ?? unit;
 
 /** A food's plural name from its record when there is more than one. */
 export function foodFor(food: string | null | undefined, qty: number | null | undefined, meta?: IngredientMeta | null): string {

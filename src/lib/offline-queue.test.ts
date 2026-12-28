@@ -140,7 +140,7 @@ describe('offlineQueue', () => {
 		expect(q.size()).toBe(0);
 	});
 
-	it('ignores a flush while one is already in flight', async () => {
+	it('sends once when flushed while already sending, and both wait for the answer', async () => {
 		const store = fakeStore();
 		const g = gate();
 		let calls = 0;
@@ -154,11 +154,13 @@ describe('offlineQueue', () => {
 			}
 		});
 		q.enqueue({ op: 'check', id: 'a', checked: true });
-		await q.flush();
-		await q.flush();
-		expect(calls).toBe(1);
-		g.open();
+		let done = false;
+		const both = Promise.all([q.flush(), q.flush()]).then(() => (done = true));
 		await settle();
+		expect([calls, done, q.size()]).toEqual([1, false, 1]);
+		g.open();
+		await both;
+		expect([calls, q.size()]).toEqual([1, 0]);
 		expect(store.getItem('ladlewell:queue:l1')).toBe('[]');
 	});
 

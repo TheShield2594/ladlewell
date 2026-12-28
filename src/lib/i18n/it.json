@@ -1270,5 +1270,6 @@
 	"Removed {n} items.": "{n} articoli rimossi.",
 	"{site} meal plan": "{site}: piano dei pasti",
 	"Ready in {n} min": "Pronto in {n} min",
-	"The PDF will leave out some letters, because its font doesn’t have them.": "Nel PDF mancheranno alcune lettere, perché il suo carattere non le include."
+	"The PDF will leave out some letters, because its font doesn’t have them.": "Nel PDF mancheranno alcune lettere, perché il suo carattere non le include.",
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Food and unit records, meal plan rules and other people’s ratings stay behind; a backup keeps everything.": "L’esportazione porta su un altro server le ricette con foto e allegati, i diari, il piano dei pasti, le liste della spesa, la dispensa e i ricettari. I dati di alimenti e unità, le regole del piano e le valutazioni degli altri restano fuori; un backup conserva tutto."
 }

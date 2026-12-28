@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto';
 import { all, get, run, tx, uid } from './db';
 import { jsonList } from './json';
 import { getRecipe } from './recipes';
-import { builtinAisle, foodKey, foodRecord, invalidate as invalidateFoods, metaFor, normalizeIngredient, physicalUnit, unitKey } from './foods';
-import { convertTo } from '$lib/format';
+import { builtinAisle, foodKey, foodRecord, invalidate as invalidateFoods, metaFor, normalizeIngredient, tidyAmount, unitFactor, unitKey } from './foods';
 import { parseIngredient } from '$lib/parse';
 import { setAisle } from './organize';
 import { keepRemoved, putBack } from './undo';
+import { emit } from './webhooks';
 import type { IngredientMeta, ListOp } from '$lib/types';
 
 /** Shopping lists, the meal plan and the pantry belong to a household; recipes are shared by everyone on the server. */
@@ -40,6 +40,12 @@ export function deleteList(listId: string, householdId: string) {
 	run('DELETE FROM shopping_lists WHERE id = ? AND household_id = ?', listId, householdId);
 }
 
+/** Tell the household's webhooks that a list changed: once for what someone did, however many rows it touched. */
+export function listChanged(listId: string, changes: number) {
+	const hid = householdOfList(listId);
+	if (hid && changes > 0) emit('shopping.updated', { list: listId, changes }, hid);
+}
+
 const AISLES: [RegExp, string][] = [
 	[/\b(apple|banana|lemon|lime|orange|berr|grape|onion|garlic|shallot|potato|tomato|lettuce|spinach|kale|carrot|celery|pepper|chil[ie]|herb|basil|parsley|cilantro|coriander|mint|rosemary|thyme|ginger|avocado|cucumber|zucchini|courgette|mushroom|leek|cabbage|broccoli|cauliflower|asparagus|squash|pumpkin|scallion|spring onion|fruit|vegetable)/i, 'Produce'],
 	[/\b(beef|pork|lamb|chicken|turkey|duck|bacon|sausage|mince|steak|filet|fillet|ham|salmon|tuna|cod|fish|shrimp|prawn|scallop)/i, 'Meat & fish'],
@@ -65,16 +71,59 @@ export function haveFoods(householdId: string): Set<string> {
 	]);
 }
 
+/** Says how much of an amount is still to buy: null for "some, amount unknown", 0 when the pantry covers it. */
+type StillNeeded = (food: string, quantity: number | null, unit: string | null) => number | null;
+
 /**
- * Add a recipe's ingredients to a list, merging rows with the same food + unit (plurals and aliases count
- * as the same). Skips what the pantry says you have. The list remembers the recipe, its scale and how much
- * of each row it added, so the recipe can be taken back off.
+ * What the household has, handed out line by line so two recipes don't both count on the same flour. Where amounts
+ * can't be compared (stock that isn't counted, cups of something kept in grams, a food always on hand), having the
+ * food at all counts as having enough.
  */
-export function addRecipeToList(listId: string, recipeId: string, scale = 1, opts: { skipPantry?: boolean } = {}) {
+function pantryStock(householdId: string): StillNeeded {
+	const have = haveFoods(householdId);
+	const rows = new Map<string, { quantity: number | null; unit: string | null }[]>();
+	for (const p of all<{ food: string; quantity: number | null; unit: string | null }>('SELECT food, quantity, unit FROM pantry_items WHERE (quantity IS NULL OR quantity > 0) AND household_id = ?', householdId))
+		rows.set(foodKey(p.food), [...(rows.get(foodKey(p.food)) ?? []), p]);
+	return (food, quantity, unit) => {
+		if (!have.has(foodKey(food))) return quantity;
+		const stock = rows.get(foodKey(food)) ?? [];
+		if (quantity == null || foodRecord(food)?.onHand || stock.some((p) => p.quantity == null || unitFactor(p.unit, unit) == null)) return 0;
+		let left = quantity;
+		for (const p of stock) {
+			const factor = unitFactor(p.unit, unit)!;
+			const use = Math.min(left, p.quantity! * factor);
+			p.quantity! -= use / factor;
+			left -= use;
+		}
+		// Less than a thousandth of what's needed is rounding between units, not something to shop for.
+		return left > quantity / 1000 ? tidyAmount(left) : 0;
+	};
+}
+
+/**
+ * Put recipes on a list, each at its scale, and tell the household's webhooks. With `skipPantry`, only what the
+ * pantry doesn't cover. Returns how many ingredients went on, from how many recipes (one in the trash isn't added).
+ */
+export function addRecipesToList(listId: string, recipes: { id: string; scale: number }[], opts: { skipPantry?: boolean } = {}) {
+	const hid = householdOfList(listId);
+	const needed = opts.skipPantry && hid ? pantryStock(hid) : undefined;
+	const added = tx(() => recipes.map((r) => addRecipe(listId, r.id, r.scale, needed)).filter((n) => n !== null));
+	const items = added.reduce((a, b) => a + b, 0);
+	listChanged(listId, items);
+	return { items, recipes: added.length };
+}
+
+export const addRecipeToList = (listId: string, recipeId: string, scale = 1, opts: { skipPantry?: boolean } = {}) =>
+	addRecipesToList(listId, [{ id: recipeId, scale }], opts).items;
+
+/**
+ * Add a recipe's ingredients to a list, merging rows of the same food whose units are the same (plurals and aliases
+ * count as the same) or convert into each other. The list remembers the recipe, its scale and how much of each row
+ * it added, so the recipe can be taken back off. Null when there's no such recipe.
+ */
+function addRecipe(listId: string, recipeId: string, scale: number, needed: StillNeeded = (_food, quantity) => quantity): number | null {
 	const r = getRecipe(recipeId);
-	if (!r) return 0;
-	const hid = get<{ h: string }>('SELECT household_id AS h FROM shopping_lists WHERE id = ?', listId)?.h;
-	const pantry = opts.skipPantry && hid ? haveFoods(hid) : new Set<string>();
+	if (!r) return null;
 	let added = 0;
 	tx(() => {
 		pruneRecipeRefs(listId);
@@ -89,14 +138,24 @@ export function addRecipeToList(listId: string, recipeId: string, scale = 1, opt
 			const food = i.food?.trim() || null;
 			const text = food ?? (i.note || i.originalText || '').trim();
 			if (!text) continue;
-			if (food && pantry.has(foodKey(food))) continue;
-			const qty = i.quantity ? i.quantity * scale : null;
+			const wanted = i.quantity ? i.quantity * scale : null;
+			const qty = food ? needed(food, wanted, i.unit ?? null) : wanted;
+			if (qty === 0) continue;
 			if (food) {
-				const same = open.find((o) => o.food && foodKey(o.food) === foodKey(food) && unitKey(o.unit) === unitKey(i.unit));
+				const rows = open.filter((o) => o.food && foodKey(o.food) === foodKey(food));
+				const same = rows.find((o) => unitKey(o.unit) === unitKey(i.unit)) ?? rows.find((o) => o.quantity != null && qty != null && unitFactor(i.unit, o.unit) != null);
 				if (same) {
-					same.quantity = same.quantity != null && qty != null ? same.quantity + qty : (same.quantity ?? qty);
-					run('UPDATE shopping_items SET quantity = ? WHERE id = ?', same.quantity, same.id);
-					contributed(same.id, qty);
+					let more = qty == null ? null : qty * unitFactor(i.unit, same.unit)!;
+					// The larger amount's unit reads best: 500 g and 1 kg are 1.5 kg, a teaspoon more milk stays in litres.
+					if (more != null && same.quantity != null && more > same.quantity && unitKey(same.unit) !== unitKey(i.unit)) {
+						reconcileSources(same.id, same, { food: same.food, unit: i.unit ?? null });
+						same.quantity *= unitFactor(same.unit, i.unit)!;
+						same.unit = i.unit ?? null;
+						more = qty;
+					}
+					same.quantity = same.quantity != null && more != null ? same.quantity + more : (same.quantity ?? more);
+					run('UPDATE shopping_items SET quantity = ?, unit = ? WHERE id = ?', same.quantity, same.unit, same.id);
+					contributed(same.id, more);
 					added++;
 					continue;
 				}
@@ -169,8 +228,8 @@ export function reconcileSources(itemId: string, before: { food: string | null; 
 		run('UPDATE shopping_items SET from_recipe = 0 WHERE id = ?', itemId);
 		return;
 	}
-	if (unitKey(before.unit) === unitKey(after.unit)) return;
-	const factor = convertTo(1, physicalUnit(before.unit), physicalUnit(after.unit));
+	const factor = unitFactor(before.unit, after.unit);
+	if (factor === 1) return;
 	if (factor == null) {
 		run('DELETE FROM shopping_item_sources WHERE item_id = ?', itemId);
 		run('UPDATE shopping_items SET from_recipe = 0 WHERE id = ?', itemId);
@@ -323,7 +382,7 @@ function applyOp(listId: string, o: ListOp): boolean {
 	}
 }
 
-export const renameList = (listId: string, name: string) => {
-	if (name.trim()) run('UPDATE shopping_lists SET name = ? WHERE id = ?', name.trim(), listId);
-};
-export const uncheckAll = (listId: string) => run('UPDATE shopping_items SET checked = 0 WHERE list_id = ?', listId).changes;
+/** False when nothing changed: no name, or the one it has. */
+export const renameList = (listId: string, name: string) =>
+	!!name.trim() && run('UPDATE shopping_lists SET name = ? WHERE id = ? AND name != ?', name.trim(), listId, name.trim()).changes > 0;
+export const uncheckAll = (listId: string) => run('UPDATE shopping_items SET checked = 0 WHERE list_id = ? AND checked = 1', listId).changes;

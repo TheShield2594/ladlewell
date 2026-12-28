@@ -47,6 +47,8 @@ export interface SaveOptions {
 	slug?: string | null;
 	/** The household a new recipe belongs to; by default the one of userId */
 	householdId?: string | null;
+	/** The recipe this one is a copy of, whose links to recipes in the trash it keeps */
+	copyOf?: string;
 }
 
 /** Create (no opts.id) or fully replace a recipe and its children. Returns { id, slug }. */
@@ -75,6 +77,8 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 			JSON.stringify(settings),
 			JSON.stringify(d.extras === undefined && existing ? readExtras(get<{ extras: string }>('SELECT extras FROM recipes WHERE id = ?', id)?.extras) : cleanExtras(d.extras))
 		];
+		// What it linked to before, as saving replaces the lines that say so.
+		const linked = all<{ id: string }>('SELECT DISTINCT ref_recipe_id AS id FROM recipe_ingredients WHERE recipe_id = ? AND ref_recipe_id IS NOT NULL', opts.copyOf ?? id).map((r) => r.id);
 		if (existing) {
 			run(
 				`UPDATE recipes SET slug=?, name=?, description=?, source_url=?, prep_minutes=?, cook_minutes=?, total_minutes=?,
@@ -99,7 +103,7 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 			n = stored.size - 1;
 			// Plurals, aliases and abbreviations become their food or unit record's name.
 			const i = normalizeIngredient({ ...raw, quantity: num(raw.quantity) || null, unit: str(raw.unit), food: str(raw.food) });
-			const ref = i.refSlug || i.refName ? resolveRef(i.refSlug ?? i.refName!, id) : null;
+			const ref = i.refSlug || i.refName ? resolveRef(i.refSlug ?? i.refName!, id, linked) : null;
 			const subs = cleanList(i.substitutes);
 			run(
 				'INSERT INTO recipe_ingredients (recipe_id, position, section, quantity, unit, food, note, original_text, ref_recipe_id, substitutes) VALUES (?,?,?,?,?,?,?,?,?,?)',
@@ -142,16 +146,19 @@ const readExtras = (raw: unknown): Record<string, string> => {
 const cleanList = (v: unknown): string[] =>
 	Array.isArray(v) ? [...new Set(v.map((x) => String(x ?? '').trim().replace(/\s+/g, ' ')).filter(Boolean))].slice(0, 20) : [];
 
-/** The sub-recipe an ingredient line names: one the recipe's own household may see. */
-function resolveRef(key: string, selfId: string): string | null {
+/**
+ * The sub-recipe an ingredient line names: one the recipe's own household may see, or else one in the trash that the
+ * recipe already `linked` to, so the link works again once that's restored.
+ */
+function resolveRef(key: string, selfId: string, linked: string[]): string | null {
 	const k = key.trim();
 	// A name in another script has no letters left in its slug, which would then name some other recipe.
 	const slug = slugify(k) === termSlug(k) ? slugify(k) : k;
 	const v = recipeWhere({ visibleTo: get<{ h: string | null }>('SELECT household_id AS h FROM recipes WHERE id = ?', selfId)?.h });
-	const hit = get<{ id: string }>(
-		`SELECT r.id FROM recipes r WHERE (r.slug = ? OR r.slug = ? OR r.name = ? COLLATE NOCASE) AND r.id != ? AND ${v.sql}`, k, slug, k, selfId, ...v.params
-	);
-	return hit?.id ?? null;
+	const named = (w: { sql: string; params: unknown[] }) => get<{ id: string }>(
+		`SELECT r.id FROM recipes r WHERE (r.slug = ? OR r.slug = ? OR r.name = ? COLLATE NOCASE) AND r.id != ? AND ${w.sql}`, k, slug, k, selfId, ...w.params
+	)?.id;
+	return named(v) ?? named(recipeWhere({ ids: linked, trashed: true })) ?? null;
 }
 
 function normalizeDate(v: unknown): string | null {
@@ -544,7 +551,7 @@ export function duplicateRecipe(id: string, userId: string): { id: string; slug:
 	const r = getRecipe(id, userId);
 	if (!r) return null;
 	const { id: _i, slug: _s, image, ...draft } = r;
-	const created = saveRecipe({ ...draft, name: `${r.name} (copy)`, settings: { ...r.settings, locked: false } }, { userId });
+	const created = saveRecipe({ ...draft, name: `${r.name} (copy)`, settings: { ...r.settings, locked: false } }, { userId, copyOf: id });
 	if (image) setRecipeImage(created.id, image);
 	return created;
 }

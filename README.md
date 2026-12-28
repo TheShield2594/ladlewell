@@ -37,6 +37,8 @@ Try it without your real server: `npm run demo:mealie` writes `mealie_demo_backu
 
 **Other apps:** Paprika (`.paprikarecipes`), Tandoor, Mela (`.melarecipes`), Cookmate (`.mcb`), Cooklang (`.cook`), MealMaster (`.mmf`), Nextcloud Cookbook, Chowdown, Copy Me That, Recipe Keeper, My Recipe Box, Cook'n, Plan to Eat / CSV, schema.org JSON, and Ladlewell's own export.
 
+**Moving between Ladlewell servers:** Settings → Your data → **Export recipes** makes a zip the Import page reads. It brings recipes with photos and attachments, your ratings and favorites, kitchen journals (other people's entries come without their account), the meal plan, shopping lists, pantry and cookbooks. It leaves out food, unit and aisle records, meal plan rules, share links, other people's ratings, and which recipe a list item came from. To keep everything, accounts included, an admin can make a [backup](#run-it) under Settings → Backups and restore it on the new server.
+
 What Ladlewell does and doesn't do compared with the Mealie fork is tracked in [PARITY.md](PARITY.md).
 
 ## Run it

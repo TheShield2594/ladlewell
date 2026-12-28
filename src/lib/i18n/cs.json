@@ -1270,5 +1270,6 @@
 	"Removed {n} items.": "Odebrané položky: {n}.",
 	"{site} meal plan": "{site}: jídelníček",
 	"Ready in {n} min": "Hotovo za {n} min",
-	"The PDF will leave out some letters, because its font doesn’t have them.": "V PDF budou některá písmena chybět, protože je jeho písmo neobsahuje."
+	"The PDF will leave out some letters, because its font doesn’t have them.": "V PDF budou některá písmena chybět, protože je jeho písmo neobsahuje.",
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Food and unit records, meal plan rules and other people’s ratings stay behind; a backup keeps everything.": "Export přenese na jiný server recepty s fotkami a přílohami, deníky, jídelníček, nákupní seznamy, spíž a kuchařky. Záznamy potravin a jednotek, pravidla jídelníčku a hodnocení ostatních se nepřenášejí; vše uchová záloha."
 }
