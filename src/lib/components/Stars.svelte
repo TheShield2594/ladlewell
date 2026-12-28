@@ -16,7 +16,7 @@
 
 <style>
 	.stars { display: inline-flex; }
-	button { border: 0; background: none; padding: 2px; cursor: pointer; color: var(--text); }
+	button { border: 0; background: none; padding: 4px; cursor: pointer; color: var(--text); }
 	@media (pointer: coarse) {
 		.stars { margin-left: -8px; }
 		button { padding: 10px 7px; }

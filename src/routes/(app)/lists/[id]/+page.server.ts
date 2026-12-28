@@ -21,7 +21,9 @@ export const load = ({ params, locals }) => ({
 	aisles: [...new Set([...builtinAisles(), ...aisleNames()])],
 	recipes: listRecipeRefs(params.id),
 	order: labelOrder(params.id),
-	colors: labelColors()
+	colors: labelColors(),
+	/** A food's aisle is the same for everyone, so remembering one is part of managing foods. */
+	mayRemember: locals.user!.can.manage
 });
 
 export const actions = {

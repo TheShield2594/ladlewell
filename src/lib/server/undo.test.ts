@@ -12,6 +12,7 @@ const auth = await import('./auth');
 const recipes = await import('./recipes');
 const plan = await import('./mealplan');
 const shopping = await import('./shopping');
+const applyOps = (list: string, ops: Parameters<typeof shopping.applyListOps>[1]) => shopping.applyListOps(list, ops, { remember: true });
 const pantry = await import('./pantry');
 
 const cook = auth.createUser('cook@x.test', 'Cook', 'password1');
@@ -47,12 +48,12 @@ describe('undoing a delete', () => {
 		const items = shopping.listItems(list);
 		const refs = shopping.listRecipeRefs(list);
 		const ids = items.map((i) => i.id);
-		shopping.applyListOps(list, ids.map((id) => ({ op: 'delete', id })));
+		applyOps(list, ids.map((id) => ({ op: 'delete', id })));
 		expect([shopping.listItems(list), shopping.listRecipeRefs(list)]).toEqual([[], []]);
 		const other = shopping.createList('home', 'Other');
-		expect(shopping.applyListOps(other, [{ op: 'restore', id: ids[0] }]).applied).toBe(0);
+		expect(applyOps(other, [{ op: 'restore', id: ids[0] }]).applied).toBe(0);
 		const restore = ids.map((id) => ({ op: 'restore' as const, id }));
-		expect(shopping.applyListOps(list, [...restore, ...restore]).applied).toBe(2);
+		expect(applyOps(list, [...restore, ...restore]).applied).toBe(2);
 		expect(shopping.listItems(list)).toEqual(items);
 		expect(shopping.listRecipeRefs(list)).toEqual(refs);
 		// Still the recipe's: taking it off takes them along.
@@ -63,11 +64,11 @@ describe('undoing a delete', () => {
 	it('gives a recipe its scale back once, on top of what was added since', () => {
 		const list = shopping.createList('home', 'Scale');
 		const scales = () => shopping.listRecipeRefs(list).map((r) => r.scale);
-		const undo = (id: string) => shopping.applyListOps(list, [{ op: 'restore', id }]);
+		const undo = (id: string) => applyOps(list, [{ op: 'restore', id }]);
 		for (const look of [scales, () => {}]) { // whether or not the list was looked at in between
 			shopping.addRecipeToList(list, soup.id, 3);
 			const [a, b] = shopping.listItems(list).map((i) => i.id);
-			shopping.applyListOps(list, [{ op: 'delete', id: a }, { op: 'delete', id: b }]);
+			applyOps(list, [{ op: 'delete', id: a }, { op: 'delete', id: b }]);
 			look();
 			shopping.addRecipeToList(list, soup.id, 2);
 			expect(scales()).toEqual([2]);
@@ -75,7 +76,7 @@ describe('undoing a delete', () => {
 			expect(scales()).toEqual([5]);
 			undo(b);
 			expect(scales()).toEqual([5]);
-			shopping.applyListOps(list, shopping.listItems(list).map((i) => ({ op: 'delete', id: i.id })));
+			applyOps(list, shopping.listItems(list).map((i) => ({ op: 'delete', id: i.id })));
 			expect(scales()).toEqual([]);
 		}
 	});
@@ -84,9 +85,9 @@ describe('undoing a delete', () => {
 		const list = shopping.createList('home', 'Partly');
 		shopping.addRecipeToList(list, soup.id, 3);
 		const [a] = shopping.listItems(list).map((i) => i.id);
-		shopping.applyListOps(list, [{ op: 'delete', id: a }]);
+		applyOps(list, [{ op: 'delete', id: a }]);
 		shopping.addRecipeToList(list, soup.id, 2);
-		shopping.applyListOps(list, [{ op: 'restore', id: a }]);
+		applyOps(list, [{ op: 'restore', id: a }]);
 		expect(shopping.listRecipeRefs(list).map((r) => r.scale)).toEqual([5]);
 	});
 
@@ -96,19 +97,19 @@ describe('undoing a delete', () => {
 		shopping.addRecipeToList(list, soup.id);
 		shopping.addRecipeToList(list, other.id);
 		const ids = shopping.listItems(list).filter((i) => i.recipe_id === soup.id).map((i) => i.id);
-		shopping.applyListOps(list, ids.map((id) => ({ op: 'delete', id })));
+		applyOps(list, ids.map((id) => ({ op: 'delete', id })));
 		expect(shopping.listRecipeRefs(list).map((r) => r.name)).toEqual(['Pie']);
-		shopping.applyListOps(list, ids.map((id) => ({ op: 'restore', id })));
+		applyOps(list, ids.map((id) => ({ op: 'restore', id })));
 		expect(shopping.listRecipeRefs(list).map((r) => r.name)).toEqual(['Soup', 'Pie']);
 	});
 
 	it('names the items it can’t bring back, but not those already back', () => {
 		const list = shopping.createList('home', 'Late');
-		shopping.applyListOps(list, [{ op: 'add', id: 'late-1', text: 'milk' }, { op: 'add', id: 'late-2', text: 'eggs' }]);
-		shopping.applyListOps(list, [{ op: 'delete', id: 'late-1' }]);
+		applyOps(list, [{ op: 'add', id: 'late-1', text: 'milk' }, { op: 'add', id: 'late-2', text: 'eggs' }]);
+		applyOps(list, [{ op: 'delete', id: 'late-1' }]);
 		run("UPDATE removed_rows SET removed_at = datetime('now', '-2 days')");
-		shopping.applyListOps(list, [{ op: 'delete', id: 'late-2' }]);
-		expect(shopping.applyListOps(list, [{ op: 'restore', id: 'late-1' }, { op: 'restore', id: 'late-2' }, { op: 'restore', id: 'late-2' }])).toEqual({ applied: 1, gone: ['late-1'] });
+		applyOps(list, [{ op: 'delete', id: 'late-2' }]);
+		expect(applyOps(list, [{ op: 'restore', id: 'late-1' }, { op: 'restore', id: 'late-2' }, { op: 'restore', id: 'late-2' }])).toEqual({ applied: 1, gone: ['late-1'] });
 	});
 
 	it('drops the link to a recipe that is gone, and forgets after a day', () => {
@@ -116,13 +117,13 @@ describe('undoing a delete', () => {
 		const list = shopping.createList('home', 'Stew');
 		shopping.addRecipeToList(list, stew.id);
 		const [a, b] = shopping.listItems(list).map((i) => i.id);
-		shopping.applyListOps(list, [{ op: 'delete', id: a }]);
+		applyOps(list, [{ op: 'delete', id: a }]);
 		recipes.purgeRecipe(stew.id);
-		expect(shopping.applyListOps(list, [{ op: 'restore', id: a }]).applied).toBe(1);
+		expect(applyOps(list, [{ op: 'restore', id: a }]).applied).toBe(1);
 		expect(get('SELECT recipe_id FROM shopping_items WHERE id = ?', a)).toEqual({ recipe_id: null });
-		shopping.applyListOps(list, [{ op: 'delete', id: a }]);
+		applyOps(list, [{ op: 'delete', id: a }]);
 		run("UPDATE removed_rows SET removed_at = datetime('now', '-2 days')");
-		shopping.applyListOps(list, [{ op: 'delete', id: b }]);
+		applyOps(list, [{ op: 'delete', id: b }]);
 		expect(all('SELECT id FROM removed_rows')).toEqual([{ id: b }]);
 	});
 });

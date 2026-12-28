@@ -12,6 +12,7 @@ const auth = await import('./auth');
 const recipes = await import('./recipes');
 const plan = await import('./mealplan');
 const shopping = await import('./shopping');
+const applyOps = (list: string, ops: Parameters<typeof shopping.applyListOps>[1]) => shopping.applyListOps(list, ops, { remember: true });
 const pantry = await import('./pantry');
 const foods = await import('./foods');
 
@@ -73,7 +74,7 @@ describe('meal plan', () => {
 describe('shopping list operations', () => {
 	it('adds, edits, checks and deletes; a replayed add is skipped', () => {
 		run("INSERT INTO shopping_lists (id, name, household_id) VALUES ('ops', 'Ops', 'home')");
-		expect(shopping.applyListOps('ops', [
+		expect(applyOps('ops', [
 			{ op: 'add', id: 'x1', text: '2 lemons' },
 			{ op: 'add', id: 'x1', text: '2 lemons' },
 			{ op: 'add', id: 'x2', text: 'bread' }
@@ -82,9 +83,9 @@ describe('shopping list operations', () => {
 			{ id: 'x1', quantity: 2, food: 'lemons', position: 1 },
 			{ id: 'x2', quantity: null, food: 'bread', position: 2 }
 		]);
-		shopping.applyListOps('ops', [{ op: 'edit', id: 'x1', text: '3 limes' }, { op: 'check', id: 'x2', checked: true }, { op: 'aisle', id: 'x1', aisle: ' Fruit ' }]);
+		applyOps('ops', [{ op: 'edit', id: 'x1', text: '3 limes' }, { op: 'check', id: 'x2', checked: true }, { op: 'aisle', id: 'x1', aisle: ' Fruit ' }]);
 		expect(get('SELECT quantity, food, aisle FROM shopping_items WHERE id = ?', 'x1')).toEqual({ quantity: 3, food: 'limes', aisle: 'Fruit' });
-		shopping.applyListOps('ops', [{ op: 'delete', id: 'x2' }, { op: 'delete', id: 'x1' }]);
+		applyOps('ops', [{ op: 'delete', id: 'x2' }, { op: 'delete', id: 'x1' }]);
 		expect(shopping.listItems('ops')).toEqual([]);
 	});
 });
@@ -156,8 +157,41 @@ describe('a list batch that fails', () => {
 		const list = shopping.createList('home', 'Rollback');
 		const item = shopping.addListItem(list, { food: 'Quinoa' });
 		const before = shopping.guessAisle('Quinoa');
-		expect(() => shopping.applyListOps(list, [{ op: 'aisle', id: item, aisle: 'Grains', remember: true }, null as never])).toThrow();
+		expect(() => applyOps(list, [{ op: 'aisle', id: item, aisle: 'Grains', remember: true }, null as never])).toThrow();
 		expect(shopping.guessAisle('Quinoa')).toBe(before);
+	});
+});
+
+describe('an aisle to remember', () => {
+	it('needs the manage permission; without it only the item moves', () => {
+		const list = shopping.createList('home', 'Aisles');
+		const item = shopping.addListItem(list, { food: 'Farro' });
+		const op = { op: 'aisle' as const, id: item, aisle: 'Grains', remember: true };
+		expect(shopping.applyListOps(list, [op], { remember: false }).applied).toBe(1);
+		expect(shopping.listItems(list)[0].aisle).toBe('Grains');
+		expect(shopping.guessAisle('Farro')).toBeNull();
+		shopping.applyListOps(list, [op], { remember: true });
+		expect(shopping.guessAisle('Farro')).toBe('Grains');
+	});
+});
+
+describe('recipe ideas', () => {
+	it('put what uses up food that expires soon first, but not food past its date', () => {
+		run("INSERT INTO households (id, name) VALUES ('larder', 'Larder')");
+		const add = (name: string, foods: string[]) => recipes.saveRecipe({ name, ingredients: foods.map((food) => ({ food })), steps: [] }, { userId: cook });
+		add('Idea rice bowl', ['wild rice', 'tamarind']);
+		add('Idea curry', ['wild rice', 'paneer', 'galangal']);
+		add('Idea salad', ['tamarind', 'endive', 'jicama']);
+		add('Idea stew', ['wild rice', 'okra', 'jicama']);
+		for (const [food, expires_on] of [['wild rice', null], ['tamarind', '2027-01-01'], ['endive', '2026-03-05'], ['paneer', '2026-03-03'], ['okra', '2026-03-01']] as const)
+			pantry.addPantryItem('larder', { food, expires_on });
+		const ideas = pantry.recipeIdeas('larder', [], pantry.kitchenTools('larder'), '2026-03-02').filter((i) => i.name.startsWith('Idea'));
+		expect(ideas.map((i) => [i.name, i.useUp])).toEqual([
+			['Idea curry', [{ food: 'paneer', by: '2026-03-03' }]],
+			['Idea salad', [{ food: 'endive', by: '2026-03-05' }]],
+			['Idea rice bowl', []],
+			['Idea stew', []]
+		]);
 	});
 });
 
@@ -168,9 +202,9 @@ describe('a list’s version', () => {
 		const changed = () => { const v = shopping.listVersion(list); const is = !seen.includes(v); seen.push(v); return is; };
 		expect(changed()).toBe(false);
 		const id = crypto.randomUUID();
-		shopping.applyListOps(list, [{ op: 'add', id, text: '2 lemons' }]);
+		applyOps(list, [{ op: 'add', id, text: '2 lemons' }]);
 		expect(changed()).toBe(true);
-		shopping.applyListOps(list, [{ op: 'check', id, checked: true }]);
+		applyOps(list, [{ op: 'check', id, checked: true }]);
 		expect(changed()).toBe(true);
 		shopping.addRecipeToList(list, soup.id);
 		expect(changed()).toBe(true);

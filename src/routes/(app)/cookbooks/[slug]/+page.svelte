@@ -51,6 +51,7 @@
 	{/if}
 
 	{#if data.results.total}
+		<h2 class="visually-hidden">{t('Recipes')}</h2>
 		<section class="grid">{#each data.results.items as r (r.id)}<RecipeCard {r} />{/each}</section>
 	{:else}
 		<p class="muted">{t('No recipes match yet.')} <a href="?edit">{t('Change what goes in')}</a>.</p>

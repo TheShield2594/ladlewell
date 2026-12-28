@@ -25,7 +25,7 @@ const ENDPOINTS: [string, string, string][] = [
 	['GET', '/api/lists', 'Shopping lists with open and total counts'],
 	['GET', '/api/lists/{id}', 'A list, its items, the recipes added to it (with scale) and its store order (labelOrder)'],
 	['GET', '/api/lists/{id}/version', 'A short text that changes whenever anything on the list does: {version}'],
-	['POST', '/api/lists/{id}', 'Change items, as a JSON array of at most 500 ops: {"op":"add","id":"<uuid>","text":"2 lemons"}, {"op":"check","id","checked":true}, {"op":"edit","id","text"}, {"op":"delete","id"}, {"op":"restore","id"} (undoes a delete made in the last day; ids too old for that come back as gone: []), {"op":"aisle","id","aisle"}, {"op":"order","ids":[…]}, {"op":"removeRecipe","recipeId"} (takes back just what that recipe added)'],
+	['POST', '/api/lists/{id}', 'Change items, as a JSON array of at most 500 ops: {"op":"add","id":"<uuid>","text":"2 lemons"}, {"op":"check","id","checked":true}, {"op":"edit","id","text"}, {"op":"delete","id"}, {"op":"restore","id"} (undoes a delete made in the last day; ids too old for that come back as gone: []), {"op":"aisle","id","aisle"} (with "remember": true, the food goes there from now on, for everyone; that part needs the Manage data permission), {"op":"order","ids":[…]}, {"op":"removeRecipe","recipeId"} (takes back just what that recipe added)'],
 	['GET', '/api/pantry', 'Pantry items'],
 	['POST', '/api/pantry', 'Add to the pantry: {"food", "quantity", "unit", "location", "expiresOn"}'],
 	['GET', '/api/pantry/usage/{slug}', 'Which of a recipe\'s ingredients the pantry covers, with the amount to take off. ?scale=2'],
@@ -39,14 +39,14 @@ export const GET = ({ url }) => {
 	const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 	const rows = ENDPOINTS.map(([m, p, a]) => `<tr><td><b>${m}</b></td><td><code>${esc(p)}</code></td><td>${esc(a)}</td></tr>`).join('');
 	return new Response(
-		`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Ladlewell API</title>
-<style>body{font:15px/1.5 system-ui;max-width:980px;margin:40px auto;padding:0 20px;color:#111;background:#fffaef}td{padding:8px 10px;border-bottom:1px solid #e8d9c9;vertical-align:top}code{font-size:13px}pre{background:#f5e2d4;padding:12px;border-radius:8px;overflow:auto}</style>
-<h1>Ladlewell API</h1>
+		`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ladlewell API</title>
+<style>body{font:15px/1.5 system-ui;max-width:980px;margin:40px auto;padding:0 20px;color:#111;background:#fffaef}td{padding:8px 10px;border-bottom:1px solid #e8d9c9;vertical-align:top}code{font-size:13px}pre{background:#f5e2d4;padding:12px;border-radius:8px;overflow:auto}code{overflow-wrap:anywhere}@media(max-width:700px){td{display:block;padding:0;border:0}tr{display:block;padding:10px 0;border-bottom:1px solid #e8d9c9}td:first-child,td:nth-child(2){display:inline;padding-right:6px}}</style>
+<main><h1>Ladlewell API</h1>
 <p>Make a token in <a href="/settings">Settings → API tokens</a> and send it with every request:</p>
 <pre>curl -H "Authorization: Bearer lw_…" ${esc(url.origin)}/api/recipes?q=dal</pre>
 <p>Requests and responses are JSON. Errors come back as <code>{"message": "…"}</code> with a 4xx status, except a missing or wrong token: that is a 401 with <code>{"error": "…"}</code>.</p>
 <table>${rows}</table>
-<p>Webhooks (Settings → Webhooks) post <code>{"event", "at", "data"}</code> when things change.</p>`,
+<p>Webhooks (Settings → Webhooks) post <code>{"event", "at", "data"}</code> when things change.</p></main></html>`,
 		{ headers: { 'content-type': 'text/html; charset=utf-8' } }
 	);
 };

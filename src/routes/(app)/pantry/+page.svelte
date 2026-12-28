@@ -8,7 +8,8 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Plate from '$lib/components/Plate.svelte';
 	import UndoToast from '$lib/components/UndoToast.svelte';
-	import { formatQuantity, isoDate } from '$lib/format';
+	import { formatQuantity } from '$lib/format';
+	import { soonUntil } from '$lib/expiry';
 
 	let { data, form } = $props();
 	let editing = $state<string | null>(null);
@@ -23,11 +24,8 @@
 	let withText = $state(data.extra.join(', '));
 	const clock = localToday(untrack(() => data.today));
 	const today = $derived(clock.value);
-	const soon = $derived.by(() => {
-		const d = new Date(today + 'T12:00:00');
-		d.setDate(d.getDate() + 4);
-		return isoDate(d);
-	});
+	const soon = $derived(soonUntil(today));
+	const day = (date: string) => new Date(date + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 	const groups = $derived.by(() => {
 		const m = new Map<string, typeof data.items>();
 		for (const i of data.items) m.set(i.location ?? 'Unsorted', [...(m.get(i.location ?? 'Unsorted') ?? []), i]);
@@ -88,7 +86,7 @@
 								</form>
 							{:else}
 								<button class="nm serif" id="item-{i.id}" onclick={() => (editing = i.id)}>{i.food}{#if i.note}<span class="muted small">, {i.note}</span>{/if}</button>
-								{#if i.expires_on}<span class="exp small" class:past={i.expires_on < today} class:soon={i.expires_on >= today && i.expires_on <= soon}>{t('use by {date}', { date: new Date(i.expires_on + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) })}</span>{/if}
+								{#if i.expires_on}<span class="exp small" class:past={i.expires_on < today} class:soon={i.expires_on >= today && i.expires_on <= soon}>{t('use by {date}', { date: day(i.expires_on) })}</span>{/if}
 								<span class="amt">{i.quantity === 0 ? t('out') : [formatQuantity(i.quantity), i.unit].filter(Boolean).join(' ')}</span>
 								{#if i.quantity}<form method="POST" action="?/use" use:enhance><input type="hidden" name="id" value={i.id} /><button class="icon-btn sm" title={t('Used one')} aria-label={t('Use one {food}', { food: i.food })}><Icon name="minus" size={14} /></button></form>{/if}
 								<form method="POST" action="?/remove" use:enhance><input type="hidden" name="id" value={i.id} /><button class="icon-btn sm x" aria-label={t('Remove {food}', { food: i.food })}><Icon name="x" size={14} /></button></form>
@@ -130,6 +128,7 @@
 					<span class="stack" style="gap:4px">
 						<span class="serif nm2">{r.name}</span>
 						<span class="small">{#if r.missing.length}<span class="muted">{t('Missing:')}</span> {r.missing.join(', ')}{:else}<b>{t('You have every ingredient')}</b>{/if}</span>
+						{#if r.useUp.length}<span class="small needs">{t('Use up:')} {r.useUp.map((u) => `${u.food} (${day(u.by)})`).join(', ')}</span>{/if}
 						{#if r.missingTools.length}<span class="small needs"><Icon name="pot" size={13} /> {t('Needs: {tools}', { tools: r.missingTools.join(', ') })}</span>{/if}
 					</span>
 				</a>
