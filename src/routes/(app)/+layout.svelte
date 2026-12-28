@@ -4,6 +4,8 @@
 	import { navigating, page, updated } from '$app/state';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { pwa } from '$lib/pwa.svelte';
+	import { formAlert } from '$lib/enhance.svelte';
+	import { sendQueues } from '$lib/offline-queue';
 	import Logo from '$lib/components/Logo.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Search from '$lib/components/Search.svelte';
@@ -79,6 +81,18 @@
 		document.cookie = `theme=${theme}; path=/; max-age=31536000; samesite=lax`;
 		applyTheme(theme);
 	}
+	// Shopping list changes made without a connection go out from any page, not just the list's own.
+	const sender = $derived(data.user?.id);
+	$effect(() => {
+		if (!sender) return;
+		const user = sender;
+		const send = () => void sendQueues(user, { onRefused: () => formAlert.say(t('Some changes to a shopping list couldn’t be saved. It may have been deleted.')) }).catch(() => {});
+		send();
+		addEventListener('online', send);
+		// A phone says it's online before it is, and a weak signal never says so at all.
+		const timer = setInterval(send, 15_000);
+		return () => { removeEventListener('online', send); clearInterval(timer); };
+	});
 	onMount(() => {
 		applyTheme(theme);
 		const onKey = (e: KeyboardEvent) => {

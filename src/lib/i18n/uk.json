@@ -1260,5 +1260,7 @@
 	"Leave without saving? What you typed will be lost.": "Вийти без збереження? Введене буде втрачено.",
 	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Хтось інший зберіг цей рецепт, поки ти його редагуєш. Якщо зберегти ще раз, твоя версія замінить іншу.",
 	"Save anyway": "Усе одно зберегти",
-	"Open their version": "Відкрити іншу версію"
+	"Open their version": "Відкрити іншу версію",
+	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Деякі зміни у списку покупок не вдалося зберегти. Можливо, його видалено.",
+	"Couldn’t copy. The link is {url}": "Не вдалося скопіювати. Посилання: {url}"
 }

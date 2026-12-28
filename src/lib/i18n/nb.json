@@ -1260,5 +1260,7 @@
 	"Leave without saving? What you typed will be lost.": "Forlate uten å lagre? Det du har skrevet, går tapt.",
 	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Noen andre lagret denne oppskriften mens du redigerte den. Hvis du lagrer igjen, erstatter din versjon den andre.",
 	"Save anyway": "Lagre likevel",
-	"Open their version": "Åpne den andre versjonen"
+	"Open their version": "Åpne den andre versjonen",
+	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Noen endringer i en handleliste kunne ikke lagres. Den kan ha blitt slettet.",
+	"Couldn’t copy. The link is {url}": "Kunne ikke kopiere. Lenken er {url}"
 }

@@ -4,7 +4,7 @@
  *
  * The browser-safe core of i18n: the locale list, placeholder filling and `translate()` against
  * whatever this runtime holds. No catalog JSON is imported here — core.ts (server only) installs the
- * full static set, index.ts installs a lookup into the one catalog the root layout ships in `page.data`.
+ * full static set, index.ts installs a lookup into the one catalog the root layout loaded (files.ts).
  * That is what keeps the other languages out of the client bundle.
  */
 

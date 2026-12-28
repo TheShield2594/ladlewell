@@ -1260,5 +1260,7 @@
 	"Leave without saving? What you typed will be lost.": "Quitter sans enregistrer ? Votre saisie sera perdue.",
 	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Quelqu’un d’autre a enregistré cette recette pendant que vous la modifiiez. Si vous enregistrez à nouveau, votre version remplacera la sienne.",
 	"Save anyway": "Enregistrer quand même",
-	"Open their version": "Ouvrir l’autre version"
+	"Open their version": "Ouvrir l’autre version",
+	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Certaines modifications d’une liste de courses n’ont pas pu être enregistrées. Elle a peut-être été supprimée.",
+	"Couldn’t copy. The link is {url}": "Impossible de copier. Le lien est {url}"
 }

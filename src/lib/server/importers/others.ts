@@ -1,6 +1,7 @@
 /** Paprika (.paprikarecipes), Tandoor (zip of zips), Plan to Eat / generic CSV. */
 import { cleanText, findTimer, parseDuration, parseIngredient, parseServings } from '$lib/parse';
 import type { RecipeDraft } from '$lib/types';
+import { contentId, identify } from './identity';
 import type { ImportBundle, ImportItem } from './types';
 import { gunzip, isGzip, json, text, unzip, type Files } from './zip';
 
@@ -129,7 +130,9 @@ export function tandoor(files: Files): ImportBundle {
 				if (!jk) return null;
 				const r = json(inner[jk]);
 				const img = Object.keys(inner).find((x) => /(^|\/)image\.(jpe?g|png|webp|gif)$/i.test(x));
-				return { externalId: String(r.id ?? r.name ?? k), draft: tandoorRecipe(r), image: img ? inner[img] : null };
+				const draft = tandoorRecipe(r);
+				// Exports leave the id out, and two recipes may well have the same name.
+				return { ...(r.id != null ? { externalId: String(r.id) } : { externalId: contentId(draft), formerIds: [String(r.name ?? k)] }), draft, image: img ? inner[img] : null };
 			});
 			if (item) yield item;
 		}
@@ -172,10 +175,12 @@ export function csv(src: string): ImportBundle {
 		return '';
 	};
 	if (!h.includes('title') && !h.includes('name')) throw new Error('CSV needs a "Title" or "Name" column');
-	return {
-		source: 'csv',
-		recipes: rows.map((row, n) => ({
-			externalId: col(row, 'url', 'source', 'title', 'name') || String(n),
+	const found = rows.map((row) => {
+		const source = col(row, 'source');
+		return {
+			// "Source" is often a person or a book, which any number of recipes share.
+			link: col(row, 'url', 'source url') || (/^https?:\/\//i.test(source) ? source : null),
+			source,
 			draft: {
 				name: col(row, 'title', 'name'),
 				description: col(row, 'description', 'notes'),
@@ -189,7 +194,13 @@ export function csv(src: string): ImportBundle {
 				tags: col(row, 'tags').split(/[,;]/).map((s) => s.trim()).filter(Boolean),
 				categories: col(row, 'course', 'category', 'cuisine').split(/[,;]/).map((s) => s.trim()).filter(Boolean)
 			} satisfies RecipeDraft
-		}))
+		};
+	});
+	const ids = identify(found);
+	return {
+		source: 'csv',
+		// Imports used to go by the source alone.
+		recipes: found.map(({ draft, source }, n) => ({ ...ids[n], formerIds: [...ids[n].formerIds!, ...(source ? [source] : [])], draft }))
 	};
 }
 

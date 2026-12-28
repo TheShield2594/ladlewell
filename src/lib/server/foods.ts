@@ -46,7 +46,7 @@ export interface LabelRecord {
 }
 
 const clean = (s: unknown) => String(s ?? '').trim().replace(/\s+/g, ' ');
-const key = (s: string) => s.trim().toLowerCase();
+export const key = (s: string) => s.trim().toLowerCase();
 
 type FoodRow = {
 	name: string; plural: string | null; aliases: string; label: string | null; on_hand: number; substitutes: string; allergens: string | null; diet: string | null;
@@ -105,10 +105,18 @@ const toUnit = (r: UnitRow): UnitRecord => ({
 let cache: { foods: Map<string, FoodRecord>; units: Map<string, UnitRecord>; unitsExact: Map<string, UnitRecord>; unitsPhysical: Map<string, UnitRecord>; physicalSpelling: Map<string, string>; abbrevKeys: Set<string>; longestUnit: number } | null = null;
 /** Bumped whenever food or unit records change, so what's derived from them (recipes' allergens) knows to refresh. */
 export let foodsVersion = 0;
-export const invalidate = () => {
+/** The names of the foods changed since `foodsRefreshed`, as `key` writes them; null when it could be any. */
+let changedFoods: Set<string> | null = null;
+export const foodsChanged = (): ReadonlySet<string> | null => changedFoods;
+export const foodsRefreshed = () => { changedFoods = new Set(); };
+/** Records changed. `names`: every name, old and new, of the foods whose allergens, diet, cost or nutrition may be different. */
+export const invalidate = (names?: Iterable<string | null>) => {
 	cache = null;
 	foodsVersion++;
+	if (!names) changedFoods = null;
+	else for (const n of names) if (n && changedFoods) changedFoods.add(key(n));
 };
+const namesOf = (f: Pick<FoodRecord, 'name' | 'plural' | 'aliases'>) => [f.name, f.plural, ...f.aliases];
 
 function lookup() {
 	if (cache) return cache;
@@ -275,7 +283,9 @@ export function saveFood(name: string, patch: Partial<Omit<FoodRecord, 'name'>> 
 		);
 		if (next.label) run('INSERT OR IGNORE INTO labels (name) VALUES (?)', next.label);
 	});
-	invalidate();
+	// An aisle, a substitute or "on hand" says nothing about what's in a recipe.
+	const facts = (x: Omit<FoodRecord, 'name'>) => JSON.stringify([x.plural, x.aliases, x.allergens, x.diet, x.price, x.per100g, x.gramsEach, x.gramsPerMl]);
+	invalidate(cur && facts(f) === facts(next) ? [] : [...namesOf(f), ...namesOf({ ...next, name: f.name })]);
 	// Open list items for this food, however they're spelled, move with it.
 	if ('label' in p) {
 		const k = foodKey(cur?.name ?? n);
@@ -312,16 +322,21 @@ type RecordRow = Record<string, string | number | null>;
 export function renameRecord(table: 'foods' | 'units', from: string, to: string | null) {
 	const old = get<RecordRow>(`SELECT * FROM ${table} WHERE name = ?`, from);
 	// Without a record there's still a new name to read allergens from.
-	if (!old) return invalidate();
+	const names = table === 'foods' ? [from, to, ...(old ? namesOf(toFood(old as FoodRow)) : [])] : undefined;
+	if (!old) return invalidate(names);
 	run(`DELETE FROM ${table} WHERE name = ?`, from);
 	if (to && !get(`SELECT 1 FROM ${table} WHERE name = ?`, to)) {
 		const cols = Object.keys(old);
 		run(`INSERT INTO ${table} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`, ...cols.map((c) => (c === 'name' ? to : old[c])));
 	}
-	invalidate();
+	invalidate(names);
 }
 
-export const deleteFoodRecord = (name: string) => { run('DELETE FROM foods WHERE name = ?', name); invalidate(); };
+export function deleteFoodRecord(name: string) {
+	const old = get<FoodRow>('SELECT * FROM foods WHERE name = ?', name);
+	run('DELETE FROM foods WHERE name = ?', name);
+	if (old) invalidate(namesOf(toFood(old)));
+}
 export const deleteUnitRecord = (name: string) => { run('DELETE FROM units WHERE name = ?', name); invalidate(); };
 
 /** Add or recolour a label. */
@@ -353,7 +368,7 @@ export function renameLabel(from: string, to: string) {
 		if (builtin) run('INSERT OR IGNORE INTO builtin_aisles (builtin, name) VALUES (?, ?)', builtin, n);
 		run('DELETE FROM builtin_aisles WHERE builtin = name');
 	});
-	invalidate();
+	invalidate([]);
 }
 
 export function deleteLabel(name: string) {
@@ -364,7 +379,7 @@ export function deleteLabel(name: string) {
 		reorderLabels((o) => o.filter((x) => key(x) !== key(name)));
 		run('DELETE FROM builtin_aisles WHERE name = ? COLLATE NOCASE', name);
 	});
-	invalidate();
+	invalidate([]);
 }
 
 function reorderLabels(fn: (order: string[]) => string[]) {

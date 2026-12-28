@@ -1,5 +1,6 @@
 /** Translations: English text is the key. See catalog.ts for how the browser gets its one catalog. */
 import { page } from '$app/state';
+import { loadedCatalog } from './files';
 import { isLocale, setActiveLookup, translate, type Locale, type Params } from './catalog';
 
 export * from './catalog';
@@ -10,11 +11,8 @@ export const locale = (): Locale => {
 	return isLocale(l) ? l : 'en';
 };
 
-/** In the browser, the active catalog is the one the root layout put in `page.data`, in the page's own language. */
-setActiveLookup((lang, key) => {
-	const data = page.data as { locale?: string; catalog?: Record<string, string> } | undefined;
-	return data?.locale === lang ? data?.catalog?.[key] : undefined;
-});
+/** In the browser, the active catalog is the one the root layout loaded for the page's language. */
+setActiveLookup((lang, key) => loadedCatalog(lang)?.[key]);
 
 export const t = (key: string, params?: Params) => translate(locale(), key, params);
 

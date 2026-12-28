@@ -1260,5 +1260,7 @@
 	"Leave without saving? What you typed will be lost.": "Forlad uden at gemme? Det, du har skrevet, går tabt.",
 	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "En anden har gemt denne opskrift, mens du redigerede den. Hvis du gemmer igen, erstatter din version den andens.",
 	"Save anyway": "Gem alligevel",
-	"Open their version": "Åbn den anden version"
+	"Open their version": "Åbn den anden version",
+	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Nogle ændringer i en indkøbsliste kunne ikke gemmes. Den er måske blevet slettet.",
+	"Couldn’t copy. The link is {url}": "Kunne ikke kopiere. Linket er {url}"
 }

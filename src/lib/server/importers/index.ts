@@ -205,6 +205,8 @@ export interface PersistContext {
 	source: string;
 	userId: string;
 	duplicates: ImportOptions['duplicates'];
+	/** The recipes this run has saved or found so far. None of them is taken for another item that once shared its id. */
+	seen?: Set<string>;
 }
 
 export interface Persisted {
@@ -230,8 +232,16 @@ function mayUpdate(recipeId: string, userId: string): boolean {
 export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistContext): Promise<Persisted> {
 	// Only a recipe the importer's household may see counts as already here: another library's copy is left alone.
 	const v = recipeWhere({ visibleTo: householdOf(ctx.userId) });
-	const find = () =>
-		get<{ id: string }>(`SELECT r.id FROM recipes r WHERE r.import_source LIKE ? AND r.external_id = ? AND ${v.sql}`, ctx.source.split('-')[0] + '%', item.externalId, ...v.params);
+	const from = ctx.source.split('-')[0] + '%';
+	const find = (): { id: string } | undefined => {
+		const same = get<{ id: string }>(`SELECT r.id FROM recipes r WHERE r.import_source LIKE ? AND r.external_id = ? AND ${v.sql}`, from, item.externalId, ...v.params);
+		if (same || !item.formerIds?.length) return same;
+		// An older id may have been shared, so the name has to fit too (the id may be the name, before it was changed here).
+		return all<{ id: string }>(
+			`SELECT r.id FROM recipes r WHERE r.import_source LIKE ? AND r.external_id IN (${item.formerIds.map(() => '?').join(',')}) AND (r.name = ? COLLATE NOCASE OR r.external_id = ?) AND ${v.sql} ORDER BY r.created_at, r.rowid`,
+			from, ...item.formerIds, item.draft.name, item.draft.name, ...v.params
+		).find((r) => !ctx.seen?.has(r.id));
+	};
 	const known = find();
 	if (known && ctx.duplicates === 'skip') return { id: known.id, outcome: 'skipped', image: false };
 	if (known && ctx.duplicates === 'update' && !mayUpdate(known.id, ctx.userId)) return { id: known.id, outcome: 'skipped', image: false, locked: true };
@@ -248,6 +258,7 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 			// Most apps have no cooking temperature: one added here stays unless the import brings its own.
 			const draft = updating && item.draft.cookTemp === undefined ? { ...item.draft, cookTemp: getRecipe(existing.id)?.cookTemp } : item.draft;
 			const { id } = saveRecipe(draft, { id: updating ? existing.id : undefined, userId: ctx.userId, importSource: ctx.source, externalId: item.externalId, slug: item.slug });
+			if (updating) run('UPDATE recipes SET external_id = ? WHERE id = ?', item.externalId, id);
 			if (item.rating || item.favorite) setUserRecipe(ctx.userId, id, { rating: item.rating || undefined, favorite: item.favorite || undefined });
 			if (item.journal?.length) {
 				// Only what this person's earlier import brought is replaced; what people wrote here stays.
@@ -279,7 +290,7 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 	const idMap = new Map<string, string>(); // external id → our id
 	const pendingRefs: { rid: string; pos: number; key: string; food: string | null; text: string | null }[] = []; // sub-recipes that may be imported later in the same run
 	for (const w of bundle.warnings ?? []) log(importId, `· ${w}`);
-	const ctx: PersistContext = { source: bundle.source, userId, duplicates: options.duplicates };
+	const ctx: PersistContext = { source: bundle.source, userId, duplicates: options.duplicates, seen: new Set() };
 
 	let n = 0;
 	for await (const item of bundle.recipes) {
@@ -294,6 +305,7 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 		try {
 			const saved = await persistImportedRecipe(item, ctx);
 			idMap.set(item.externalId, saved.id);
+			ctx.seen!.add(saved.id);
 			p[saved.outcome]++;
 			if (saved.image) p.images++;
 			if (saved.locked) log(importId, `· ${item.draft.name}: locked, so it was left as it is`);

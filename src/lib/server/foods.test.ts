@@ -201,11 +201,22 @@ describe('review fixes', () => {
 		saveRecipe({ name: 'Hummus', ingredients: [{ quantity: 1, food: 'chickpeas zz' }, { quantity: 2, food: 'chickpea zz' }], steps: [] });
 		run("UPDATE recipe_ingredients SET food = 'chickpeas zz' WHERE food = 'chickpea zz' AND position = 0");
 		foods.saveFood('chickpea zz', { plural: 'chickpeas zz' });
-		expect(foodList().find((f) => f.name === 'chickpea zz')).toMatchObject({ recipes: 1, uses: 2 });
+		expect(foodList().items.find((f) => f.name === 'chickpea zz')).toMatchObject({ recipes: 1, uses: 2 });
 		foods.saveFood('garbanzo zz', {});
 		renameText('food', 'chickpea zz', 'garbanzo zz');
 		expect(all('SELECT food FROM recipe_ingredients WHERE food LIKE ?', 'chick%')).toEqual([]);
 		expect(foods.foodRecord('chickpeas zz')).toBe(null);
+	});
+
+	it('lists foods a page at a time and searches all of them by any name', async () => {
+		const { foods: foodList, FOODS_PER_PAGE } = await import('./organize');
+		for (let n = 0; n < FOODS_PER_PAGE + 5; n++) foods.saveFood(`paged ${String(n).padStart(3, '0')}`, n === 104 ? { aliases: ['Zebra fruit'] } : {});
+		const first = foodList({ q: 'PAGED' });
+		expect([first.items.length, first.page, first.pages, first.items[0].name]).toEqual([FOODS_PER_PAGE, 1, 2, 'paged 000']);
+		expect(foodList({ q: 'paged', page: 2 }).items.map((f) => f.name)).toEqual(['paged 100', 'paged 101', 'paged 102', 'paged 103', 'paged 104']);
+		expect(foodList({ q: 'paged', page: 99 }).page).toBe(2);
+		expect(foodList({ q: 'zebra' }).items.map((f) => f.name)).toEqual(['paged 104']);
+		expect(foodList({ q: 'no such food', page: NaN })).toEqual({ page: 1, pages: 1, items: [] });
 	});
 
 	it('remembers a renamed built-in aisle for later guesses', () => {

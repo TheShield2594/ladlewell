@@ -1,15 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
-import { offlineQueue, queueKey, type QueueStore } from './offline-queue';
+import { MAX_OPS, offlineQueue, queueKey, sendQueues, type QueueStore } from './offline-queue';
 import type { ListOp } from './types';
 
 /** A localStorage stand-in: the queue only reads, writes and removes one key. */
-function fakeStore(): QueueStore {
+function fakeStore() {
 	const m = new Map<string, string>();
 	return {
 		getItem: (k) => m.get(k) ?? null,
 		setItem: (k, v) => m.set(k, v),
-		removeItem: (k) => m.delete(k)
-	};
+		removeItem: (k) => void m.delete(k),
+		get length() { return m.size; },
+		key: (n) => [...m.keys()][n] ?? null
+	} satisfies QueueStore & { length: number; key(n: number): string | null };
 }
 
 /** Resolves when the test says so, so a flush can be held in flight. */
@@ -20,6 +22,8 @@ function gate() {
 }
 
 const ok = () => new Response(null, { status: 200 });
+const said = (body: unknown, status = 200) => Response.json(body, { status });
+const check = (id: string, checked = true): ListOp => ({ op: 'check', id, checked });
 const settle = () => new Promise((r) => setTimeout(r));
 
 describe('offlineQueue', () => {
@@ -96,27 +100,44 @@ describe('offlineQueue', () => {
 		expect(sent).toEqual([ops]);
 	});
 
-	it('keeps ops queued while a POST is in flight', async () => {
+	it('keeps ops queued while a POST is in flight, and sends them right after it', async () => {
 		const store = fakeStore();
 		const g = gate();
-		let calls = 0;
+		const bread: ListOp = { op: 'add', id: 'b', text: 'Bread' };
+		const sent: ListOp[][] = [];
+		let kept: ListOp[] = [];
 		const q = offlineQueue({
 			listId: () => 'l1',
 			store,
-			fetch: async () => {
-				calls++;
-				if (calls === 1) await g.promise;
+			fetch: async (_url, init) => {
+				sent.push(JSON.parse(String(init!.body)));
+				if (sent.length === 1) await g.promise;
+				else kept = JSON.parse(store.getItem('ladlewell:queue:l1') ?? '[]');
 				return ok();
 			}
 		});
-		q.enqueue({ op: 'check', id: 'a', checked: true });
-		q.enqueue({ op: 'add', id: 'b', text: 'Bread' });
-		expect(calls).toBe(1); // the second op joined the queue, not the POST in flight
+		q.enqueue(check('a'));
+		q.enqueue(bread);
+		expect(sent).toEqual([[check('a')]]); // the second op joined the queue, not the POST in flight
 		g.open();
 		await settle();
-		const stored: ListOp[] = JSON.parse(store.getItem('ladlewell:queue:l1') ?? '[]');
-		expect(stored).toEqual([{ op: 'add', id: 'b', text: 'Bread' }]);
-		expect(q.size()).toBe(1);
+		expect(kept).toEqual([bread]);
+		expect(sent).toEqual([[check('a')], [bread]]);
+		expect(q.size()).toBe(0);
+	});
+
+	it('sends what is queued while the list reloads', async () => {
+		const g = gate();
+		const sent: ListOp[][] = [];
+		let reloads = 0;
+		const q = offlineQueue({ listId: () => 'l1', store: fakeStore(), fetch: async (_url, init) => { sent.push(JSON.parse(String(init!.body))); return ok(); }, onDrained: () => (reloads++ ? undefined : g.promise) });
+		q.enqueue(check('a'));
+		await settle();
+		q.enqueue(check('b'));
+		g.open();
+		await settle();
+		expect(sent).toEqual([[check('a')], [check('b')]]);
+		expect(q.size()).toBe(0);
 	});
 
 	it('ignores a flush while one is already in flight', async () => {
@@ -216,5 +237,105 @@ describe('offlineQueue', () => {
 		expect(q.size()).toBe(1);
 		id = 'l2';
 		expect(q.size()).toBe(0);
+	});
+});
+
+describe('sending what waits', () => {
+	const fill = (store: QueueStore, id: string, ops: ListOp[], user?: string) => {
+		store.setItem(queueKey(id), JSON.stringify(ops));
+		if (user) store.setItem(`ladlewell:queue-user:${id}`, user);
+	};
+	const many = Array.from({ length: MAX_OPS * 2 + 100 }, (_, n) => check(String(n)));
+
+	it('goes in batches the server takes whole, and keeps what a dropped connection left', async () => {
+		const store = fakeStore();
+		fill(store, 'l1', many);
+		const sent: ListOp[][] = [];
+		let up = false;
+		const q = offlineQueue({ listId: () => 'l1', store, fetch: async (_u, init) => {
+			if (sent.length === 1 && !up) throw new Error('offline');
+			sent.push(JSON.parse(String(init?.body)));
+			return ok();
+		} });
+		await q.flush();
+		expect(q.size()).toBe(MAX_OPS + 100);
+		up = true;
+		await q.flush();
+		expect(sent.map((b) => b.length)).toEqual([MAX_OPS, MAX_OPS, 100]);
+		expect(sent.flat()).toEqual(many);
+		expect(q.size()).toBe(0);
+	});
+
+	it('gives up on a list that is gone, but not on a proxy’s 404 or a lost sign-in', async () => {
+		const store = fakeStore();
+		fill(store, 'l1', [check('a')]);
+		let answer = new Response('404 page not found', { status: 404 });
+		const onRefused = vi.fn();
+		const onPending = vi.fn();
+		const q = offlineQueue({ listId: () => 'l1', store, fetch: async () => answer, onRefused, onPending });
+		await q.flush();
+		answer = said({ error: 'Not signed in' }, 401);
+		await q.flush();
+		expect([q.size(), onRefused.mock.calls.length]).toEqual([1, 0]);
+		answer = said({ message: 'Not Found' }, 404);
+		await q.flush();
+		expect(q.size()).toBe(0);
+		expect(onPending).toHaveBeenLastCalledWith(0);
+		expect(onRefused).toHaveBeenCalledWith(404);
+	});
+
+	it('writes the answer to the list it was for when another is opened meanwhile', async () => {
+		const store = fakeStore();
+		fill(store, 'l1', [check('a')]);
+		fill(store, 'l2', [check('b')]);
+		const g = gate();
+		let id = 'l1';
+		const q = offlineQueue({ listId: () => id, store, fetch: async () => (await g.promise, ok()) });
+		const flight = q.flush();
+		id = 'l2';
+		g.open();
+		await flight;
+		expect([store.getItem(queueKey('l1')), q.size()]).toEqual(['[]', 1]);
+	});
+
+	it('sends each list once when its page and the app both try, and tells the page', async () => {
+		const store = fakeStore();
+		fill(store, 'l1', [check('a')], 'me');
+		const g = gate();
+		const post = vi.fn(async () => (await g.promise, ok()));
+		const app = sendQueues('me', { store, fetch: post });
+		const onPending = vi.fn();
+		const onDrained = vi.fn();
+		const q = offlineQueue({ listId: () => 'l1', store, fetch: post, onPending, onDrained });
+		await q.flush();
+		expect(onPending).toHaveBeenLastCalledWith(1);
+		g.open();
+		await app;
+		await settle();
+		expect(post).toHaveBeenCalledTimes(1);
+		expect(onPending).toHaveBeenLastCalledWith(0);
+		expect(onDrained).toHaveBeenCalledTimes(1);
+	});
+
+	it('sends every list from any page, but never someone else’s', async () => {
+		const store = fakeStore();
+		fill(store, 'l1', [check('a')], 'me');
+		fill(store, 'l2', [check('b')], 'me');
+		fill(store, 'l3', [check('c')], 'other');
+		fill(store, 'l4', [check('d')]);
+		const urls: string[] = [];
+		await sendQueues('me', { store, fetch: async (u) => (urls.push(String(u)), ok()) });
+		expect(urls).toEqual(['/api/lists/l1', '/api/lists/l2']);
+	});
+
+	it('knows which changes an older copy of the list lacks', async () => {
+		const store = fakeStore();
+		const q = offlineQueue({ listId: () => 'l1', store, fetch: async () => said({ ok: true, at: 100 }) });
+		q.enqueue(check('a'));
+		await settle();
+		store.setItem(queueKey('l1'), JSON.stringify([check('b')]));
+		expect(q.missingFrom(50)).toEqual([check('a'), check('b')]);
+		expect(q.missingFrom(101)).toEqual([check('b')]);
+		expect(q.missingFrom(50)).toEqual([check('b')]);
 	});
 });

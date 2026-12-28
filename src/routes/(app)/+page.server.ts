@@ -1,7 +1,7 @@
 import { planEntries } from '$lib/server/mealplan';
 import { householdPeople, resolveFavorites } from '$lib/server/people';
 import { fail } from '@sveltejs/kit';
-import { applySwitches, bulkTerms, canEdit, getRecipe, listRecipeFoods, listRecipes, listTerms, queryFromParams, recipeVisible, setUserRecipe, trashRecipe } from '$lib/server/recipes';
+import { applySwitches, bulkTerms, canEdit, getRecipe, listRecipes, listTerms, queryFromParams, recipeVisible, setUserRecipe, trashRecipe } from '$lib/server/recipes';
 import { libraryVisible } from '$lib/server/households';
 import { addRecipeToList, ensureList } from '$lib/server/shopping';
 import { isoDate } from '$lib/format';
@@ -24,7 +24,6 @@ export const load = ({ locals, url }) => {
 		categories: listTerms('category', { visibleTo: locals.user!.householdId }),
 		tags: listTerms('tag', { visibleTo: locals.user!.householdId }),
 		tools: listTerms('tool', { visibleTo: locals.user!.householdId }),
-		foods: listRecipeFoods(locals.user!.householdId),
 		recent: filtered ? [] : listRecipes(locals.user!.id, { sort: 'recent', limit: 8 }).items,
 		results: listRecipes(locals.user!.id, { ...filters, fuzzy: true, limit: 48 }),
 		filters: { ...filters, favoritesOf: person?.username ?? '' },

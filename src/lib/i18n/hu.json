@@ -1260,5 +1260,7 @@
 	"Leave without saving? What you typed will be lost.": "Kilépsz mentés nélkül? Amit beírtál, elvész.",
 	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Valaki más mentette ezt a receptet, miközben szerkesztetted. Ha újra mented, a te változatod lép az övé helyébe.",
 	"Save anyway": "Mentés mindenképp",
-	"Open their version": "A másik változat megnyitása"
+	"Open their version": "A másik változat megnyitása",
+	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Egy bevásárlólista néhány módosítását nem sikerült menteni. Lehet, hogy a listát törölték.",
+	"Couldn’t copy. The link is {url}": "Nem sikerült másolni. A link: {url}"
 }

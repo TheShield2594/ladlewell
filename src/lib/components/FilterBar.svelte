@@ -23,7 +23,6 @@
 		categories,
 		tags,
 		tools,
-		foods,
 		/** A single URL param changed (sort modes, favorites). */
 		onparam,
 		/** A whole kind's picked values replaced (`without`: allergens to leave out). */
@@ -51,19 +50,27 @@
 		categories: { name: string; slug: string; count: number }[];
 		tags: { name: string; slug: string; count: number }[];
 		tools: { name: string; slug: string; count: number }[];
-		foods: { name: string; count: number }[];
 		onparam: (k: string, v: string | null) => void;
 		onsetlist: (k: Kind | 'without', values: string[]) => void;
 		onclear: () => void;
 	} = $props();
 
 	const kindLabel = (k: Kind): string => ({ category: t('Categories'), tag: t('Tags'), tool: t('Tools'), food: t('Ingredients') })[k];
+	/** Every food in the library: a long list, so it's only asked for when the filters open. Null until it's here. */
+	let foods = $state<{ name: string; count: number }[] | null>(null);
+	async function loadFoods() {
+		try {
+			const res = await fetch('/api/foods');
+			if (res.ok) foods = await res.json();
+		} catch { /* no connection: opening the filters again asks again */ }
+		foods ??= [];
+	}
 	/** What each kind can be picked from: the value in the URL (a slug, or a food's name) and what to show. */
 	const options = $derived({
 		category: categories.map((c) => ({ value: c.slug, name: c.name, count: c.count })),
 		tag: tags.map((c) => ({ value: c.slug, name: c.name, count: c.count })),
 		tool: tools.map((c) => ({ value: c.slug, name: c.name, count: c.count })),
-		food: foods.map((f) => ({ value: f.name, name: f.name, count: f.count }))
+		food: (foods ?? []).map((f) => ({ value: f.name, name: f.name, count: f.count }))
 	});
 	const picked = (k: Kind) => filters[LIST[k]];
 	const nameOf = (k: Kind, v: string) => options[k].find((o) => o.value.toLowerCase() === v.toLowerCase())?.name ?? v;
@@ -95,7 +102,7 @@
 	{:else}
 		<button class="chip" aria-pressed={filters.favorites} onclick={() => onparam('favorites', filters.favorites ? null : '1')}><Icon name="heart" size={14} /> {t('Favorites')}</button>
 	{/if}
-	<button class="chip" aria-pressed={showFilters} aria-expanded={showFilters} aria-controls="filters" onclick={() => (showFilters = !showFilters)}><Icon name="list" size={14} /> {activeCount ? t('Filters ({n})', { n: activeCount }) : t('Filters')}</button>
+	<button class="chip" aria-pressed={showFilters} aria-expanded={showFilters} aria-controls="filters" onclick={() => { showFilters = !showFilters; if (showFilters) void loadFoods(); }}><Icon name="list" size={14} /> {activeCount ? t('Filters ({n})', { n: activeCount }) : t('Filters')}</button>
 	{#each categories as c}
 		<button class="chip" aria-pressed={filters.categories.includes(c.slug)} onclick={() => toggle('category', c.slug)}>{c.name}</button>
 	{/each}
@@ -136,7 +143,7 @@
 						<input class="input" list="opts-{k}" bind:value={adding[k]} onchange={() => add(k)} placeholder={t('Add…')} aria-label={t('Add a filter: {kind}', { kind: kindLabel(k) })} />
 						<datalist id="opts-{k}">{#each options[k] as o (o.value)}{#if !chosen.includes(o.value)}<option value={o.name}>{o.count}</option>{/if}{/each}</datalist>
 					</form>
-				{:else}<span class="muted small">—</span>{/if}
+				{:else}<span class="muted small">{k === 'food' && !foods ? t('Loading…') : '—'}</span>{/if}
 			</fieldset>
 		{/each}
 		<fieldset class="fgroup stack">

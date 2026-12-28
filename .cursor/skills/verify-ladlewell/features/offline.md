@@ -1,6 +1,6 @@
 # Offline
 
-Ladlewell is an installable web app. The service worker (`src/service-worker.ts`) precaches the app shell (WOFF2 fonts only) and a server-rendered `/offline` page; pages and their data are network-first, falling back to the saved copy when there's no answer within 4 seconds; photos are cache-first. Whenever a page's partial data is saved, its whole data is saved again too, so a recipe opened by moving inside the app opens later from the offline page. An opened recipe's cook mode (page and data) is saved a second later, whether or not it's opened; one copy serves every `?step=`. Sign-out, the sign-in page and a change of signed-in account clear every offline copy; nothing fetched before a clear is written after it.
+Ladlewell is an installable web app. The service worker (`src/service-worker.ts`) precaches the app shell (WOFF2 fonts only) and a server-rendered `/offline` page; pages and their data are network-first, falling back to the saved copy when there's no answer within 4 seconds; photos are cache-first. Of the translation files only the language in use is kept. Whenever a page's partial data is saved, its whole data is saved again too, so a recipe opened by moving inside the app opens later from the offline page. An opened recipe's cook mode (page and data) is saved a second later, whether or not it's opened; one copy serves every `?step=`. Sign-out, the sign-in page and a change of signed-in account clear every offline copy; nothing fetched before a clear is written after it.
 
 ## Sub-features
 
@@ -22,6 +22,7 @@ Open recipes as usual, then lose the connection. Settings → On this device to 
 
 ## Gotchas
 
+- The first requests after an offline reload can reach the server although the page is told they failed. To prove something goes out later, use a change made after the reload.
 - `page.waitForFunction` doesn't wait for an async predicate: poll the caches with `page.evaluate`.
 - Moving between pages inside the app only fetches `__data.json`, never the page itself; a full reload of such a page offline gets the offline page. Its whole data lets it open offline by moving inside the app (from the offline page's list, for one).
 - The install prompt (`beforeinstallprompt`) never fires headless, so the Install button can't be driven.

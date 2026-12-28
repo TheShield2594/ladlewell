@@ -1,37 +1,62 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { t } from '$lib/i18n';
-	import { enhance } from '$lib/enhance.svelte';
+	import { enhance, formAlert } from '$lib/enhance.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import Icon from '$lib/components/Icon.svelte';
 	import { formatQuantity, unitFor, foodFor, ingredientText } from '$lib/format';
-	import { parseIngredient } from '$lib/parse';
+	import type { ListOp } from '$lib/types';
 	import { offlineQueue } from '$lib/offline-queue';
+	import { withOps } from '$lib/list-ops';
+	import { randomId } from '$lib/plain-http';
 	import { onReturn } from '$lib/pwa.svelte';
 	import { goBack } from '$lib/back';
+	import { CACHES, pagePath, servesPlainLink } from '$lib/sw-cache';
 
 	let { data, form } = $props();
 	type Item = (typeof data.items)[number];
 	let items = $state<Item[]>([]);
 	let shownList = '';
+	let shownAt = 0;
 	$effect(() => {
-		const next = data.items.map((i) => ({ ...i }));
+		const { list, items: loaded, loadedAt } = data;
 		// Someone in the middle of editing or dragging a row keeps it; this runs again when they're done.
 		const held = !!(editing || dragItem);
-		// A copy asked for before the last tap would undo it on screen; once the tap is sent, a newer one follows.
-		if (shownList === data.list.id && (held || untrack(() => queue.size()))) return;
-		shownList = data.list.id;
-		items = next;
+		// A copy saved for offline can be older than the one already here.
+		if (shownList === list.id && (held || loadedAt < shownAt)) return;
+		shownList = list.id;
+		shownAt = loadedAt;
+		// The copy may be older than what was changed here (still unsent, or saved for a weak signal), which stays on screen.
+		items = untrack(() => withOps(list.id, loaded, queue.missingFrom(loadedAt)));
 	});
 	let text = $state('');
 	let online = $state(true);
 	let pending = $state(0);
 	const queue = offlineQueue({
 		listId: () => data.list.id,
+		user: () => data.user?.id,
 		onPending: (n) => (pending = n),
-		onOnline: (up) => (online = up),
-		onDrained: () => invalidateAll()
+		onOnline: (up) => { online = up; if (!up) void useSaved(); },
+		onDrained: () => invalidateAll(),
+		// The list is most likely gone; loading it again says so.
+		onRefused: async () => {
+			formAlert.say(t('Some changes to a shopping list couldn’t be saved. It may have been deleted.'));
+			await invalidateAll();
+		}
 	});
+
+	let askedSaved = '';
+	/**
+	 * Opened without a connection, the page is the last one loaded in full. Moving around the app and changing the
+	 * list save only its data, which can be newer, so ask for that once; without a connection the saved copy answers.
+	 */
+	async function useSaved() {
+		const id = data.list.id;
+		if (askedSaved === id || !('caches' in window)) return;
+		askedSaved = id;
+		const keys = await (await caches.open(CACHES.pages)).keys();
+		if (id === data.list.id && keys.some((k) => { const url = new URL(k.url); return pagePath(url) === `/lists/${id}` && servesPlainLink(url); })) await invalidateAll();
+	}
 
 	const groups = $derived.by(() => {
 		const open = items.filter((i) => !i.checked);
@@ -66,7 +91,7 @@
 	const done = $derived(items.filter((i) => i.checked));
 
 	onMount(() => {
-		pending = queue.size();
+		if (!navigator.onLine) void useSaved();
 		queue.flush();
 		const on = () => { online = true; queue.flush(); };
 		const off = () => (online = false);
@@ -84,32 +109,29 @@
 				const id = data.list.id;
 				const res = await fetch(`/api/lists/${id}/version`, { cache: 'no-store' });
 				if (res.ok && (await res.json()).version !== data.version && id === data.list.id && idle()) await invalidateAll();
-			} catch { /* offline: the next one may get through */ } finally { asking = false; }
+			} catch { void useSaved(); /* the next one may get through */ } finally { asking = false; }
 		}, 4000);
 		// Someone else may have shopped or added things meanwhile; never over changes still waiting to be sent.
 		const stop = onReturn(() => { if (idle()) void invalidateAll(); });
 		return () => { stop(); removeEventListener('online', on); removeEventListener('offline', off); clearInterval(timer); clearInterval(live); };
 	});
 
+	/** Show a change at once and send it as soon as there's a connection. */
+	function change(op: ListOp) {
+		items = withOps(data.list.id, items, [op]);
+		queue.enqueue(op);
+	}
 	function toggle(i: Item) {
-		i.checked = i.checked ? 0 : 1;
 		navigator.vibrate?.(8);
-		queue.enqueue({ op: 'check', id: i.id, checked: !!i.checked });
+		change({ op: 'check', id: i.id, checked: !i.checked });
 	}
 	function remove(i: Item) {
-		items = items.filter((x) => x !== i);
-		queue.enqueue({ op: 'delete', id: i.id });
+		change({ op: 'delete', id: i.id });
 	}
 	function add(e: SubmitEvent) {
 		e.preventDefault();
 		for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
-			const id = crypto.randomUUID();
-			const p = parseIngredient(line);
-			items.push({
-				id, list_id: data.list.id, checked: 0, quantity: p.food ? (p.quantity ?? null) : null, unit: p.food ? (p.unit ?? null) : null, food: p.food ?? line,
-				note: p.food ? (p.note ?? null) : null, aisle: null, position: 9999, recipe_id: null, from_recipe: 0, recipe_name: null, recipe_slug: null
-			});
-			queue.enqueue({ op: 'add', id, text: line });
+			change({ op: 'add', id: randomId(), text: line });
 		}
 		text = '';
 	}
@@ -125,15 +147,10 @@
 	function saveEdit(i: Item) {
 		const txt = editText.trim();
 		if (txt && txt !== ingredientText({ quantity: i.quantity, unit: i.unit, food: i.food, note: i.note })) {
-			const p = parseIngredient(txt);
-			// The food or unit may have changed, so its display details wait for the server's copy.
-			Object.assign(i, { quantity: p.food ? p.quantity : null, unit: p.food ? p.unit : null, food: p.food ?? txt, note: p.food ? p.note : null, meta: undefined });
-			queue.enqueue({ op: 'edit', id: i.id, text: txt });
+			change({ op: 'edit', id: i.id, text: txt });
 		}
-		if ((editAisle.trim() || null) !== (i.aisle ?? null)) {
-			i.aisle = editAisle.trim() || null;
-			queue.enqueue({ op: 'aisle', id: i.id, aisle: i.aisle, remember });
-		}
+		const aisle = editAisle.trim() || null;
+		if (aisle !== (i.aisle ?? null)) change({ op: 'aisle', id: i.id, aisle, remember });
 		editing = null;
 	}
 	/** Reorder within an aisle: by drag on desktop, by the arrows while editing on phones. */
@@ -143,9 +160,7 @@
 		let at = target ? order.indexOf(target) : open.indexOf(i) + dir;
 		at = Math.max(0, Math.min(order.length, at));
 		order.splice(at, 0, i);
-		order.forEach((x, n) => (x.position = n));
-		items = [...items].sort((a, b) => a.position - b.position);
-		queue.enqueue({ op: 'order', ids: order.map((x) => x.id) });
+		change({ op: 'order', ids: order.map((x) => x.id) });
 	}
 	let dragItem: Item | null = null;
 	const amount = (i: Item) => [formatQuantity(i.quantity, i.meta?.fraction ?? true), unitFor(i.unit, i.quantity, i.meta)].filter(Boolean).join(' ');
@@ -249,7 +264,7 @@
 			<div class="spread" style="flex-wrap:wrap">
 				<h2 class="eyebrow">{t('In the basket')} · {done.length}</h2>
 				<div class="row" style="gap:6px">
-					<form method="POST" action="?/putAway" use:enhance={() => async ({ result }) => { if (result.type !== 'success') return; queue.clear(); await invalidateAll(); }}><button class="btn sm" title={t('Add checked items to your pantry')}><Icon name="jar" size={16} /> {t('Put away')}</button></form>
+					<form method="POST" action="?/putAway" use:enhance={async () => { await queue.flush(); return async ({ result }) => { if (result.type === 'success') await invalidateAll(); }; }}><button class="btn sm" title={t('Add checked items to your pantry')}><Icon name="jar" size={16} /> {t('Put away')}</button></form>
 					<form method="POST" action="?/clear" use:enhance><button class="btn sm ghost">{t('Clear')}</button></form>
 				</div>
 			</div>

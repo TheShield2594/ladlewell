@@ -13,6 +13,8 @@ function guard(id: string, locals: App.Locals) {
 }
 
 export const load = ({ params, locals }) => ({
+	/** Tells the page which of its own changes this copy already has. */
+	loadedAt: Date.now(),
 	list: guard(params.id, locals),
 	version: listVersion(params.id),
 	items: listItems(params.id),

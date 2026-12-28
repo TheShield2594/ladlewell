@@ -6,6 +6,7 @@ import { SignInRefused } from '$lib/server/sso';
 import { failInterruptedImports } from '$lib/server/importers';
 import { startScheduler } from '$lib/server/scheduler';
 import { fromAcceptLanguage, isLocale } from '$lib/i18n/core';
+import { compress } from '$lib/server/compress';
 import { ANONYMOUS_BODY_LIMIT, limitBody } from '$lib/server/body-limit';
 
 const PUBLIC = ['/welcome', '/login', '/setup', '/auth/', '/register', '/reset/', '/forgot', '/images/', '/share/', '/ical/', '/favicon', '/logo', '/brand/', '/icons/', '/manifest', '/service-worker', '/api/docs', '/explore', '/healthz', '/offline'];
@@ -47,7 +48,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const res = await resolve(event, { transformPageChunk: ({ html }) => html.replace('<html lang="en">', `<html lang="${lang}">`) });
 	res.headers.set('x-content-type-options', 'nosniff');
 	res.headers.set('referrer-policy', 'same-origin');
-	return res;
+	return compress(event.request, res);
 };
 
 /**
