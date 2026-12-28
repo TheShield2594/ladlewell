@@ -1,12 +1,13 @@
 import { fail } from '@sveltejs/kit';
 import { translate } from '$lib/i18n/core';
 import { requireAdmin } from '$lib/server/guards';
-import { createBackup, deleteBackup, listBackups, restorePending, stageRestore } from '$lib/server/backups';
+import { createBackup, deleteBackup, forgetFailedRestore, listBackups, restorePending, stageRestore } from '$lib/server/backups';
+import { jobFailure } from '$lib/server/jobs';
 import { setSetting, siteSettings } from '$lib/server/settings';
 
 export const load = ({ locals }) => {
 	requireAdmin(locals);
-	return { backups: listBackups(), site: siteSettings(), pending: restorePending() };
+	return { backups: listBackups(), site: siteSettings(), pending: restorePending(), failed: { backup: jobFailure('backup'), restore: jobFailure('restore') } };
 };
 
 export const actions = {
@@ -34,6 +35,9 @@ export const actions = {
 		const err = await stageRestore(file.stream());
 		if (err) return fail(400, { restoreError: err });
 		return { staged: true };
+	},
+	forgetRestore: async () => {
+		await forgetFailedRestore();
 	},
 	restart: async () => {
 		// With Docker's restart policy the container comes straight back and applies the staged restore.

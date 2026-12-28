@@ -1258,7 +1258,6 @@
 	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Det gick inte. Kontrollera anslutningen och försök igen; det du skrev finns kvar här.",
 	"The backup couldn’t be made: {message}": "Säkerhetskopian kunde inte skapas: {message}",
 	"Leave without saving? What you typed will be lost.": "Lämna utan att spara? Det du har skrivit går förlorat.",
-	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Någon annan sparade receptet medan du redigerade det. Om du sparar igen ersätter din version den andra.",
 	"Save anyway": "Spara ändå",
 	"Open their version": "Öppna den andra versionen",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Vissa ändringar i en inköpslista kunde inte sparas. Den kan ha tagits bort.",
@@ -1271,5 +1270,19 @@
 	"{site} meal plan": "{site}: matplan",
 	"Ready in {n} min": "Klart på {n} min",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "Vissa bokstäver kommer att saknas i PDF-filen, eftersom dess typsnitt inte har dem.",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Exporten tar med recept med foton och bilagor, dagböcker, måltidsplan, inköpslistor, skafferi och kokböcker till en annan server. Recept i papperskorgen, uppgifter om livsmedel och enheter, regler för måltidsplanen, delningslänkar och andras betyg följer inte med; en säkerhetskopia bevarar allt."
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Exporten tar med recept med foton och bilagor, dagböcker, måltidsplan, inköpslistor, skafferi och kokböcker till en annan server. Recept i papperskorgen, uppgifter om livsmedel och enheter, regler för måltidsplanen, delningslänkar och andras betyg följer inte med; en säkerhetskopia bevarar allt.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours; theirs stays in the recipe’s edit history.": "Någon annan sparade receptet medan du redigerade det. Om du sparar igen ersätter din version den andra. Den andra finns kvar i receptets redigeringshistorik.",
+	"Edit history": "Redigeringshistorik",
+	"That version isn’t kept any more.": "Den versionen finns inte kvar.",
+	"Details": "Detaljer",
+	"The last {n} versions of this recipe are kept. Restoring one counts as an edit too, so you can go back again. Settings, ratings, the journal and attachments stay as they are.": "De senaste {n} versionerna av receptet sparas. Att återställa en räknas också som en redigering, så du kan gå tillbaka igen. Inställningar, betyg, dagboken och bilagor förblir som de är.",
+	"Before the edit by {name} on {date}": "Före redigeringen av {name} {date}",
+	"Before the edit on {date}": "Före redigeringen {date}",
+	"Different from now: {what}": "Skiljer sig från nu: {what}",
+	"Show this version": "Visa den här versionen",
+	"No earlier versions yet. Each time this recipe is edited, the version before the edit is kept here.": "Inga tidigare versioner än. Varje gång receptet redigeras sparas versionen före redigeringen här.",
+	"A restore couldn’t be applied, so nothing was changed: {message}": "En återställning kunde inte genomföras, så inget ändrades: {message}",
+	"Dismiss": "Avfärda",
+	"The last backup failed on {date}: {message}": "Den senaste säkerhetskopian misslyckades {date}: {message}",
+	"What failed last time": "Det som misslyckades senast"
 }

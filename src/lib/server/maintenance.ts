@@ -8,7 +8,7 @@ import { cleanSizes, SIZES_DIR } from './photo-sizes';
 const dirSize = (dir: string) => (existsSync(dir) ? readdirSync(dir).reduce((n, f) => n + (statSync(join(dir, f), { throwIfNoEntry: false })?.size ?? 0), 0) : 0);
 
 function orphans() {
-	const usedImages = new Set(all<{ f: string }>('SELECT image AS f FROM recipes WHERE image IS NOT NULL UNION SELECT image FROM journal WHERE image IS NOT NULL UNION SELECT avatar FROM users WHERE avatar IS NOT NULL').map((r) => r.f));
+	const usedImages = new Set(all<{ f: string }>('SELECT image AS f FROM recipes WHERE image IS NOT NULL UNION SELECT image FROM journal WHERE image IS NOT NULL UNION SELECT image FROM recipe_versions WHERE image IS NOT NULL UNION SELECT avatar FROM users WHERE avatar IS NOT NULL').map((r) => r.f));
 	const usedAssets = new Set(all<{ f: string }>('SELECT file AS f FROM recipe_assets').map((r) => r.f));
 	return {
 		images: existsSync(IMAGE_DIR) ? readdirSync(IMAGE_DIR).filter((f) => !usedImages.has(f)) : [],

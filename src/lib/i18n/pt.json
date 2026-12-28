@@ -1258,7 +1258,6 @@
 	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Não foi possível enviar. Verifica a tua ligação e tenta novamente; o que escreveste continua aqui.",
 	"The backup couldn’t be made: {message}": "Não foi possível criar a cópia de segurança: {message}",
 	"Leave without saving? What you typed will be lost.": "Sair sem guardar? O que escreveste vai perder-se.",
-	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Outra pessoa guardou esta receita enquanto a editavas. Se guardares de novo, a tua versão substitui a dela.",
 	"Save anyway": "Guardar mesmo assim",
 	"Open their version": "Abrir a outra versão",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Não foi possível guardar algumas alterações a uma lista de compras. Pode ter sido eliminada.",
@@ -1271,5 +1270,19 @@
 	"{site} meal plan": "{site}: plano de refeições",
 	"Ready in {n} min": "Pronto em {n} min",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "O PDF vai omitir algumas letras, porque o tipo de letra não as tem.",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "A exportação leva para outro servidor as receitas com fotos e anexos, os diários, o plano de refeições, as listas de compras, a despensa e os livros de receitas. As receitas no lixo, os dados de alimentos e unidades, as regras do plano, os links de partilha e as avaliações de outras pessoas ficam de fora; um backup guarda tudo."
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "A exportação leva para outro servidor as receitas com fotos e anexos, os diários, o plano de refeições, as listas de compras, a despensa e os livros de receitas. As receitas no lixo, os dados de alimentos e unidades, as regras do plano, os links de partilha e as avaliações de outras pessoas ficam de fora; um backup guarda tudo.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours; theirs stays in the recipe’s edit history.": "Outra pessoa guardou esta receita enquanto a editavas. Se guardares de novo, a tua versão substitui a dela. A dela fica no histórico de edições da receita.",
+	"Edit history": "Histórico de edições",
+	"That version isn’t kept any more.": "Essa versão já não está guardada.",
+	"Details": "Detalhes",
+	"The last {n} versions of this recipe are kept. Restoring one counts as an edit too, so you can go back again. Settings, ratings, the journal and attachments stay as they are.": "São guardadas as últimas {n} versões desta receita. Restaurar uma também conta como edição, por isso podes voltar atrás. As configurações, as avaliações, o diário e os anexos ficam como estão.",
+	"Before the edit by {name} on {date}": "Antes da edição de {name} em {date}",
+	"Before the edit on {date}": "Antes da edição em {date}",
+	"Different from now: {what}": "Diferente de agora: {what}",
+	"Show this version": "Mostrar esta versão",
+	"No earlier versions yet. Each time this recipe is edited, the version before the edit is kept here.": "Ainda não há versões anteriores. Sempre que esta receita é editada, a versão anterior fica guardada aqui.",
+	"A restore couldn’t be applied, so nothing was changed: {message}": "Não foi possível aplicar um restauro, por isso nada foi alterado: {message}",
+	"Dismiss": "Dispensar",
+	"The last backup failed on {date}: {message}": "O último backup falhou em {date}: {message}",
+	"What failed last time": "O que falhou da última vez"
 }

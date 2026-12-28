@@ -13,9 +13,9 @@ export const POST = async ({ params, request, locals }) => {
 	if (!Array.isArray(ops)) throw error(400, 'Send a JSON array of operations');
 	// Refused whole rather than applied in part: whoever sent them would take the rest for saved.
 	if (ops.length > MAX_OPS) throw error(413, `Send at most ${MAX_OPS} operations at a time`);
-	applyListOps(params.id, ops as ListOp[]);
+	const { gone } = applyListOps(params.id, ops as ListOp[]);
 	listChanged(params.id, ops.length);
-	return json({ ok: true, at: Date.now() });
+	return json({ ok: true, at: Date.now(), ...(gone.length ? { gone } : {}) });
 };
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);

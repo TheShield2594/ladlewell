@@ -56,6 +56,13 @@
 	</div>
 {/if}
 
+{#if data.failed.restore}
+	<div class="ok stack" role="alert" style="gap:10px">
+		<span>{t('A restore couldn’t be applied, so nothing was changed: {message}', { message: data.failed.restore.message })}</span>
+		<form method="POST" action="?/forgetRestore" use:enhance><button class="btn sm">{t('Dismiss')}</button></form>
+	</div>
+{/if}
+
 <section class="card pane stack">
 	<div class="spread">
 		<h2>{t('Backups')}</h2>
@@ -64,7 +71,8 @@
 		</form>
 	</div>
 	<p class="muted">{t('A full backup holds the database and every photo and attachment. Download them now and then to keep a copy off this server.')}</p>
-	{#if form?.backupError}<p class="err small" role="alert">{form.backupError}</p>{/if}
+	{#if form?.backupError}<p class="err small" role="alert">{form.backupError}</p>
+	{:else if data.failed.backup}<p class="err small" role="alert">{t('The last backup failed on {date}: {message}', { date: new Date(data.failed.backup.at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }), message: data.failed.backup.message })}</p>{/if}
 	{#if data.backups.length}
 		<ul class="rows">
 			{#each data.backups as b (b.name)}

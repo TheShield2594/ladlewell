@@ -50,14 +50,65 @@ describe('undoing a delete', () => {
 		shopping.applyListOps(list, ids.map((id) => ({ op: 'delete', id })));
 		expect([shopping.listItems(list), shopping.listRecipeRefs(list)]).toEqual([[], []]);
 		const other = shopping.createList('home', 'Other');
-		expect(shopping.applyListOps(other, [{ op: 'restore', id: ids[0] }])).toBe(0);
+		expect(shopping.applyListOps(other, [{ op: 'restore', id: ids[0] }]).applied).toBe(0);
 		const restore = ids.map((id) => ({ op: 'restore' as const, id }));
-		expect(shopping.applyListOps(list, [...restore, ...restore])).toBe(2);
+		expect(shopping.applyListOps(list, [...restore, ...restore]).applied).toBe(2);
 		expect(shopping.listItems(list)).toEqual(items);
 		expect(shopping.listRecipeRefs(list)).toEqual(refs);
 		// Still the recipe's: taking it off takes them along.
 		expect(shopping.removeRecipeFromList(list, soup.id)).toBe(2);
 		expect(shopping.listItems(list)).toEqual([]);
+	});
+
+	it('gives a recipe its scale back once, on top of what was added since', () => {
+		const list = shopping.createList('home', 'Scale');
+		const scales = () => shopping.listRecipeRefs(list).map((r) => r.scale);
+		const undo = (id: string) => shopping.applyListOps(list, [{ op: 'restore', id }]);
+		for (const look of [scales, () => {}]) { // whether or not the list was looked at in between
+			shopping.addRecipeToList(list, soup.id, 3);
+			const [a, b] = shopping.listItems(list).map((i) => i.id);
+			shopping.applyListOps(list, [{ op: 'delete', id: a }, { op: 'delete', id: b }]);
+			look();
+			shopping.addRecipeToList(list, soup.id, 2);
+			expect(scales()).toEqual([2]);
+			undo(a);
+			expect(scales()).toEqual([5]);
+			undo(b);
+			expect(scales()).toEqual([5]);
+			shopping.applyListOps(list, shopping.listItems(list).map((i) => ({ op: 'delete', id: i.id })));
+			expect(scales()).toEqual([]);
+		}
+	});
+
+	it('leaves a scale alone while the recipe never left the list', () => {
+		const list = shopping.createList('home', 'Partly');
+		shopping.addRecipeToList(list, soup.id, 3);
+		const [a] = shopping.listItems(list).map((i) => i.id);
+		shopping.applyListOps(list, [{ op: 'delete', id: a }]);
+		shopping.addRecipeToList(list, soup.id, 2);
+		shopping.applyListOps(list, [{ op: 'restore', id: a }]);
+		expect(shopping.listRecipeRefs(list).map((r) => r.scale)).toEqual([5]);
+	});
+
+	it('puts a recipe back in its place', () => {
+		const other = recipes.saveRecipe({ name: 'Pie', ingredients: [{ quantity: 1, food: 'apple' }], steps: [] }, { userId: cook });
+		const list = shopping.createList('home', 'Order');
+		shopping.addRecipeToList(list, soup.id);
+		shopping.addRecipeToList(list, other.id);
+		const ids = shopping.listItems(list).filter((i) => i.recipe_id === soup.id).map((i) => i.id);
+		shopping.applyListOps(list, ids.map((id) => ({ op: 'delete', id })));
+		expect(shopping.listRecipeRefs(list).map((r) => r.name)).toEqual(['Pie']);
+		shopping.applyListOps(list, ids.map((id) => ({ op: 'restore', id })));
+		expect(shopping.listRecipeRefs(list).map((r) => r.name)).toEqual(['Soup', 'Pie']);
+	});
+
+	it('names the items it can’t bring back, but not those already back', () => {
+		const list = shopping.createList('home', 'Late');
+		shopping.applyListOps(list, [{ op: 'add', id: 'late-1', text: 'milk' }, { op: 'add', id: 'late-2', text: 'eggs' }]);
+		shopping.applyListOps(list, [{ op: 'delete', id: 'late-1' }]);
+		run("UPDATE removed_rows SET removed_at = datetime('now', '-2 days')");
+		shopping.applyListOps(list, [{ op: 'delete', id: 'late-2' }]);
+		expect(shopping.applyListOps(list, [{ op: 'restore', id: 'late-1' }, { op: 'restore', id: 'late-2' }, { op: 'restore', id: 'late-2' }])).toEqual({ applied: 1, gone: ['late-1'] });
 	});
 
 	it('drops the link to a recipe that is gone, and forgets after a day', () => {
@@ -67,7 +118,7 @@ describe('undoing a delete', () => {
 		const [a, b] = shopping.listItems(list).map((i) => i.id);
 		shopping.applyListOps(list, [{ op: 'delete', id: a }]);
 		recipes.purgeRecipe(stew.id);
-		expect(shopping.applyListOps(list, [{ op: 'restore', id: a }])).toBe(1);
+		expect(shopping.applyListOps(list, [{ op: 'restore', id: a }]).applied).toBe(1);
 		expect(get('SELECT recipe_id FROM shopping_items WHERE id = ?', a)).toEqual({ recipe_id: null });
 		shopping.applyListOps(list, [{ op: 'delete', id: a }]);
 		run("UPDATE removed_rows SET removed_at = datetime('now', '-2 days')");

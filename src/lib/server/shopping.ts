@@ -5,7 +5,7 @@ import { getRecipe } from './recipes';
 import { builtinAisle, foodKey, foodRecord, invalidate as invalidateFoods, metaFor, normalizeIngredient, tidyAmount, unitFactor, unitKey } from './foods';
 import { parseIngredient } from '$lib/parse';
 import { setAisle } from './organize';
-import { keepRemoved, putBack } from './undo';
+import { keepRemoved, putBack, takeKept } from './undo';
 import { emit } from './webhooks';
 import type { IngredientMeta, ListOp } from '$lib/types';
 
@@ -176,16 +176,25 @@ function addRecipe(listId: string, recipeId: string, scale: number, needed: Stil
 	return added;
 }
 
-/** Forget recipes none of whose items are left on the list (deleted, cleared or put away). */
-const pruneRecipeRefs = (listId: string) =>
-	run(`DELETE FROM shopping_list_recipes WHERE list_id = ? AND NOT EXISTS (
-		SELECT 1 FROM shopping_item_sources s JOIN shopping_items i ON i.id = s.item_id WHERE i.list_id = shopping_list_recipes.list_id AND s.recipe_id = shopping_list_recipes.recipe_id)`, listId);
+/** Forget recipes none of whose items are left on the list (deleted, cleared or put away). Undoing a delete can bring one back. */
+function pruneRecipeRefs(listId: string) {
+	const gone = all<{ id: number }>(`SELECT l.id FROM shopping_list_recipes l WHERE l.list_id = ? AND NOT EXISTS (
+		SELECT 1 FROM shopping_item_sources s JOIN shopping_items i ON i.id = s.item_id WHERE i.list_id = l.list_id AND s.recipe_id = l.recipe_id)`, listId);
+	const hid = gone.length ? householdOfList(listId) : null;
+	if (!hid) return;
+	tx(() => {
+		for (const { id } of gone) {
+			keepRemoved('shopping_list_recipes', hid, String(id));
+			run('DELETE FROM shopping_list_recipes WHERE id = ?', id);
+		}
+	});
+}
 
 /** The recipes added to a list, in the order they were added, with their scale. */
 export function listRecipeRefs(listId: string) {
 	pruneRecipeRefs(listId);
 	return all<{ id: string; slug: string; name: string; image: string | null; scale: number }>(
-		'SELECT r.id, r.slug, r.name, r.image, l.scale FROM shopping_list_recipes l JOIN recipes r ON r.id = l.recipe_id WHERE l.list_id = ? AND r.deleted_at IS NULL ORDER BY l.rowid',
+		'SELECT r.id, r.slug, r.name, r.image, l.scale FROM shopping_list_recipes l JOIN recipes r ON r.id = l.recipe_id WHERE l.list_id = ? AND r.deleted_at IS NULL ORDER BY l.id',
 		listId
 	);
 }
@@ -306,45 +315,68 @@ function readItemText(text: string) {
 	return { food, quantity: p.food ? (p.quantity ?? null) : null, unit: p.food ? (p.unit ?? null) : null, note: p.food ? (p.note ?? null) : null };
 }
 
-/** Apply a batch of item changes in order. Returns how many were applied (a replayed add is skipped). */
-export function applyListOps(listId: string, ops: ListOp[]): number {
-	let n = 0;
+/**
+ * Apply a batch of item changes in order. Returns how many were applied (a replayed add is skipped), and the items
+ * whose delete can't be undone any more.
+ */
+export function applyListOps(listId: string, ops: ListOp[]): { applied: number; gone: string[] } {
+	let applied = 0;
+	const gone: string[] = [];
 	try {
 		tx(() => {
-			for (const o of ops) if (applyOp(listId, o)) n++;
+			for (const o of ops) {
+				if (applyOp(listId, o)) applied++;
+				// Sent twice, the first one brought it back: then it's there.
+				else if (o.op === 'restore' && !get('SELECT 1 FROM shopping_items WHERE id = ? AND list_id = ?', o.id, listId)) gone.push(o.id);
+			}
 		});
 	} catch (e) {
 		// A remembered aisle may already be in the food cache; the rollback undid it in the database.
 		invalidateFoods();
 		throw e;
 	}
-	return n;
+	return { applied, gone };
 }
 
 const householdOfList = (listId: string) => get<{ h: string }>('SELECT household_id AS h FROM shopping_lists WHERE id = ?', listId)?.h;
 
-/** What a recipe put into a row, and how the list has that recipe (see shopping_list_recipes). */
-type Source = { recipe_id: string; quantity: number | null; scale: number | null };
+/** What a recipe put into a row, and how the list had that recipe: which row of shopping_list_recipes, and its scale. */
+type Source = { recipe_id: string; quantity: number | null; ref?: number | null; scale: number | null };
 
 /** Take a row off a list; it can be put back for a day, still belonging to the recipes that added it. */
 function removeItem(listId: string, id: string): boolean {
 	const hid = householdOfList(listId);
 	if (!hid || !get('SELECT 1 FROM shopping_items WHERE id = ? AND list_id = ?', id, listId)) return false;
 	keepRemoved('shopping_items', hid, id, all<Source>(
-		'SELECT s.recipe_id, s.quantity, l.scale FROM shopping_item_sources s LEFT JOIN shopping_list_recipes l ON l.recipe_id = s.recipe_id AND l.list_id = ? WHERE s.item_id = ?', listId, id
+		'SELECT s.recipe_id, s.quantity, l.id AS ref, l.scale FROM shopping_item_sources s LEFT JOIN shopping_list_recipes l ON l.recipe_id = s.recipe_id AND l.list_id = ? WHERE s.item_id = ?', listId, id
 	));
 	return run('DELETE FROM shopping_items WHERE id = ?', id).changes > 0;
+}
+
+/**
+ * Bring back the recipe a restored item came from, if the list has forgotten it: in its old place, or added to the
+ * same recipe put on the list since. What was kept is used up, so the recipe's other items don't add its scale again.
+ */
+function restoreRecipeRef(listId: string, hid: string, s: Source) {
+	if (s.scale == null) return;
+	const kept = s.ref == null ? null : takeKept<{ scale: number }>('shopping_list_recipes', hid, String(s.ref));
+	const there = get<{ id: number }>('SELECT id FROM shopping_list_recipes WHERE list_id = ? AND recipe_id = ?', listId, s.recipe_id);
+	if (!there) run('INSERT INTO shopping_list_recipes (id, list_id, recipe_id, scale) VALUES (?,?,?,?)', s.ref, listId, s.recipe_id, kept?.scale ?? s.scale);
+	else if (kept) run('UPDATE shopping_list_recipes SET scale = scale + ? WHERE id = ?', kept.scale, there.id);
 }
 
 /** Undo removeItem. The list forgets a recipe once its last row goes, so that comes back too. */
 function restoreItem(listId: string, id: string): boolean {
 	const hid = householdOfList(listId);
-	const back = hid && putBack<Source[]>('shopping_items', hid, id, (row) => row.list_id === listId);
+	if (!hid) return false;
+	// Before the item is back: a recipe whose items are all gone is forgotten first, and its scale kept.
+	pruneRecipeRefs(listId);
+	const back = putBack<Source[]>('shopping_items', hid, id, (row) => row.list_id === listId);
 	if (!back) return false;
 	for (const s of back.also) {
 		if (!get('SELECT 1 FROM recipes WHERE id = ?', s.recipe_id)) continue;
 		run('INSERT INTO shopping_item_sources (item_id, recipe_id, quantity) VALUES (?,?,?)', id, s.recipe_id, s.quantity);
-		if (s.scale != null) run('INSERT OR IGNORE INTO shopping_list_recipes (list_id, recipe_id, scale) VALUES (?,?,?)', listId, s.recipe_id, s.scale);
+		restoreRecipeRef(listId, hid, s);
 	}
 	return true;
 }

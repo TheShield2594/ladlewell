@@ -37,6 +37,7 @@ Each feature file: H1 title, one paragraph, then exactly `Sub-features`, `How to
 - [Meal plan](./meal-plan.md): plan from a recipe, week view, notes, random dinner, shop for the week. Journey: `../journeys/meal-plan.mjs`.
 - [Pantry](./pantry.md): add, use one, skip pantry items when shopping, remove. Journey: `../journeys/pantry.mjs`.
 - [Trash](./trash.md): delete, Undo, Trash page restore, delete for good. Journey: `../journeys/trash.mjs`.
+- [Edit history](./edit-history.md): what each edit replaced, restore, undo the restore. Journey: `../journeys/edit-history.mjs`.
 - [Two-step sign-in](./two-step-sign-in.md): set up with a code, sign in with the app's code or a recovery code, turn off. Journey: `../journeys/two-step-sign-in.mjs`.
 - [Share target](./share-target.md): the manifest's Share-menu target, shared text and links, the Settings bookmarklet. Journey: `../journeys/share-target.mjs`.
 - [Cost and nutrition](./cost-nutrition.md): prices and nutrition on foods, estimated cost and nutrition on recipes. Journey: `../journeys/cost-nutrition.mjs`.

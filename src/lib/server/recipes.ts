@@ -12,6 +12,7 @@ import { emitRecipe } from './webhooks';
 import { recipeWhere, type RecipeFilter } from './recipe-filter';
 import { closeWords } from './fuzzy';
 import { limitsFromParams } from '$lib/costing';
+import { keepVersion, recipeVersion } from './recipe-history';
 import { ensureProfiles, refreshProfile, storedProfile } from './diet';
 import { isAllergen, isDiet, type Diet } from '$lib/diet';
 import type { Ingredient, Note, Recipe, RecipeDraft, RecipeSettings, RecipeSummary, RecipeSwitch, Step } from '$lib/types';
@@ -49,6 +50,8 @@ export interface SaveOptions {
 	householdId?: string | null;
 	/** The recipe this one is a copy of, whose links to recipes in the trash it keeps */
 	copyOf?: string;
+	/** Other recipes it may link to although they're in the trash: those an earlier version linked to */
+	links?: string[];
 }
 
 /** Create (no opts.id) or fully replace a recipe and its children. Returns { id, slug }. */
@@ -78,8 +81,9 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 			JSON.stringify(d.extras === undefined && existing ? readExtras(get<{ extras: string }>('SELECT extras FROM recipes WHERE id = ?', id)?.extras) : cleanExtras(d.extras))
 		];
 		// What it linked to before, as saving replaces the lines that say so.
-		const linked = all<{ id: string }>('SELECT DISTINCT ref_recipe_id AS id FROM recipe_ingredients WHERE recipe_id = ? AND ref_recipe_id IS NOT NULL', opts.copyOf ?? id).map((r) => r.id);
+		const linked = all<{ id: string }>('SELECT DISTINCT ref_recipe_id AS id FROM recipe_ingredients WHERE recipe_id = ? AND ref_recipe_id IS NOT NULL', opts.copyOf ?? id).map((r) => r.id).concat(opts.links ?? []);
 		if (existing) {
+			keepVersion(getRecipe(id, null, { trashed: true })!, opts.userId ?? null);
 			run(
 				`UPDATE recipes SET slug=?, name=?, description=?, source_url=?, prep_minutes=?, cook_minutes=?, total_minutes=?,
 				 servings=?, yield_text=?, cook_temp=?, nutrition=?, settings=?, extras=?, updated_at=datetime('now') WHERE id=?`,
@@ -193,6 +197,26 @@ export function attachImage(recipeId: string, bytes: Uint8Array): string | null 
 	}
 	if (old && old !== name) removeImage(old);
 	return name;
+}
+
+/**
+ * Make a recipe what it was in one of its earlier versions, photo included. It's saved like any other edit, so what it
+ * was until now becomes a version too. Null when there's no such version.
+ */
+export function restoreVersion(recipeId: string, versionId: number, userId: string): { id: string; slug: string; name: string } | null {
+	return tx(() => {
+		const v = recipeVersion(recipeId, versionId);
+		if (!v) return null;
+		const links: string[] = [];
+		const ingredients = v.data.ingredients.map(({ refId, ...i }) => {
+			const now = refId && get<{ slug: string }>('SELECT slug FROM recipes WHERE id = ?', refId);
+			if (now) links.push(refId);
+			return now ? { ...i, refSlug: now.slug } : i;
+		});
+		const saved = saveRecipe({ ...v.data, ingredients }, { id: recipeId, userId, links });
+		setRecipeImage(recipeId, v.image);
+		return { ...saved, name: v.data.name };
+	});
 }
 
 function termsFor(recipeId: string) {
@@ -520,9 +544,10 @@ export function purgeRecipe(id: string): boolean {
 	const r = get<{ slug: string; name: string; image: string | null; deleted_at: string | null; owner: string | null }>('SELECT slug, name, image, deleted_at, household_id AS owner FROM recipes WHERE id = ?', id);
 	if (!r) return false;
 	const files = all<{ file: string }>('SELECT file FROM recipe_assets WHERE recipe_id = ?', id).map((a) => a.file);
+	const images = new Set([r.image, ...all<{ image: string | null }>('SELECT DISTINCT image FROM recipe_versions WHERE recipe_id = ?', id).map((v) => v.image)]);
 	run('DELETE FROM recipes WHERE id = ?', id);
 	// The recipe is gone either way; a file that can't be deleted is left for Maintenance's unused-file cleanup.
-	for (const remove of [() => removeImage(r.image), ...files.map((f) => () => removeAsset(f))]) {
+	for (const remove of [...[...images].map((f) => () => removeImage(f)), ...files.map((f) => () => removeAsset(f))]) {
 		try {
 			remove();
 		} catch (e) {

@@ -1258,7 +1258,6 @@
 	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Det gikk ikke. Sjekk tilkoblingen og prøv igjen; det du skrev, er her fortsatt.",
 	"The backup couldn’t be made: {message}": "Sikkerhetskopien kunne ikke lages: {message}",
 	"Leave without saving? What you typed will be lost.": "Forlate uten å lagre? Det du har skrevet, går tapt.",
-	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Noen andre lagret denne oppskriften mens du redigerte den. Hvis du lagrer igjen, erstatter din versjon den andre.",
 	"Save anyway": "Lagre likevel",
 	"Open their version": "Åpne den andre versjonen",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Noen endringer i en handleliste kunne ikke lagres. Den kan ha blitt slettet.",
@@ -1271,5 +1270,19 @@
 	"{site} meal plan": "{site}: ukemeny",
 	"Ready in {n} min": "Klar på {n} min",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "Noen bokstaver vil mangle i PDF-filen, fordi skrifttypen ikke har dem.",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Eksporten tar med oppskrifter med bilder og vedlegg, dagbøker, måltidsplan, handlelister, spiskammer og kokebøker til en annen server. Oppskrifter i papirkurven, matvarer og enheter, regler for måltidsplanen, delingslenker og andres vurderinger blir ikke med; en sikkerhetskopi tar vare på alt."
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Eksporten tar med oppskrifter med bilder og vedlegg, dagbøker, måltidsplan, handlelister, spiskammer og kokebøker til en annen server. Oppskrifter i papirkurven, matvarer og enheter, regler for måltidsplanen, delingslenker og andres vurderinger blir ikke med; en sikkerhetskopi tar vare på alt.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours; theirs stays in the recipe’s edit history.": "Noen andre lagret denne oppskriften mens du redigerte den. Hvis du lagrer igjen, erstatter din versjon den andre. Den andre blir liggende i oppskriftens redigeringshistorikk.",
+	"Edit history": "Redigeringshistorikk",
+	"That version isn’t kept any more.": "Den versjonen finnes ikke lenger.",
+	"Details": "Detaljer",
+	"The last {n} versions of this recipe are kept. Restoring one counts as an edit too, so you can go back again. Settings, ratings, the journal and attachments stay as they are.": "De siste {n} versjonene av oppskriften beholdes. Å gjenopprette en teller også som en redigering, så du kan gå tilbake igjen. Innstillinger, vurderinger, dagboken og vedlegg forblir som de er.",
+	"Before the edit by {name} on {date}": "Før redigeringen av {name} {date}",
+	"Before the edit on {date}": "Før redigeringen {date}",
+	"Different from now: {what}": "Forskjellig fra nå: {what}",
+	"Show this version": "Vis denne versjonen",
+	"No earlier versions yet. Each time this recipe is edited, the version before the edit is kept here.": "Ingen tidligere versjoner ennå. Hver gang oppskriften redigeres, beholdes versjonen fra før redigeringen her.",
+	"A restore couldn’t be applied, so nothing was changed: {message}": "En gjenoppretting kunne ikke gjennomføres, så ingenting ble endret: {message}",
+	"Dismiss": "Avvis",
+	"The last backup failed on {date}: {message}": "Den siste sikkerhetskopien mislyktes {date}: {message}",
+	"What failed last time": "Det som mislyktes sist"
 }

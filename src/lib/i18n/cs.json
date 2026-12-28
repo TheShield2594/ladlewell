@@ -1258,7 +1258,6 @@
 	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Nepodařilo se to odeslat. Zkontroluj připojení a zkus to znovu; co jsi zadal(a), tu pořád je.",
 	"The backup couldn’t be made: {message}": "Zálohu se nepodařilo vytvořit: {message}",
 	"Leave without saving? What you typed will be lost.": "Odejít bez uložení? Napsaný text se ztratí.",
-	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Někdo jiný tento recept uložil, zatímco ho upravuješ. Dalším uložením nahradíš jeho verzi svou.",
 	"Save anyway": "Přesto uložit",
 	"Open their version": "Otevřít druhou verzi",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Některé změny nákupního seznamu se nepodařilo uložit. Možná byl smazán.",
@@ -1271,5 +1270,19 @@
 	"{site} meal plan": "{site}: jídelníček",
 	"Ready in {n} min": "Hotovo za {n} min",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "V PDF budou některá písmena chybět, protože je jeho písmo neobsahuje.",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Export přenese na jiný server recepty s fotkami a přílohami, deníky, jídelníček, nákupní seznamy, spíž a kuchařky. Recepty v koši, záznamy potravin a jednotek, pravidla jídelníčku, odkazy ke sdílení a hodnocení ostatních se nepřenášejí; vše uchová záloha."
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Export přenese na jiný server recepty s fotkami a přílohami, deníky, jídelníček, nákupní seznamy, spíž a kuchařky. Recepty v koši, záznamy potravin a jednotek, pravidla jídelníčku, odkazy ke sdílení a hodnocení ostatních se nepřenášejí; vše uchová záloha.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours; theirs stays in the recipe’s edit history.": "Někdo jiný tento recept uložil, zatímco ho upravuješ. Dalším uložením nahradíš jeho verzi svou. Jeho verze zůstane v historii úprav receptu.",
+	"Edit history": "Historie úprav",
+	"That version isn’t kept any more.": "Tato verze už není uložena.",
+	"Details": "Podrobnosti",
+	"The last {n} versions of this recipe are kept. Restoring one counts as an edit too, so you can go back again. Settings, ratings, the journal and attachments stay as they are.": "Uchovává se posledních {n} verzí tohoto receptu. Obnovení se také počítá jako úprava, takže se můžeš vrátit zpět. Nastavení, hodnocení, deník a přílohy zůstávají beze změny.",
+	"Before the edit by {name} on {date}": "Před úpravou: {name}, {date}",
+	"Before the edit on {date}": "Před úpravou z {date}",
+	"Different from now: {what}": "Liší se od současné verze: {what}",
+	"Show this version": "Zobrazit tuto verzi",
+	"No earlier versions yet. Each time this recipe is edited, the version before the edit is kept here.": "Zatím žádné starší verze. Při každé úpravě tohoto receptu se sem uloží předchozí verze.",
+	"A restore couldn’t be applied, so nothing was changed: {message}": "Obnovení se nepodařilo použít, takže se nic nezměnilo: {message}",
+	"Dismiss": "Zavřít",
+	"The last backup failed on {date}: {message}": "Poslední záloha selhala {date}: {message}",
+	"What failed last time": "Co naposledy selhalo"
 }

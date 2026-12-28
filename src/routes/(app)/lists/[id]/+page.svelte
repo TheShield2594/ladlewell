@@ -44,7 +44,8 @@
 		onRefused: async () => {
 			formAlert.say(t('Some changes to a shopping list couldn’t be saved. It may have been deleted.'));
 			await invalidateAll();
-		}
+		},
+		onGone: () => formAlert.say(t('That can’t be undone any more.'))
 	});
 
 	let askedSaved = '';

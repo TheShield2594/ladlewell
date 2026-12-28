@@ -140,7 +140,7 @@ Warm neutrals with a single hot accent.
 - **Cream** (#fffaef): sheets, cards and fields that sit on the page.
 - **Paper** (#fbf1e6): a quieter band between the two.
 - **Blush deep** (#efd5c3): tags and placeholder plates.
-- **Ink** (#111010), **Ink 2** (#3a3532), **Ink 3** (#6e645d): headings and controls, long prose, secondary text.
+- **Ink** (#111010), **Ink 2** (#3a3532), **Ink 3** (#675d56): headings and controls, long prose, secondary text.
 - **Ink 4** (#a39589): decoration, tracks and struck-through items only. It is too light to read as text (2.3:1 on blush).
 - **Line** and **Line strong**: ink at 14% and 55%. Hairlines, and the outline of anything you can press.
 

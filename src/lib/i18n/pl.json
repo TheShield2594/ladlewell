@@ -1258,7 +1258,6 @@
 	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Nie udało się wysłać. Sprawdź połączenie i spróbuj ponownie; to, co wpisano, nadal tu jest.",
 	"The backup couldn’t be made: {message}": "Nie udało się utworzyć kopii zapasowej: {message}",
 	"Leave without saving? What you typed will be lost.": "Wyjść bez zapisywania? Wpisany tekst przepadnie.",
-	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Ktoś inny zapisał ten przepis, gdy go edytowano. Ponowny zapis zastąpi tamtą wersję Twoją.",
 	"Save anyway": "Zapisz mimo to",
 	"Open their version": "Otwórz tamtą wersję",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Nie udało się zapisać niektórych zmian na liście zakupów. Mogła zostać usunięta.",
@@ -1271,5 +1270,19 @@
 	"{site} meal plan": "{site}: plan posiłków",
 	"Ready in {n} min": "Gotowe w {n} min",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "W pliku PDF zabraknie niektórych liter, bo jego czcionka ich nie zawiera.",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Eksport przenosi na inny serwer przepisy ze zdjęciami i załącznikami, dzienniki, plan posiłków, listy zakupów, spiżarnię i książki kucharskie. Przepisy w koszu, dane produktów i jednostek, reguły planu, linki do udostępniania i oceny innych osób nie są przenoszone; kopia zapasowa zachowuje wszystko."
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Eksport przenosi na inny serwer przepisy ze zdjęciami i załącznikami, dzienniki, plan posiłków, listy zakupów, spiżarnię i książki kucharskie. Przepisy w koszu, dane produktów i jednostek, reguły planu, linki do udostępniania i oceny innych osób nie są przenoszone; kopia zapasowa zachowuje wszystko.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours; theirs stays in the recipe’s edit history.": "Ktoś inny zapisał ten przepis, gdy go edytowano. Ponowny zapis zastąpi tamtą wersję Twoją. Tamta pozostanie w historii zmian przepisu.",
+	"Edit history": "Historia zmian",
+	"That version isn’t kept any more.": "Ta wersja nie jest już przechowywana.",
+	"Details": "Szczegóły",
+	"The last {n} versions of this recipe are kept. Restoring one counts as an edit too, so you can go back again. Settings, ratings, the journal and attachments stay as they are.": "Przechowywanych jest {n} ostatnich wersji tego przepisu. Przywrócenie jednej z nich też liczy się jako zmiana, więc można się cofnąć. Ustawienia, oceny, dziennik i załączniki pozostają bez zmian.",
+	"Before the edit by {name} on {date}": "Przed zmianą: {name}, {date}",
+	"Before the edit on {date}": "Przed zmianą z {date}",
+	"Different from now: {what}": "Różni się od obecnej: {what}",
+	"Show this version": "Pokaż tę wersję",
+	"No earlier versions yet. Each time this recipe is edited, the version before the edit is kept here.": "Nie ma jeszcze wcześniejszych wersji. Przy każdej edycji tego przepisu poprzednia wersja zostaje zachowana tutaj.",
+	"A restore couldn’t be applied, so nothing was changed: {message}": "Nie udało się przywrócić kopii, więc nic nie zostało zmienione: {message}",
+	"Dismiss": "Odrzuć",
+	"The last backup failed on {date}: {message}": "Ostatnia kopia zapasowa nie powiodła się {date}: {message}",
+	"What failed last time": "Co ostatnio się nie powiodło"
 }

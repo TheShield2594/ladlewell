@@ -4,12 +4,24 @@
 	let { data, form } = $props();
 	const r = $derived(data.report);
 	const mb = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.ceil(b / 1e3)} KB`);
+	const jobs = $derived<Record<string, string>>({ backup: t('Backups'), restore: t('Restore'), webhooks: t('Webhooks'), sessions: t('Signed-in sessions'), trash: t('Trash'), history: t('Edit history') });
 	const up = $derived(r.uptime > 86400 ? t('{n} days', { n: Math.floor(r.uptime / 86400) }) : r.uptime > 3600 ? t('{n} hours', { n: Math.floor(r.uptime / 3600) }) : t('{n} minutes', { n: Math.floor(r.uptime / 60) }));
 </script>
 
 <svelte:head><title>{t('Maintenance')} · {t('Settings')} · Ladlewell</title></svelte:head>
 
 {#if form?.done}<p class="ok" role="status">{form.done}</p>{/if}
+
+{#if data.failures.length}
+	<section class="card pane stack">
+		<h2>{t('What failed last time')}</h2>
+		<ul class="rows facts">
+			{#each data.failures as f (f.job)}
+				<li><span class="grow">{jobs[f.job]}</span><span class="small muted">{new Date(f.at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })}</span><span class="err small">{f.message}</span></li>
+			{/each}
+		</ul>
+	</section>
+{/if}
 
 <section class="card pane stack">
 	<h2>{t('Storage')}</h2>

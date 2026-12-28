@@ -45,11 +45,13 @@ describe('saving an imported recipe', () => {
 		expect(images()).toEqual(before);
 	});
 
-	it('replaces the old photo on update, and skips when asked to', async () => {
+	it('replaces the photo on update, and skips when asked to', async () => {
 		const first = get<{ id: string; image: string }>("SELECT id, image FROM recipes WHERE external_id = 'a'")!;
 		const updated = await persistImportedRecipe(recipe('a', { image: PNG }), ctx);
 		expect(updated).toMatchObject({ id: first.id, outcome: 'updated', image: true });
-		expect(existsSync(join(IMAGE_DIR, first.image))).toBe(false);
+		expect(get('SELECT image FROM recipes WHERE id = ?', first.id)).not.toEqual({ image: first.image });
+		// Kept while the version before the update is: undoing it brings the photo back.
+		expect(existsSync(join(IMAGE_DIR, first.image))).toBe(true);
 		expect(await persistImportedRecipe(recipe('a'), { ...ctx, duplicates: 'skip' })).toMatchObject({ id: first.id, outcome: 'skipped' });
 	});
 

@@ -18,7 +18,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Create with AI | ✅ | "Ask AI" tab; results are tagged *ai* |
 | Scraper debug page | ✅ | `/r/new/debug`: JSON-LD blocks, microdata, and what Ladlewell read |
 | Recipe zip import | ✅ | Mealie export zip |
-| Edit recipe | ✅ | |
+| Edit recipe | ✅ | The last 20 versions are kept (not in the fork): ⋯ → **Edit history** shows what each edit replaced and restores it, photo included. Settings, attachments and bulk changes aren't part of it |
 | Duplicate recipe | ✅ | Opens the copy in the editor |
 | Delete recipe | ✅ | Goes to a trash for 30 days (Undo right after, Restore or delete for good from **Trash**); the API's `DELETE` does the same, `?permanent=true` skips it |
 | Photo upload / replace | ✅ | Upload, or fetched from the source page |
@@ -49,7 +49,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Export single recipe | ✅ | schema.org JSON-LD |
 | Recipe settings (public/locked/disable amounts) | ✅ | Public (the share link), show attachments, landscape view, turn off notes and comments, don't scale amounts, hide nutrition, locked. Each household sets the defaults new recipes start with, and can keep other households from editing its recipes (Settings → Household). Library select mode: **Change settings** on many at once. Mealie's settings come over on import |
 | Recipe actions (custom links) | ✅ | Settings → Site, with `{name}`, `{slug}`, `{id}`, `{url}` placeholders. Each opens a link or sends the recipe as JSON (see below) |
-| Bulk actions (tag / categorise / delete / export many) | ✅ | Select on the library: add/remove tag, category, tool, favorite, add to list, export, delete |
+| Bulk actions (tag / categorise / delete / export many) | ✅ | Select on the library: add a tag, category or tool, remove a tag, favorite, add to list, change settings, export, delete. Categories and tools can't be removed in bulk, only one recipe at a time or from every recipe in Organize |
 
 ## Cook mode (fork redesign)
 
@@ -129,10 +129,10 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | API tokens | ✅ | Settings → API tokens; `Authorization: Bearer` |
 | Groups and households (multi-tenant) | ✅ | Households share recipes, cookbooks and foods; each has its own meal plan, lists, pantry, rules, webhooks and invites. Admins add, rename and delete households and move people between them. A household can also keep a **separate recipe library** (admins only, Settings → Household): its recipes, cookbooks, tags and foods are its own, it doesn't see anyone else's, and deleting the household takes them with it (Mealie's separate “groups” level is folded into the server: one recipe library per server) |
 | OIDC / LDAP / reverse proxy | ✅ | Mealie's env var names. OIDC: PKCE + nonce, ID tokens checked against the provider's keys, user and admin groups, auto-redirect, sign-up on first login. LDAP: query bind, user filter, admin filter, StartTLS / LDAPS. Existing accounts are matched by email. A trusted reverse proxy's user header can sign people in too |
-| Backups | ✅ | Full backups (database + photos + attachments) on a schedule, keep N, download, restore on restart |
+| Backups | ✅ | Full backups (database + photos + attachments) on a schedule, keep N, download, restore on restart (checked first; the data stays as it was when it can't be applied). The database is also copied before each upgrade |
 | Webhooks / notifiers | ✅ | Daily meal-plan post plus events (recipe added/edited/deleted/made, meal planned, list changed, import finished). Generic JSON POST, no Apprise URLs |
 | AI providers | ✅ | Any number of OpenAI-compatible APIs (OpenAI, OpenRouter, Ollama…), in Settings or env vars, chosen per task |
-| Admin maintenance / debug pages | ✅ | Storage, clean unused files and tags, compact, sign out others, import log |
+| Admin maintenance / debug pages | ✅ | Storage, clean unused files and tags, compact, sign out others, import log, background jobs that failed |
 | Site settings / custom logo | ✅ | Site name, sign-up, email, and a custom logo that also becomes the browser icon and the iPhone / Android home-screen icon |
 
 ## App
@@ -143,7 +143,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Sidebar on desktop, compact bar on phones | ✅ | Plus a bottom tab bar on phones |
 | Installable PWA | ✅ | Share target: on Android, sharing a page or text to Ladlewell imports it (a bookmarklet in Settings does the same elsewhere). Service worker: recipes you've opened work offline (the saved copy shows after 4 s on a weak signal), an offline page lists what this device can open, and everything is cleared on sign-out. Install button and storage in Settings → On this device; localized manifest with screenshots and shortcuts; new versions load on the next page change. PNG home-screen icons and full-screen mode on iPhone (apple-touch-icon, web-app meta, safe areas) |
 | Translations (35+ languages) | 🟡 | 16 languages: English, Deutsch, Español, Français, Italiano, Nederlands, Português, Polski, Čeština, Magyar, Svenska, Dansk, Norsk bokmål, Українська, 日本語, 简体中文; per-person choice or the browser's language. Fewer than Mealie's 35+; more can be added as one JSON file each (`node scripts/i18n.mjs --missing <code>` lists the keys) |
-| Full REST API | ✅ | Recipes, meal plans, lists, pantry, export, imports. Reference at `/api/docs`. Not every admin screen has an endpoint |
+| Full REST API | 🟡 | Create, read, change and delete recipes; add and remove planned meals; read lists and change their items; read and add pantry items and take amounts off; read ratings and favorites; profile pictures, AI providers and prompts, export, import progress. Reference at `/api/docs`. Only in the app: making, renaming and deleting lists, editing and removing pantry items, moving meals, meal-plan rules, setting ratings and favorites, the journal, cookbooks, Organize, starting a file import, and most settings |
 
 ## Importers
 

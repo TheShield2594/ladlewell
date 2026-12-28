@@ -245,17 +245,16 @@ function entriesOf(fd: number, fileSize: number): ZipEntry[] {
 	return out;
 }
 
-/** An entry's data, a piece at a time, until `take` returns false. */
-function readEntry(fd: number, e: ZipEntry, take: (chunk: Uint8Array) => boolean | void) {
+/** An entry's data, a piece at a time. */
+function readEntry(fd: number, e: ZipEntry, take: (chunk: Uint8Array) => void) {
 	const head = readAt(fd, e.offset, 30);
 	if (head.readUInt32LE(0) !== LOCAL) throw new Error(NOT_A_ZIP);
 	let at = e.offset + 30 + head.readUInt16LE(26) + head.readUInt16LE(28);
 	let left = e.compressed;
-	let more = true;
-	const pass = (chunk: Uint8Array) => { if (more && chunk.length && take(chunk) === false) more = false; };
+	const pass = (chunk: Uint8Array) => { if (chunk.length) take(chunk); };
 	const inflate = e.method === 8 ? new Inflate(pass) : null;
 	if (!inflate && e.method !== 0) throw new Error(`${e.name} is compressed in a way Ladlewell can’t read`);
-	while (left > 0 && more) {
+	while (left > 0) {
 		const chunk = readAt(fd, at, Math.min(CHUNK, left));
 		at += chunk.length;
 		left -= chunk.length;
@@ -271,13 +270,6 @@ export function openZip(path: string) {
 		const entries = entriesOf(fd, fstatSync(fd).size);
 		return {
 			entries,
-			/** The first bytes of an entry. */
-			head(e: ZipEntry, length: number): Buffer {
-				const parts: Uint8Array[] = [];
-				let have = 0;
-				readEntry(fd, e, (c) => { parts.push(c); return (have += c.length) < length; });
-				return Buffer.concat(parts).subarray(0, length);
-			},
 			extract(e: ZipEntry, to: string) {
 				const out = openSync(to, 'w');
 				try {

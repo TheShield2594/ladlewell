@@ -1,14 +1,15 @@
-import { createWriteStream, existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
 import { rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeWebStream } from 'node:stream/web';
-import { DATA_DIR, IMAGE_DIR, db } from './db';
+import { DATA_DIR, IMAGE_DIR, MIGRATIONS, db } from './db';
 import { ASSET_DIR } from './assets';
 import { BRAND_DIR } from './brand';
 import { siteSettings } from './settings';
-import { RESTORE_FILE } from './restore';
+import { clearFailure } from './jobs';
+import { FAILED_FILE, NEWER, RESTORE_FILE, problemWithDatabase } from './restore';
 import { isWholeZip, openZip, staleFiles, writeZip, type ZipSource } from './zip-stream';
 
 export const BACKUP_DIR = join(DATA_DIR, 'backups');
@@ -49,6 +50,7 @@ async function makeBackup(): Promise<string> {
 	} finally {
 		await Promise.all([rm(snapshot, { force: true }), rm(partial, { force: true })]);
 	}
+	clearFailure('backup');
 	prune();
 	return name;
 }
@@ -105,12 +107,20 @@ export async function stageRestore(upload: ReadableStream<Uint8Array>): Promise<
 		if (wrong) return wrong;
 		await createBackup();
 		await rename(part, PENDING);
+		await forgetFailedRestore();
 		return null;
 	} finally {
 		await rm(part, { force: true });
 	}
 }
 
+/** Forget a restore that couldn't be applied, with the file it was set aside in. */
+export async function forgetFailedRestore() {
+	await rm(join(DATA_DIR, FAILED_FILE), { force: true });
+	clearFailure('restore');
+}
+
+/** The database is taken out of the zip and opened: finding out at the next start that it can't be used is too late. */
 function problemWith(path: string): string | null {
 	let zip: ReturnType<typeof openZip>;
 	try {
@@ -118,16 +128,25 @@ function problemWith(path: string): string | null {
 	} catch {
 		return 'That isn’t a zip file.';
 	}
+	const copy = path.replace(/\.part$/, '.db.part');
 	try {
 		const e = zip.entries.find((x) => x.name === 'ladlewell.db');
-		if (e && zip.head(e, 15).toString('latin1') === 'SQLite format 3') return null;
-	} catch {
-		/* damaged where the database should be */
+		if (!e) return 'That zip isn’t a Ladlewell backup (no ladlewell.db inside).';
+		try {
+			zip.extract(e, copy);
+		} catch (err) {
+			if (typeof (err as NodeJS.ErrnoException).code === 'string') throw err; // a full disk, not the file
+			return DAMAGED;
+		}
+		const wrong = problemWithDatabase(copy, MIGRATIONS.length);
+		return wrong === NEWER ? 'That backup comes from a newer version of Ladlewell. Update Ladlewell first.' : wrong && DAMAGED;
 	} finally {
 		zip.close();
+		for (const suffix of ['', '-wal', '-shm', '-journal']) rmSync(copy + suffix, { force: true });
 	}
-	return 'That zip isn’t a Ladlewell backup (no ladlewell.db inside).';
 }
+
+const DAMAGED = 'The database in that backup is damaged, or isn’t Ladlewell’s.';
 
 export const restorePending = () => existsSync(PENDING);
 

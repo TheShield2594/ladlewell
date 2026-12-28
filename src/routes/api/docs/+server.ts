@@ -25,7 +25,7 @@ const ENDPOINTS: [string, string, string][] = [
 	['GET', '/api/lists', 'Shopping lists with open and total counts'],
 	['GET', '/api/lists/{id}', 'A list, its items, the recipes added to it (with scale) and its store order (labelOrder)'],
 	['GET', '/api/lists/{id}/version', 'A short text that changes whenever anything on the list does: {version}'],
-	['POST', '/api/lists/{id}', 'Change items, as a JSON array of at most 500 ops: {"op":"add","id":"<uuid>","text":"2 lemons"}, {"op":"check","id","checked":true}, {"op":"edit","id","text"}, {"op":"delete","id"}, {"op":"restore","id"} (undoes a delete made in the last day), {"op":"aisle","id","aisle"}, {"op":"order","ids":[…]}, {"op":"removeRecipe","recipeId"} (takes back just what that recipe added)'],
+	['POST', '/api/lists/{id}', 'Change items, as a JSON array of at most 500 ops: {"op":"add","id":"<uuid>","text":"2 lemons"}, {"op":"check","id","checked":true}, {"op":"edit","id","text"}, {"op":"delete","id"}, {"op":"restore","id"} (undoes a delete made in the last day; ids too old for that come back as gone: []), {"op":"aisle","id","aisle"}, {"op":"order","ids":[…]}, {"op":"removeRecipe","recipeId"} (takes back just what that recipe added)'],
 	['GET', '/api/pantry', 'Pantry items'],
 	['POST', '/api/pantry', 'Add to the pantry: {"food", "quantity", "unit", "location", "expiresOn"}'],
 	['GET', '/api/pantry/usage/{slug}', 'Which of a recipe\'s ingredients the pantry covers, with the amount to take off. ?scale=2'],

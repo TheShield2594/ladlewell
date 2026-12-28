@@ -1258,7 +1258,6 @@
 	"That didn’t go through. Check your connection and try again; what you entered is still here.": "Nem sikerült elküldeni. Ellenőrizd a kapcsolatot, és próbáld újra; amit beírtál, még itt van.",
 	"The backup couldn’t be made: {message}": "A biztonsági mentés nem készült el: {message}",
 	"Leave without saving? What you typed will be lost.": "Kilépsz mentés nélkül? Amit beírtál, elvész.",
-	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Valaki más mentette ezt a receptet, miközben szerkesztetted. Ha újra mented, a te változatod lép az övé helyébe.",
 	"Save anyway": "Mentés mindenképp",
 	"Open their version": "A másik változat megnyitása",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Egy bevásárlólista néhány módosítását nem sikerült menteni. Lehet, hogy a listát törölték.",
@@ -1271,5 +1270,19 @@
 	"{site} meal plan": "{site}: étrend",
 	"Ready in {n} min": "{n} perc alatt kész",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "A PDF-ből kimarad néhány betű, mert a betűtípusa nem tartalmazza őket.",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Az export a recepteket fotókkal és mellékletekkel, a naplókat, az étkezési tervet, a bevásárlólistákat, a kamrát és a szakácskönyveket viszi át egy másik szerverre. A kukában lévő receptek, az alapanyagok és mértékegységek adatai, az étkezési terv szabályai, a megosztási linkek és mások értékelései kimaradnak; a biztonsági mentés mindent megőriz."
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "Az export a recepteket fotókkal és mellékletekkel, a naplókat, az étkezési tervet, a bevásárlólistákat, a kamrát és a szakácskönyveket viszi át egy másik szerverre. A kukában lévő receptek, az alapanyagok és mértékegységek adatai, az étkezési terv szabályai, a megosztási linkek és mások értékelései kimaradnak; a biztonsági mentés mindent megőriz.",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours; theirs stays in the recipe’s edit history.": "Valaki más mentette ezt a receptet, miközben szerkesztetted. Ha újra mented, a te változatod lép az övé helyébe. Az övé megmarad a recept szerkesztési előzményeiben.",
+	"Edit history": "Szerkesztési előzmények",
+	"That version isn’t kept any more.": "Ez a változat már nincs meg.",
+	"Details": "Részletek",
+	"The last {n} versions of this recipe are kept. Restoring one counts as an edit too, so you can go back again. Settings, ratings, the journal and attachments stay as they are.": "A recept utolsó {n} változata marad meg. A visszaállítás is szerkesztésnek számít, így vissza is léphetsz. A beállítások, az értékelések, a napló és a mellékletek változatlanok maradnak.",
+	"Before the edit by {name} on {date}": "{name} szerkesztése előtt ({date})",
+	"Before the edit on {date}": "A szerkesztés előtt ({date})",
+	"Different from now: {what}": "Eltér a mostanitól: {what}",
+	"Show this version": "Változat megjelenítése",
+	"No earlier versions yet. Each time this recipe is edited, the version before the edit is kept here.": "Még nincsenek korábbi változatok. A recept minden szerkesztésekor az előző változat ide kerül.",
+	"A restore couldn’t be applied, so nothing was changed: {message}": "Egy visszaállítást nem sikerült alkalmazni, ezért semmi sem változott: {message}",
+	"Dismiss": "Elvetés",
+	"The last backup failed on {date}: {message}": "Az utolsó biztonsági mentés nem sikerült ({date}): {message}",
+	"What failed last time": "Ami legutóbb nem sikerült"
 }

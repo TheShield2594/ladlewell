@@ -1,7 +1,7 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { applyPendingRestore } from './restore';
+import { applyPendingRestore, copyBeforeUpgrade } from './restore';
 import { termSlug } from '$lib/format';
 
 export const DATA_DIR = process.env.LADLEWELL_DATA ?? join(process.cwd(), 'data');
@@ -419,6 +419,31 @@ export const MIGRATIONS: Migration[] = [
 	{ run: respellTermSlugs },
 	/* 24: a column nothing ever read */ `
 	ALTER TABLE shopping_list_recipes DROP COLUMN added_at;
+	`,
+	/* 25: each time a recipe goes on a list gets a number that's never used again, so Undo knows which one a deleted
+	   item belonged to and where that recipe was in the list, see shopping.ts */ `
+	CREATE TABLE list_recipes_new (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		list_id TEXT NOT NULL REFERENCES shopping_lists(id) ON DELETE CASCADE,
+		recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+		scale REAL NOT NULL DEFAULT 1,
+		UNIQUE (list_id, recipe_id)
+	);
+	INSERT INTO list_recipes_new (list_id, recipe_id, scale) SELECT list_id, recipe_id, scale FROM shopping_list_recipes ORDER BY rowid;
+	DROP TABLE shopping_list_recipes;
+	ALTER TABLE list_recipes_new RENAME TO shopping_list_recipes;
+	`,
+	/* 26: what a recipe was before each of its last edits (JSON) and the photo it had, see recipe-history.ts */ `
+	CREATE TABLE recipe_versions (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+		data TEXT NOT NULL,
+		image TEXT,
+		edited_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+		edited_at TEXT NOT NULL DEFAULT (datetime('now'))
+	);
+	CREATE INDEX recipe_versions_recipe ON recipe_versions(recipe_id, id);
+	CREATE INDEX recipe_versions_image ON recipe_versions(image) WHERE image IS NOT NULL;
 	`
 ];
 
@@ -539,10 +564,30 @@ export function applyMigration(db: DatabaseSync, m: Migration) {
 
 function open() {
 	const file = process.env.LADLEWELL_DB ?? join(DATA_DIR, 'ladlewell.db');
-	applyPendingRestore(DATA_DIR, file);
+	const restore = applyPendingRestore(DATA_DIR, file, MIGRATIONS.length);
+	const db = openDatabase(file, join(DATA_DIR, 'backups'));
+	// Shown in Settings → Backups, see jobs.ts. A backup may hold an old note of its own.
+	if (restore.failed) db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('site:failed.restore', ?)").run(JSON.stringify({ at: new Date().toISOString(), message: restore.failed }));
+	else if (restore.restored) db.exec("DELETE FROM settings WHERE key = 'site:failed.restore'");
+	return db;
+}
+
+/**
+ * Open a database and bring it up to this version, after putting a copy of it in `copies`. One that a newer version
+ * has already changed is refused: this one could misread it, or lose what it doesn't know about.
+ */
+export function openDatabase(file: string, copies: string): DatabaseSync {
 	const db = new DatabaseSync(file);
-	db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
 	const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+	if (version > MIGRATIONS.length) {
+		db.close();
+		throw new Error(`${file} was last used by a newer version of Ladlewell (its data is at version ${version}, this one knows up to ${MIGRATIONS.length}). Nothing was changed. Run that version or a later one, or go back to a copy from before the upgrade: see “Run it” in the README.`);
+	}
+	db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+	if (version > 0 && version < MIGRATIONS.length) {
+		const name = copyBeforeUpgrade(db, version, copies);
+		console.log(`[ladlewell] upgrading the database; as it was, it's in backups/${name}`);
+	}
 	for (let v = version; v < MIGRATIONS.length; v++) {
 		db.exec('BEGIN');
 		try {

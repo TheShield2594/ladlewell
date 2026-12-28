@@ -1258,7 +1258,6 @@
 	"That didn’t go through. Check your connection and try again; what you entered is still here.": "未能提交。请检查网络连接后重试；你输入的内容仍在这里。",
 	"The backup couldn’t be made: {message}": "无法创建备份：{message}",
 	"Leave without saving? What you typed will be lost.": "不保存就离开吗？你输入的内容将会丢失。",
-	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "在你编辑期间，其他人保存了这道食谱。再次保存会用你的版本替换对方的版本。",
 	"Save anyway": "仍然保存",
 	"Open their version": "打开对方的版本",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "购物清单的部分更改无法保存。该清单可能已被删除。",
@@ -1271,5 +1270,19 @@
 	"{site} meal plan": "{site} 膳食计划",
 	"Ready in {n} min": "{n} 分钟即可完成",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "PDF 会缺少部分文字，因为其字体不包含这些字符。",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "导出会把带照片和附件的食谱、日记、膳食计划、购物清单、食材库和食谱集带到另一台服务器。回收站中的食谱、食材和单位的记录、膳食计划规则、分享链接以及其他人的评分不会包含在内；备份会保留全部内容。"
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "导出会把带照片和附件的食谱、日记、膳食计划、购物清单、食材库和食谱集带到另一台服务器。回收站中的食谱、食材和单位的记录、膳食计划规则、分享链接以及其他人的评分不会包含在内；备份会保留全部内容。",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours; theirs stays in the recipe’s edit history.": "在你编辑期间，其他人保存了这道食谱。再次保存会用你的版本替换对方的版本。对方的版本会保留在食谱的编辑历史中。",
+	"Edit history": "编辑历史",
+	"That version isn’t kept any more.": "该版本已不再保留。",
+	"Details": "详细信息",
+	"The last {n} versions of this recipe are kept. Restoring one counts as an edit too, so you can go back again. Settings, ratings, the journal and attachments stay as they are.": "保留此食谱最近的 {n} 个版本。恢复也算一次编辑，因此还可以再改回来。设置、评分、日记和附件保持不变。",
+	"Before the edit by {name} on {date}": "{name} 于 {date} 编辑之前",
+	"Before the edit on {date}": "{date} 编辑之前",
+	"Different from now: {what}": "与现在不同：{what}",
+	"Show this version": "显示此版本",
+	"No earlier versions yet. Each time this recipe is edited, the version before the edit is kept here.": "还没有更早的版本。每次编辑此食谱时，编辑前的版本都会保存在这里。",
+	"A restore couldn’t be applied, so nothing was changed: {message}": "无法应用恢复，因此未做任何更改：{message}",
+	"Dismiss": "忽略",
+	"The last backup failed on {date}: {message}": "上次备份于 {date} 失败：{message}",
+	"What failed last time": "上次失败的项目"
 }

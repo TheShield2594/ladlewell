@@ -8,9 +8,9 @@ import { strToU8, unzipSync, zipSync } from 'fflate';
 const dir = mkdtempSync(join(tmpdir(), 'ladlewell-test-'));
 process.env.LADLEWELL_DATA = dir;
 process.env.LADLEWELL_DB = join(dir, 'ladlewell.db');
-const { IMAGE_DIR, db, run } = await import('./db');
+const { IMAGE_DIR, MIGRATIONS, db, run } = await import('./db');
 const { BACKUP_DIR, backupRunning, createBackup, lastBackupAt, listBackups, restorePending, stageRestore } = await import('./backups');
-const { applyPendingRestore, RESTORE_FILE } = await import('./restore');
+const { applyPendingRestore, FAILED_FILE, RESTORE_FILE } = await import('./restore');
 const { exportAll } = await import('./export');
 const { saveRecipe } = await import('./recipes');
 const { openFile } = await import('./importers');
@@ -111,7 +111,7 @@ describe('backups', () => {
 			writeFileSync(join(target, RESTORE_FILE), readFileSync(join(dir, RESTORE_FILE)));
 			mkdirSync(join(target, 'images'));
 			writeFileSync(join(target, 'images', 'old.jpg'), 'old');
-			applyPendingRestore(target, join(target, 'ladlewell.db'));
+			expect(applyPendingRestore(target, join(target, 'ladlewell.db'), MIGRATIONS.length)).toEqual({ restored: true });
 			expect(readdirSync(join(target, 'images'))).toHaveLength(30);
 			expect([...readFileSync(join(target, 'images', 'photo-9.jpg'))]).toEqual([...photo(9)]);
 			expect(existsSync(join(target, RESTORE_FILE))).toBe(false);
@@ -129,6 +129,68 @@ describe('backups', () => {
 		expect(await stageRestore(stream(zipSync({ 'ladlewell.json': strToU8('{}') })))).toMatch(/no ladlewell\.db/);
 		expect(restorePending()).toBe(false);
 		expect(readdirSync(dir).filter((f) => f.startsWith('.restore-'))).toEqual([]);
+	});
+
+	it('whose database can’t be used are turned down, and nothing is left over', async () => {
+		const made = (sql: string) => {
+			const file = join(dir, 'made.db');
+			rmSync(file, { force: true });
+			const d = new DatabaseSync(file);
+			d.exec(sql);
+			d.close();
+			return readFileSync(file);
+		};
+		const good = unzipSync(readFileSync(join(BACKUP_DIR, listBackups()[0].name)))['ladlewell.db'];
+		const torn = good.slice();
+		torn.fill(0xff, 4096, torn.length - 4096);
+		const tables = 'CREATE TABLE users (id); CREATE TABLE recipes (id); CREATE TABLE settings (key);';
+		for (const [bytes, says] of [
+			[strToU8('SQLite format 3 and then nothing'), /damaged/], [torn, /damaged/], [good.slice(0, 20_000), /damaged/],
+			[made('CREATE TABLE other (id); PRAGMA user_version = 5'), /isn’t Ladlewell’s/],
+			[made(`${tables} PRAGMA user_version = ${MIGRATIONS.length + 1}`), /newer version/]
+		] as const) expect(await stageRestore(stream(zipSync({ 'ladlewell.db': bytes })))).toMatch(says);
+		expect(restorePending()).toBe(false);
+		rmSync(join(dir, 'made.db'));
+		expect(readdirSync(dir).filter((f) => f.startsWith('.restore-'))).toEqual([]);
+	});
+
+	/** A data folder with something in it, and a zip waiting to be restored. */
+	const waiting = (zip: Uint8Array) => {
+		const target = mkdtempSync(join(tmpdir(), 'ladlewell-restore-'));
+		mkdirSync(join(target, 'images'));
+		writeFileSync(join(target, 'images', 'mine.jpg'), 'mine');
+		writeFileSync(join(target, 'ladlewell.db'), 'my data');
+		writeFileSync(join(target, RESTORE_FILE), zip);
+		return target;
+	};
+
+	it('that can’t be applied leave the data as it was, and don’t stop the next start', () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		for (const zip of [strToU8('not a zip'), zipSync({ 'images/a.jpg': photo(1) }), zipSync({ 'ladlewell.db': strToU8('SQLite format 3 no'), 'images/a.jpg': photo(1) })]) {
+			const target = waiting(zip);
+			const db = join(target, 'ladlewell.db');
+			expect(applyPendingRestore(target, db, MIGRATIONS.length)).toEqual({ restored: false, failed: expect.any(String) });
+			expect(readdirSync(target).sort()).toEqual(['images', 'ladlewell.db', FAILED_FILE].sort());
+			expect([readFileSync(db, 'utf8'), readdirSync(join(target, 'images'))]).toEqual(['my data', ['mine.jpg']]);
+			expect(applyPendingRestore(target, db, MIGRATIONS.length)).toEqual({ restored: false });
+			rmSync(target, { recursive: true });
+		}
+		error.mockRestore();
+	});
+
+	it('that were interrupted while going in place are finished at the next start', () => {
+		const files = unzipSync(readFileSync(join(BACKUP_DIR, listBackups()[0].name)));
+		const target = waiting(zipSync(files, { level: 0 }));
+		// Unpacked, and the photos already moved: the database is still the old one.
+		const rest = join(target, '.restore-unpacked');
+		mkdirSync(rest);
+		writeFileSync(join(rest, 'ladlewell.db'), files['ladlewell.db']);
+		writeFileSync(join(target, 'images', 'new.jpg'), 'new');
+		expect(applyPendingRestore(target, join(target, 'ladlewell.db'), MIGRATIONS.length)).toEqual({ restored: true });
+		expect(readdirSync(target).sort()).toEqual(['images', 'ladlewell.db']);
+		expect(Buffer.compare(readFileSync(join(target, 'ladlewell.db')), Buffer.from(files['ladlewell.db']))).toBe(0);
+		expect(existsSync(join(target, 'images', 'new.jpg'))).toBe(true);
+		rmSync(target, { recursive: true });
 	});
 });
 

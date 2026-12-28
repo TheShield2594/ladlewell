@@ -1258,7 +1258,6 @@
 	"That didn’t go through. Check your connection and try again; what you entered is still here.": "送信できませんでした。接続を確認して、もう一度お試しください。入力した内容はそのまま残っています。",
 	"The backup couldn’t be made: {message}": "バックアップを作成できませんでした：{message}",
 	"Leave without saving? What you typed will be lost.": "保存せずに移動しますか？入力した内容は失われます。",
-	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "編集中に、ほかの人がこのレシピを保存しました。もう一度保存すると、相手の内容があなたの内容に置き換わります。",
 	"Save anyway": "それでも保存",
 	"Open their version": "相手の内容を開く",
 	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "買い物リストの一部の変更を保存できませんでした。リストが削除された可能性があります。",
@@ -1271,5 +1270,19 @@
 	"{site} meal plan": "{site} の献立",
 	"Ready in {n} min": "{n} 分で完成",
 	"The PDF will leave out some letters, because its font doesn’t have them.": "PDF のフォントに含まれない文字は、PDF に表示されません。",
-	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "エクスポートでは、写真と添付ファイル付きのレシピ、日記、献立、買い物リスト、パントリー、料理本を別のサーバーに移せます。ゴミ箱のレシピ、食材と単位の登録情報、献立のルール、共有リンク、ほかの人の評価は含まれません。すべてを残すにはバックアップを使ってください。"
+	"The export takes recipes with photos and attachments, journals, the meal plan, shopping lists, pantry and cookbooks to another server. Recipes in the trash, food and unit records, meal plan rules, share links and other people’s ratings stay behind; a backup keeps everything.": "エクスポートでは、写真と添付ファイル付きのレシピ、日記、献立、買い物リスト、パントリー、料理本を別のサーバーに移せます。ゴミ箱のレシピ、食材と単位の登録情報、献立のルール、共有リンク、ほかの人の評価は含まれません。すべてを残すにはバックアップを使ってください。",
+	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours; theirs stays in the recipe’s edit history.": "編集中に、ほかの人がこのレシピを保存しました。もう一度保存すると、相手の内容があなたの内容に置き換わります。相手の版はレシピの編集履歴に残ります。",
+	"Edit history": "編集履歴",
+	"That version isn’t kept any more.": "その版はもう保存されていません。",
+	"Details": "詳細",
+	"The last {n} versions of this recipe are kept. Restoring one counts as an edit too, so you can go back again. Settings, ratings, the journal and attachments stay as they are.": "このレシピの直近{n}件の版を保存しています。復元も編集として記録されるので、また元に戻せます。設定、評価、日記、添付ファイルは変わりません。",
+	"Before the edit by {name} on {date}": "{name}さんによる編集前（{date}）",
+	"Before the edit on {date}": "編集前（{date}）",
+	"Different from now: {what}": "現在との違い：{what}",
+	"Show this version": "この版を表示",
+	"No earlier versions yet. Each time this recipe is edited, the version before the edit is kept here.": "以前の版はまだありません。このレシピを編集するたびに、編集前の版がここに保存されます。",
+	"A restore couldn’t be applied, so nothing was changed: {message}": "復元を適用できなかったため、何も変更されていません：{message}",
+	"Dismiss": "閉じる",
+	"The last backup failed on {date}: {message}": "前回のバックアップは{date}に失敗しました：{message}",
+	"What failed last time": "前回失敗したもの"
 }
