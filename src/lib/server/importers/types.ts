@@ -4,6 +4,8 @@ import type { Meal, RecipeDraft } from '$lib/types';
 export interface ImportedRecipe {
 	/** Stable id in the source app, used to skip or update on re-import. */
 	externalId: string;
+	/** Ids earlier versions of an importer (or an earlier file) may have saved this recipe under. They only count together with its name. */
+	formerIds?: string[];
 	slug?: string | null;
 	draft: RecipeDraft;
 	/** Bytes, or a function fetching them lazily so huge libraries don't sit in memory. */

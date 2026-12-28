@@ -104,8 +104,13 @@ function byRecord(used: { name: string; recipe_id: string | null; uses: number }
 	return new Map([...m].map(([k, v]) => [k, { name: v.name, recipes: v.ids.size, uses: v.uses }]));
 }
 
-/** Every food in use or with a record, with its record's details. */
-export function foods() {
+export const FOODS_PER_PAGE = 100;
+
+/**
+ * Foods in use or with a record, with its record's details, a page at a time: those whose name, plural or another
+ * name has `q` in it.
+ */
+export function foods({ q = '', page = 1 }: { q?: string; page?: number } = {}) {
 	const used = all<{ name: string; recipe_id: string | null; uses: number }>(
 		`WITH f AS (
 			SELECT food, recipe_id FROM recipe_ingredients WHERE food IS NOT NULL
@@ -121,8 +126,18 @@ export function foods() {
 	});
 	for (const u of byKey.values())
 		out.push({ name: u.name, ...EMPTY_FOOD, recipes: u.recipes, uses: u.uses, record: false });
-	// What each food counts as, whether its record says or it's worked out from the name.
-	return out.map((f) => ({ ...f, profile: foodProfile(f.name) })).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+	const wanted = q.trim().toLowerCase();
+	const found = out
+		.filter((f) => !wanted || [f.name, f.plural, ...f.aliases].some((n) => n?.toLowerCase().includes(wanted)))
+		.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+	const pages = Math.max(1, Math.ceil(found.length / FOODS_PER_PAGE));
+	const at = Math.min(pages, Math.max(1, Math.floor(page) || 1));
+	return {
+		page: at,
+		pages,
+		// What each food counts as, whether its record says or it's worked out from the name.
+		items: found.slice((at - 1) * FOODS_PER_PAGE, at * FOODS_PER_PAGE).map((f) => ({ ...f, profile: foodProfile(f.name) }))
+	};
 }
 
 export function units() {

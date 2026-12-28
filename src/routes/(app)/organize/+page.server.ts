@@ -19,10 +19,15 @@ const KIND: Record<string, TermKind> = { categories: 'category', tags: 'tag', to
 
 export const load = ({ url, locals }) => {
 	const tab = (TABS as readonly string[]).includes(url.searchParams.get('tab') ?? '') ? url.searchParams.get('tab')! : 'categories';
+	const q = url.searchParams.get('q') ?? '';
+	const found = tab === 'foods' ? foods({ q, page: Number(url.searchParams.get('page')) }) : null;
 	return {
 		tab,
+		q,
 		terms: KIND[tab] ? termsWithCounts(KIND[tab]) : [],
-		foods: tab === 'foods' ? foods() : [],
+		foods: found?.items ?? [],
+		page: found?.page ?? 1,
+		pages: found?.pages ?? 1,
 		units: tab === 'units' ? units() : [],
 		labels: labels(),
 		aisles: [...new Set([...builtinAisles(), ...aisleNames()])],

@@ -1260,5 +1260,7 @@
 	"Leave without saving? What you typed will be lost.": "Lämna utan att spara? Det du har skrivit går förlorat.",
 	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Någon annan sparade receptet medan du redigerade det. Om du sparar igen ersätter din version den andra.",
 	"Save anyway": "Spara ändå",
-	"Open their version": "Öppna den andra versionen"
+	"Open their version": "Öppna den andra versionen",
+	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Vissa ändringar i en inköpslista kunde inte sparas. Den kan ha tagits bort.",
+	"Couldn’t copy. The link is {url}": "Det gick inte att kopiera. Länken är {url}"
 }

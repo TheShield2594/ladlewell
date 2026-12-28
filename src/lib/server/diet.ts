@@ -1,5 +1,5 @@
 import { all, get, run, tx } from './db';
-import { foodRecord, foodsVersion } from './foods';
+import { foodRecord, foodsChanged, foodsRefreshed, foodsVersion, key } from './foods';
 import { nutrientsPerServing } from '$lib/costing';
 import { recipeEstimate } from './costing';
 import { combineProfiles, guessFood, isAllergen, isDiet, recognised, type DietProfile } from '$lib/diet';
@@ -7,8 +7,8 @@ import { combineProfiles, guessFood, isAllergen, isDiet, recognised, type DietPr
 /**
  * Each recipe keeps the allergens and diet of its ingredients (recipes.allergens, recipes.diet) and its
  * nutrition per serving (recipes.nutrients) so the library can filter by them. They're refreshed when a
- * recipe is saved, and all at once when food records change (which can change any recipe's) or on the first
- * use after a start.
+ * recipe is saved, when a record of one of its foods changes, and all at once on the first use after a start or
+ * when units change.
  */
 
 /**
@@ -126,26 +126,32 @@ let refreshedAt = -1;
 /** Refresh one recipe's stored profile (after its ingredients changed), and the recipes that use it. */
 export function refreshProfile(recipeId: string) {
 	ensureProfiles();
-	tx(() => {
-		const done = new Set<string>();
-		const queue = [recipeId];
-		while (queue.length) {
-			const id = queue.shift()!;
-			if (done.has(id)) continue;
-			done.add(id);
-			store(id);
-			for (const { recipe_id } of all<{ recipe_id: string }>('SELECT DISTINCT recipe_id FROM recipe_ingredients WHERE ref_recipe_id = ?', id)) queue.push(recipe_id);
-		}
-	});
+	tx(() => withParents([recipeId]).forEach(store));
 }
 
-/** Refresh every recipe's stored profile if food records changed since the last time (or this is the first use). */
+/** These recipes, the ones that use them, the ones that use those, and so on. */
+function withParents(ids: Iterable<string>): Set<string> {
+	const found = new Set(ids);
+	// A set hands out what's added to it while it's being gone through.
+	for (const id of found)
+		for (const { recipe_id } of all<{ recipe_id: string }>('SELECT DISTINCT recipe_id FROM recipe_ingredients WHERE ref_recipe_id = ?', id)) found.add(recipe_id);
+	return found;
+}
+
+/** The recipes with a line that names one of these foods, read as `compute` reads it. */
+const recipesNaming = (foods: ReadonlySet<string>) =>
+	all<Line & { recipe_id: string }>('SELECT DISTINCT recipe_id, food, original_text FROM recipe_ingredients')
+		.filter((l) => foods.has(key(l.food?.trim() || l.original_text || '')))
+		.map((l) => l.recipe_id);
+
+/** Refresh the stored profiles of the recipes whose foods changed since the last time (all of them on the first use). */
 export function ensureProfiles() {
 	if (refreshedAt === foodsVersion) return;
 	const version = foodsVersion;
-	tx(() => {
-		for (const { id } of all<{ id: string }>('SELECT id FROM recipes')) store(id);
-	});
+	const changed = foodsChanged();
+	if (!changed) tx(() => all<{ id: string }>('SELECT id FROM recipes').forEach(({ id }) => store(id)));
+	else if (changed.size) tx(() => withParents(recipesNaming(changed)).forEach(store));
+	foodsRefreshed();
 	// Only once it worked: a failed refresh is tried again next time.
 	refreshedAt = version;
 }

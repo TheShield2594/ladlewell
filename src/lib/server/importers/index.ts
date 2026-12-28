@@ -7,6 +7,7 @@ import { emit } from '../webhooks';
 import { createList } from '../shopping';
 import { refreshProfile } from '../diet';
 import { invalidate as invalidateFoods } from '../foods';
+import { likeness } from './identity';
 import { isFailure, type ImportBundle, type ImportOptions, type ImportedRecipe } from './types';
 import { isZip, isGzip, json, text, unzip, type Files } from './zip';
 import { isMealieBackup, looksLikeMealieRecipe, mealieBackup, mealieExport, mealieJson } from './mealie';
@@ -205,6 +206,10 @@ export interface PersistContext {
 	source: string;
 	userId: string;
 	duplicates: ImportOptions['duplicates'];
+	/** The recipes this run has saved or found so far, and the id of the item each was for. None is taken for another item that once shared its id. */
+	seen?: Map<string, string>;
+	/** Items that only the name ties to a recipe here, as it does others: none of them is taken for it. */
+	unsure?: Set<string>;
 }
 
 export interface Persisted {
@@ -223,15 +228,29 @@ function mayUpdate(recipeId: string, userId: string): boolean {
 	return !!r && !!u && canEdit(r, { id: userId, isAdmin: !!u.is_admin, householdId: u.household_id });
 }
 
+/** The recipe an item is already here as, if any; `sure` is false when only its name and page say so. */
+function findKnown(item: ImportedRecipe, ctx: PersistContext): { id: string; sure: boolean } | undefined {
+	// Only a recipe the importer's household may see counts as already here: another library's copy is left alone.
+	const v = recipeWhere({ visibleTo: householdOf(ctx.userId) });
+	const from = ctx.source.split('-')[0] + '%';
+	const exact = get<{ id: string }>(`SELECT r.id FROM recipes r WHERE r.import_source LIKE ? AND r.external_id = ? AND ${v.sql}`, from, item.externalId, ...v.params);
+	if (exact) return { id: exact.id, sure: true };
+	if (!item.formerIds?.length) return undefined;
+	// An older id may have been shared, so the name has to fit too (the id may be the name, before it was changed here).
+	const older = all<{ id: string }>(
+		`SELECT r.id FROM recipes r WHERE r.import_source LIKE ? AND r.external_id IN (${item.formerIds.map(() => '?').join(',')}) AND (r.name = ? COLLATE NOCASE OR r.external_id = ?) AND ${v.sql} ORDER BY r.created_at, r.rowid`,
+		from, ...item.formerIds, item.draft.name, item.draft.name, ...v.params
+	).filter((r) => (ctx.seen?.get(r.id) ?? item.externalId) === item.externalId).map((r) => ({ id: r.id, like: likeness(item.draft, getRecipe(r.id)!) }));
+	const best = older.find((r) => r.like === 'same') ?? (ctx.unsure?.has(item.externalId) ? undefined : older.find((r) => r.like === 'maybe'));
+	return best && { id: best.id, sure: best.like === 'same' };
+}
+
 /**
  * Save one imported recipe with its photo, the importer's rating and favorite, and its journal, all or nothing.
  * The photo is fetched first, so a slow or failing download leaves nothing half written.
  */
 export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistContext): Promise<Persisted> {
-	// Only a recipe the importer's household may see counts as already here: another library's copy is left alone.
-	const v = recipeWhere({ visibleTo: householdOf(ctx.userId) });
-	const find = () =>
-		get<{ id: string }>(`SELECT r.id FROM recipes r WHERE r.import_source LIKE ? AND r.external_id = ? AND ${v.sql}`, ctx.source.split('-')[0] + '%', item.externalId, ...v.params);
+	const find = () => findKnown(item, ctx);
 	const known = find();
 	if (known && ctx.duplicates === 'skip') return { id: known.id, outcome: 'skipped', image: false };
 	if (known && ctx.duplicates === 'update' && !mayUpdate(known.id, ctx.userId)) return { id: known.id, outcome: 'skipped', image: false, locked: true };
@@ -248,6 +267,7 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 			// Most apps have no cooking temperature: one added here stays unless the import brings its own.
 			const draft = updating && item.draft.cookTemp === undefined ? { ...item.draft, cookTemp: getRecipe(existing.id)?.cookTemp } : item.draft;
 			const { id } = saveRecipe(draft, { id: updating ? existing.id : undefined, userId: ctx.userId, importSource: ctx.source, externalId: item.externalId, slug: item.slug });
+			if (updating) run('UPDATE recipes SET external_id = ? WHERE id = ?', item.externalId, id);
 			if (item.rating || item.favorite) setUserRecipe(ctx.userId, id, { rating: item.rating || undefined, favorite: item.favorite || undefined });
 			if (item.journal?.length) {
 				// Only what this person's earlier import brought is replaced; what people wrote here stays.
@@ -279,21 +299,13 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 	const idMap = new Map<string, string>(); // external id → our id
 	const pendingRefs: { rid: string; pos: number; key: string; food: string | null; text: string | null }[] = []; // sub-recipes that may be imported later in the same run
 	for (const w of bundle.warnings ?? []) log(importId, `· ${w}`);
-	const ctx: PersistContext = { source: bundle.source, userId, duplicates: options.duplicates };
+	const ctx: PersistContext = { source: bundle.source, userId, duplicates: options.duplicates, seen: new Map(), unsure: new Set() };
 
-	let n = 0;
-	for await (const item of bundle.recipes) {
-		n++;
-		// Saving is synchronous, so each recipe lets the requests that arrived meanwhile go first.
-		await nextTurn();
-		if (isFailure(item)) {
-			p.failed++;
-			log(importId, `✕ ${item.failed}`);
-			continue;
-		}
+	const persist = async (item: ImportedRecipe) => {
 		try {
 			const saved = await persistImportedRecipe(item, ctx);
 			idMap.set(item.externalId, saved.id);
+			ctx.seen!.set(saved.id, item.externalId);
 			p[saved.outcome]++;
 			if (saved.image) p.images++;
 			if (saved.locked) log(importId, `· ${item.draft.name}: locked, so it was left as it is`);
@@ -308,7 +320,31 @@ export async function applyBundle(importId: string, bundle: ImportBundle, userId
 			p.failed++;
 			log(importId, `✕ ${item.draft?.name ?? item.externalId}: ${(e as Error).message}`);
 		}
+	};
+
+	// Recipes that may be an edited version of one here wait until those that surely are have been matched.
+	const later: { item: ImportedRecipe; id: string }[] = [];
+	let n = 0;
+	for await (const item of bundle.recipes) {
+		n++;
+		// Saving is synchronous, so each recipe lets the requests that arrived meanwhile go first.
+		await nextTurn();
+		if (isFailure(item)) {
+			p.failed++;
+			log(importId, `✕ ${item.failed}`);
+			continue;
+		}
+		const known = findKnown(item, ctx);
+		if (known && !known.sure) later.push({ item, id: known.id });
+		else await persist(item);
 		if (n % 10 === 0) save(importId, p);
+	}
+	const wanted = new Map<string, Set<string>>();
+	for (const { item, id } of later) wanted.set(id, (wanted.get(id) ?? new Set()).add(item.externalId));
+	for (const { item, id } of later) if (wanted.get(id)!.size > 1) ctx.unsure!.add(item.externalId);
+	for (const { item } of later) {
+		await nextTurn();
+		await persist(item);
 	}
 	const visible = recipeWhere({ visibleTo: householdOf(userId) });
 	for (const [rid, refs] of Map.groupBy(pendingRefs, (r) => r.rid)) {

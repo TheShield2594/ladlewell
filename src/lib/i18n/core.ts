@@ -25,9 +25,6 @@ import type { Params } from './catalog';
 const catalogs: Record<string, Record<string, string>> = { de, es, fr, it, nl, pt, pl, sv, da, nb, cs, hu, uk, ja, zh };
 setServerCatalogs(catalogs);
 
-/** One locale's catalog, as the root layout ships it in `page.data`. English: none — the key is the text. */
-export const catalogFor = (locale: string | null | undefined): Record<string, string> => (locale && catalogs[locale]) || {};
-
 export * from './catalog';
 
 /** `translate` bound to the locale of the request being handled: `const t = localT(locals)` in a load or action. */

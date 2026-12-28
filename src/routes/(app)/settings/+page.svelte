@@ -6,6 +6,7 @@
 	import AvatarEditor from '$lib/components/AvatarEditor.svelte';
 	import { LOCALES, t, locale } from '$lib/i18n';
 	import { onMount } from 'svelte';
+	import { copyText } from '$lib/plain-http';
 	import { pwa, offlineStorage, clearOffline } from '$lib/pwa.svelte';
 	let { data, form } = $props();
 	// Opens this server's import with the page you're on; /r/new imports it at once (go=1).
@@ -69,7 +70,7 @@
 		{#if form?.recoveryCodes}
 			<p>{t('Two-step sign-in is on. Keep these recovery codes somewhere safe: each one signs you in once if you lose your phone. They are shown only now.')}</p>
 			<ol class="codes">{#each form.recoveryCodes as c (c)}<li><code>{c}</code></li>{/each}</ol>
-			<div class="row"><button class="btn sm" onclick={() => navigator.clipboard?.writeText(form.recoveryCodes.join('\n'))}><Icon name="link" size={16} /> {t('Copy codes')}</button></div>
+			<div class="row"><button class="btn sm" onclick={() => copyText(form.recoveryCodes.join('\n'))}><Icon name="link" size={16} /> {t('Copy codes')}</button></div>
 		{:else if form?.totpSetup}
 			<p class="muted">{t('Scan this with an authenticator app (such as 2FAS, Aegis, Google Authenticator or your password manager), then type the code it shows.')}</p>
 			<div class="setup">
@@ -126,7 +127,7 @@
 	<p class="muted">{t('On an iPhone or a computer, use this bookmarklet: drag the button to your bookmarks bar, or copy it and paste it as a bookmark’s address. Tap it on any recipe page.')}</p>
 	<div class="row">
 		<a class="btn sm" href={bookmarklet} onclick={(e) => e.preventDefault()} title={t('Drag me to your bookmarks bar')}><Icon name="plus" size={16} /> {t('Save to Ladlewell')}</a>
-		<button class="btn sm ghost" onclick={() => navigator.clipboard?.writeText(bookmarklet)}><Icon name="link" size={16} /> {t('Copy bookmarklet')}</button>
+		<button class="btn sm ghost" onclick={() => copyText(bookmarklet)}><Icon name="link" size={16} /> {t('Copy bookmarklet')}</button>
 	</div>
 </section>
 
@@ -136,7 +137,7 @@
 	{#if data.ical}
 		<div class="ok copy"><code>{icalUrl}</code></div>
 		<div class="row">
-			<button class="btn sm" onclick={() => navigator.clipboard?.writeText(icalUrl)}><Icon name="link" size={16} /> {t('Copy link')}</button>
+			<button class="btn sm" onclick={() => copyText(icalUrl)}><Icon name="link" size={16} /> {t('Copy link')}</button>
 			<form method="POST" action="?/ical" use:enhance><button class="btn sm ghost">{t('New link')}</button></form>
 			<form method="POST" action="?/icalOff" use:enhance><button class="btn sm ghost danger">{t('Turn off')}</button></form>
 		</div>

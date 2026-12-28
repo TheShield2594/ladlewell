@@ -8,6 +8,7 @@ A household's shopping lists collect ingredients from recipes (merged and groupe
 - `shop-list-view` shows items grouped by aisle with the recipe each came from.
 - `shop-tick` ticks an item into "In the basket" and back.
 - `shop-manual` adds a typed item such as `2 lemons`.
+- `shop-offline` keeps changes made without a connection on screen, also after leaving the list or reloading, and sends them from any page once it's back; changes to a list deleted meanwhile are given up with a message.
 - `shop-remove-recipe` takes a recipe off the list, removing only its amounts.
 
 ## How to get to it (user POV)
@@ -28,6 +29,7 @@ Preconditions:
 - **Tick.** Click `Got onion`; button `Put onion back` appears under `IN THE BASKET · 1`. Poll `api('/api/lists/<id>')` until the onion item has `checked: true`.
 - **Manual item.** Fill textbox `Add item` with `2 lemons`, press Enter; a `Got lemons` button appears; read back shows food `lemons`, quantity 2.
 - **Remove recipe.** Click `Take Verify Tomato Soup off this list` (confirm dialog is auto-accepted); recipe items disappear, `lemons` stays.
+- **Offline.** `offline-list.mjs`: status `Offline · <n> saved`, the queue in `localStorage` under `ladlewell:queue:<id>:<user id>`.
 - **Proof.** `shopping-from-recipe.mjs` covers add, view, read-back and tick: shots `01-recipe-page`, `05-list-with-items`, `07-onion-ticked`, JSON `06-list-stored`, `08-list-after-tick`.
 
 ## Gotchas

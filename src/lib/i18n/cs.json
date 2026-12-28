@@ -1260,5 +1260,7 @@
 	"Leave without saving? What you typed will be lost.": "Odejít bez uložení? Napsaný text se ztratí.",
 	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Někdo jiný tento recept uložil, zatímco ho upravuješ. Dalším uložením nahradíš jeho verzi svou.",
 	"Save anyway": "Přesto uložit",
-	"Open their version": "Otevřít druhou verzi"
+	"Open their version": "Otevřít druhou verzi",
+	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Některé změny nákupního seznamu se nepodařilo uložit. Možná byl smazán.",
+	"Couldn’t copy. The link is {url}": "Kopírování se nezdařilo. Odkaz je {url}"
 }

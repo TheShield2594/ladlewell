@@ -2,6 +2,7 @@
 	import Avatar from '$lib/components/Avatar.svelte';
 	import { enhance } from '$lib/enhance.svelte';
 	import { page } from '$app/state';
+	import { copyText as copy } from '$lib/plain-http';
 	import Icon from '$lib/components/Icon.svelte';
 	import RecipeSwitches from '$lib/components/RecipeSwitches.svelte';
 	import { t, tn, locale } from '$lib/i18n';
@@ -9,7 +10,6 @@
 	type F = { permissionsSaved?: string; unlocked?: string; resetToken?: string; resetFor?: string; resetMailed?: string; inviteToken?: string; invitedTo?: string; mailError?: string; memberError?: string; householdError?: string; preferencesSaved?: string; added?: { email: string; temp: string } };
 	const form = $derived(raw as F | null);
 	const link = (path: string) => `${page.url.origin}${path}`;
-	const copy = (s: string) => navigator.clipboard?.writeText(s);
 	const multi = $derived(data.admin && data.households.length > 1);
 	const PERMS = $derived([
 		{ key: 'invite', label: t('Invite people'), hint: t('Make invite links to this household') },

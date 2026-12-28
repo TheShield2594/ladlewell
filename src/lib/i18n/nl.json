@@ -1260,5 +1260,7 @@
 	"Leave without saving? What you typed will be lost.": "Weggaan zonder op te slaan? Wat je hebt getypt gaat verloren.",
 	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Iemand anders heeft dit recept opgeslagen terwijl jij het bewerkte. Als je opnieuw opslaat, vervangt jouw versie die van de ander.",
 	"Save anyway": "Toch opslaan",
-	"Open their version": "Andere versie openen"
+	"Open their version": "Andere versie openen",
+	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Sommige wijzigingen in een boodschappenlijst konden niet worden opgeslagen. Misschien is de lijst verwijderd.",
+	"Couldn’t copy. The link is {url}": "Kopiëren is niet gelukt. De link is {url}"
 }

@@ -1260,5 +1260,7 @@
 	"Leave without saving? What you typed will be lost.": "保存せずに移動しますか？入力した内容は失われます。",
 	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "編集中に、ほかの人がこのレシピを保存しました。もう一度保存すると、相手の内容があなたの内容に置き換わります。",
 	"Save anyway": "それでも保存",
-	"Open their version": "相手の内容を開く"
+	"Open their version": "相手の内容を開く",
+	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "買い物リストの一部の変更を保存できませんでした。リストが削除された可能性があります。",
+	"Couldn’t copy. The link is {url}": "コピーできませんでした。リンク: {url}"
 }

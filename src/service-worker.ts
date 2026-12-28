@@ -3,7 +3,7 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 import { build, files, version } from '$service-worker';
-import { cacheWrites, coversRequest, dataKey, dataSaver, isLegacyDataKey, isDataPath, savedAddress, OFFLINE_PAGE, CACHES } from '$lib/sw-cache';
+import { cacheWrites, coversRequest, dataKey, dataSaver, isLegacyDataKey, isDataPath, isWholeData, pagePath, savedAddress, OFFLINE_PAGE, CACHES } from '$lib/sw-cache';
 
 const currentGeneration = () => generation;
 /** Writes that a sign-out made stale are waited out before any saved copy is read. */
@@ -24,7 +24,10 @@ const SLOW_MS = 4000;
 
 // The front page's photos aren't part of the app, and every browser that installs apps reads WOFF2, so
 // neither is downloaded on install. Fonts ship both WOFF and WOFF2; precaching both doubled the font bytes.
-const PRECACHE = [...build.filter((f) => !f.endsWith('.woff')), ...files.filter((f) => !f.startsWith('/welcome/'))];
+// Neither are the translations: only a language this device uses is kept, when it's first asked for. One used before stays
+// until the next version: pages saved in it still need it.
+const CATALOGS = build.filter((f) => f.endsWith('.json'));
+const PRECACHE = [...build.filter((f) => !f.endsWith('.woff') && !f.endsWith('.json')), ...files.filter((f) => !f.startsWith('/welcome/'))];
 const PRECACHED = new Set(PRECACHE);
 
 sw.addEventListener('install', (e) => {
@@ -71,6 +74,10 @@ sw.addEventListener('fetch', (e) => {
 		e.respondWith(caches.match(req, { cacheName: SHELL }).then((hit) => hit ?? fetch(req)));
 		return;
 	}
+	if (CATALOGS.includes(p)) {
+		e.respondWith(catalog(req));
+		return;
+	}
 	// Recipe attachments (/r/…/assets/…), downloads and API calls always go to the server.
 	if (p.startsWith('/api/') || p.startsWith('/logout') || p.startsWith('/settings/backups/') || p.includes('/assets/') || p.startsWith('/ical/') || p.endsWith('/pdf')) return;
 	if (p.startsWith('/images/')) {
@@ -82,6 +89,16 @@ sw.addEventListener('fetch', (e) => {
 
 /** Photos never change, except an original served where a smaller version couldn't be made: that's asked for again after a day. */
 const expired = (res: Response) => !/immutable/i.test(res.headers.get('cache-control') ?? '') && Date.now() - Date.parse(res.headers.get('date') ?? '') > 86_400_000;
+
+/** A translation file, whose name changes with its content. */
+async function catalog(req: Request) {
+	const c = await caches.open(SHELL);
+	const hit = await c.match(req);
+	if (hit) return hit;
+	const res = await fetch(req);
+	if (res.ok) await c.put(req, res.clone());
+	return res;
+}
 
 async function cacheFirst(e: FetchEvent, req: Request) {
 	const c = await caches.open(IMAGES);
@@ -115,8 +132,10 @@ async function networkFirst(e: FetchEvent, req: Request, url: URL): Promise<Resp
 		await writes.settled();
 		return data ? savedData(cache, url) : cache.match(savedAddress(url).href, { ignoreVary: true });
 	};
-	// A slow answer with a saved copy at hand shows the copy; the answer still updates it for next time.
-	const slow = new Promise<Response | undefined>((ok) => setTimeout(async () => ok(await saved()), SLOW_MS));
+	// A slow answer with a saved copy at hand shows the copy; the answer still updates it for next time. Not when an
+	// open shopping list refreshes itself (asking for every part from its own address): it already shows something newer.
+	const refresh = /^\/lists\/./.test(url.pathname) && isWholeData(url) && !!req.referrer && new URL(req.referrer).pathname === pagePath(url);
+	const slow = refresh ? network : new Promise<Response | undefined>((ok) => setTimeout(async () => ok(await saved()), SLOW_MS));
 	e.waitUntil(network.then(() => {}, () => {}));
 	try {
 		return (await Promise.race([network, slow.then((hit) => hit ?? network)])) as Response;
@@ -186,7 +205,11 @@ async function saveOfflinePage(c: Cache) {
 	try {
 		// Same-origin credentials, so a sign-in proxy in front of the server lets it through.
 		const res = await fetch(OFFLINE_PAGE, { credentials: 'same-origin' });
-		if (res.ok && !res.redirected) await writes.put(c, OFFLINE_PAGE, res, gen);
+		if (!res.ok || res.redirected) return;
+		const html = await res.clone().text();
+		await writes.put(c, OFFLINE_PAGE, res, gen);
+		// It names the translations it needs, and so do the other pages saved in that language.
+		for (const f of CATALOGS) if (html.includes(f) && !(await c.match(f))) await c.add(f);
 	} catch {
 		/* keep the old one, if any */
 	}

@@ -1,10 +1,23 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { enhance } from '$lib/enhance.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { t, tn } from '$lib/i18n';
 	import { centerCurrent } from '$lib/center-current';
 	let { data, form } = $props();
-	let filter = $state('');
+	let filter = $state(untrack(() => data.q));
+	/** Foods are searched and paged on the server: a library can have thousands. The other tabs filter what's here. */
+	const foodsAt = (q: string, page: number) => `?${new URLSearchParams({ tab: 'foods', ...(q ? { q } : {}), ...(page > 1 ? { page: String(page) } : {}) })}`;
+	let searching: ReturnType<typeof setTimeout>;
+	function onFilter() {
+		clearTimeout(searching);
+		if (data.tab === 'foods') searching = setTimeout(() => goto(foodsAt(filter.trim(), 1), { keepFocus: true, noScroll: true, replaceState: true }), 220);
+	}
+	// A link, another tab, or Back: the box shows what the address says. A search still being typed isn't one.
+	afterNavigate(({ from, to, type }) => {
+		if (type === 'popstate' || type === 'link' || from?.url.searchParams.get('tab') !== to?.url.searchParams.get('tab')) { clearTimeout(searching); filter = data.q; }
+	});
 	let merging = $state<string | null>(null);
 	const tabs = $derived([
 		{ id: 'categories', label: t('Categories') },
@@ -46,7 +59,7 @@
 		<p class="muted">{t('Tidy what importing leaves behind. Rename to fix spelling; give two things the same name to merge them. Changes reach every recipe, list and the pantry.')}</p>
 	</div>
 	<nav class="subnav bleed" use:centerCurrent={data.tab}>{#each tabs as tab}<a href="?tab={tab.id}" class:on={data.tab === tab.id} aria-current={data.tab === tab.id ? 'page' : undefined} data-sveltekit-noscroll>{tab.label}</a>{/each}</nav>
-	<input class="input" bind:value={filter} placeholder={t('Filter…')} aria-label={t('Filter')} />
+	<input class="input" bind:value={filter} oninput={onFilter} placeholder={t('Filter…')} aria-label={t('Filter')} />
 	{#if form?.done}<p class="ok small" role="status">{form.done}</p>{/if}
 	{#if form?.error}<p class="err small" role="alert">{form.error}</p>{/if}
 	{#if !data.allowed}<p class="note small">{['categories', 'tags', 'tools'].includes(data.tab) ? t('You can look, but changing categories, tags and tools needs the Organize permission. Ask an admin or your household’s manager.') : t('You can look, but changing foods, units and aisles needs the Manage data permission. Ask an admin or your household’s manager.')}</p>{/if}
@@ -91,7 +104,7 @@
 		{#if data.tab === 'foods'}
 			<datalist id="aisles">{#each data.aisles as a}<option value={a}></option>{/each}</datalist>
 			<ul class="rows card pane">
-				{#each data.foods.filter((f) => match(f.name) || f.aliases.some(match) || match(f.plural ?? '')) as f (f.name)}
+				{#each data.foods as f (f.name)}
 					<li class="wrap">
 						<span class="swatch" style:background={colorOf(f.label)} aria-hidden="true"></span>
 						<form method="POST" action="?/renameText" use:enhance={keep} class="grow">
@@ -160,9 +173,16 @@
 						{/if}
 					</li>
 				{:else}
-					<li class="muted">{t('No foods yet.')}</li>
+					<li class="muted">{data.q ? t('Nothing found') : t('No foods yet.')}</li>
 				{/each}
 			</ul>
+			{#if data.pages > 1}
+				<nav class="row pager" aria-label={t('Foods')}>
+					{#if data.page > 1}<a class="btn sm" href={foodsAt(data.q, data.page - 1)}>{t('Previous')}</a>{/if}
+					<span class="small muted">{data.page} / {data.pages}</span>
+					{#if data.page < data.pages}<a class="btn sm" href={foodsAt(data.q, data.page + 1)}>{t('Next')}</a>{/if}
+				</nav>
+			{/if}
 		{:else if data.tab === 'units'}
 			<ul class="rows card pane">
 				{#each data.units.filter((u) => match(u.name) || u.aliases.some(match) || match(u.abbreviation ?? '')) as u (u.name)}
@@ -247,6 +267,7 @@
 	.swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--line); }
 	.color { width: 34px; height: 30px; padding: 0; border: 0; background: none; cursor: pointer; flex: none; }
 	.tiny { height: 22px; font-size: 12px; padding: 0 8px; }
+	.pager { gap: 12px; justify-content: center; }
 	.seed { gap: 8px; align-items: center; }
 	@media (max-width: 640px) { .details { grid-template-columns: 1fr; } }
 	@media (max-width: 640px) {

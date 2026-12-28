@@ -31,7 +31,7 @@ Each feature file: H1 title, one paragraph, then exactly `Sub-features`, `How to
 
 ## Features
 
-- [Shopping list](./shopping-list.md): recipe → list, merged aisles, ticking, manual items. Journey: `../journeys/shopping-from-recipe.mjs`.
+- [Shopping list](./shopping-list.md): recipe → list, merged aisles, ticking, manual items. Journeys: `../journeys/shopping-from-recipe.mjs`, `../journeys/offline-list.mjs` (changes made offline or over plain HTTP, a list deleted meanwhile).
 - [Create a recipe](./recipe-create.md): paste text, save, scale; import from a link. Journeys: `../journeys/recipe-create.mjs`, `../journeys/editor-keeps-typing.mjs` (failed saves, leaving with changes, two people editing).
 - [Cook mode](./cook-mode.md): step-by-step full screen, timers, "Done · I made this". Journeys: `../journeys/cook-mode.mjs`, `../journeys/cook-timers.mjs`.
 - [Meal plan](./meal-plan.md): plan from a recipe, week view, notes, random dinner, shop for the week. Journey: `../journeys/meal-plan.mjs`.
@@ -40,7 +40,7 @@ Each feature file: H1 title, one paragraph, then exactly `Sub-features`, `How to
 - [Two-step sign-in](./two-step-sign-in.md): set up with a code, sign in with the app's code or a recovery code, turn off. Journey: `../journeys/two-step-sign-in.mjs`.
 - [Share target](./share-target.md): the manifest's Share-menu target, shared text and links, the Settings bookmarklet. Journey: `../journeys/share-target.mjs`.
 - [Cost and nutrition](./cost-nutrition.md): prices and nutrition on foods, estimated cost and nutrition on recipes. Journey: `../journeys/cost-nutrition.mjs`.
-- [Offline](./offline.md): installable app, offline banner, the offline page and its saved recipes, sign-out clearing. Journey: `../journeys/offline.mjs`.
+- [Offline](./offline.md): installable app, offline banner, the offline page and its saved recipes, sign-out clearing. Journeys: `../journeys/offline.mjs`, `../journeys/small-pages.mjs` (compressed answers, the translation file kept for offline, the food filter's names, foods in Organize a page at a time).
 
 All journeys pass on fresh instances via `scripts/run-journeys.sh`, which CI runs on every push and pull request (the `journeys` job). Sub-features a journey does not cover are named in its header comment and in the feature file.
 

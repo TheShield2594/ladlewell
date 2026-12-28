@@ -8,6 +8,7 @@
 	import FormAlert from '$lib/components/FormAlert.svelte';
 	import TimerDock from '$lib/components/TimerDock.svelte';
 	import { t } from '$lib/i18n';
+	import { catalogUrl } from '$lib/i18n/files';
 	let { children, data } = $props();
 	/** Moves focus itself: following the #main link would add a step to the back button's history. */
 	function skip(e: MouseEvent) {
@@ -19,6 +20,7 @@
 	}
 	onMount(startPwa);
 	afterNavigate(({ to }) => { if (to) recordVisit(to.url.pathname); });
+	const catalog = $derived(catalogUrl(data.locale));
 	const userId = $derived(data.user?.id);
 	$effect(() => forgetOtherAccount(userId));
 	$effect(() => { if (userId) return untrack(() => runTimers(userId)); });
@@ -26,6 +28,7 @@
 
 <svelte:head>
 	<title>{data.siteName}</title>
+	{#if catalog}<link rel="preload" as="fetch" crossorigin="anonymous" href={catalog} />{/if}
 	<meta name="apple-mobile-web-app-title" content={data.siteName} />
 	<meta name="application-name" content={data.siteName} />
 	<link rel="icon" href={data.icons.favicon} type={data.icons.faviconType} />

@@ -1260,5 +1260,7 @@
 	"Leave without saving? What you typed will be lost.": "Uscire senza salvare? Quello che hai scritto andrà perso.",
 	"Someone else saved this recipe while you were editing it. Saving again replaces their version with yours.": "Qualcun altro ha salvato questa ricetta mentre la modificavi. Se salvi di nuovo, la tua versione sostituirà la sua.",
 	"Save anyway": "Salva comunque",
-	"Open their version": "Apri l’altra versione"
+	"Open their version": "Apri l’altra versione",
+	"Some changes to a shopping list couldn’t be saved. It may have been deleted.": "Non è stato possibile salvare alcune modifiche a una lista della spesa. Potrebbe essere stata eliminata.",
+	"Couldn’t copy. The link is {url}": "Impossibile copiare. Il link è {url}"
 }

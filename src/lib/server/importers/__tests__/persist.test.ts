@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { strToU8, zipSync } from 'fflate';
 
 // A fresh database for these tests, made before the db module opens one.
 const dir = mkdtempSync(join(tmpdir(), 'ladlewell-test-'));
@@ -12,6 +13,9 @@ const { applySwitches, setUserRecipe } = await import('../../recipes');
 const journal = await import('../../journal');
 const auth = await import('../../auth');
 const { applyBundle, persistImportedRecipe } = await import('../index');
+const { csv, tandoor } = await import('../others');
+const { copyMeThat } = await import('../more');
+const { unzip } = await import('../zip');
 type ImportedRecipe = import('../types').ImportedRecipe;
 type ImportItem = import('../types').ImportItem;
 
@@ -205,5 +209,84 @@ describe('a long import', () => {
 		const status = (id: string) => get<{ status: string; log: string; finished_at: string | null }>('SELECT status, log, finished_at FROM imports WHERE id = ?', id)!;
 		expect(status('cut')).toMatchObject({ status: 'failed', log: expect.stringContaining('restarted'), finished_at: expect.any(String) });
 		expect(status('fine')).toMatchObject({ status: 'done', log: '[]' });
+	});
+});
+
+describe('recipes that share a source or a name', () => {
+	const run1 = async (bundle: import('../types').ImportBundle, duplicates: 'skip' | 'update' | 'copy' = 'skip') => {
+		const p = { created: 0, updated: 0, skipped: 0, failed: 0, images: 0, mealPlan: 0, shoppingItems: 0, pantry: 0 };
+		await applyBundle('shared', bundle, user, { duplicates, includeMealPlan: false, includePantry: false, includeShopping: false }, p);
+		return [p.created, p.updated, p.skipped];
+	};
+	const named = (like: string) => all<{ name: string }>('SELECT name FROM recipes WHERE name LIKE ? ORDER BY name', like).map((r) => r.name);
+	const head = 'Title,Source,Ingredients,Directions\n';
+	const cards = head + 'Gm pie,Grandma,2 apples,Bake.\nGm stew,Grandma,1 kg beef,Simmer.\nGm buns,Grandma,500 g flour,Knead.\n';
+
+	it('come in from a CSV, once', async () => {
+		expect(await run1(csv(cards))).toEqual([3, 0, 0]);
+		expect(await run1(csv(cards))).toEqual([0, 0, 3]);
+		expect(await run1(csv(cards), 'update')).toEqual([0, 3, 0]);
+		expect(named('Gm %')).toEqual(['Gm buns', 'Gm pie', 'Gm stew']);
+	});
+
+	it('are told apart when they have the same title or page', async () => {
+		const twins = 'Title,URL,Ingredients\nTwin bread,,3 bananas\nTwin bread,,500 g flour\nTwin bread,,3 bananas\nTwin a,https://x.test/twins,1 egg\nTwin b,https://x.test/twins,2 eggs\n';
+		expect(await run1(csv(twins))).toEqual([4, 0, 1]);
+		expect(await run1(csv(twins))).toEqual([0, 0, 5]);
+	});
+
+	it('still find the one an earlier version saved under the source', async () => {
+		const [first] = [...(csv(head + 'Old pie,Aunt,2 apples,Bake.').recipes as Iterable<ImportedRecipe>)];
+		const old = await persistImportedRecipe({ externalId: 'Aunt', draft: first.draft }, { ...ctx, source: 'csv' });
+		const now = head + 'Old pie,Aunt,2 apples,Bake.\nOld pie,Aunt,3 pears,Bake.\nOld stew,Aunt,1 kg beef,Simmer.\n';
+		expect(await run1(csv(now))).toEqual([2, 0, 1]);
+		expect(await run1(csv(now), 'update')).toEqual([0, 3, 0]);
+		expect(get('SELECT external_id AS e FROM recipes WHERE id = ?', old.id)).not.toEqual({ e: 'Aunt' });
+		expect(named('Old %')).toEqual(['Old pie', 'Old pie', 'Old stew']);
+	});
+
+	const older = async (externalId: string, csvText: string) => {
+		const [one] = [...(csv(csvText).recipes as Iterable<ImportedRecipe>)];
+		return (await persistImportedRecipe({ externalId, draft: one.draft }, { ...ctx, source: 'csv' })).id;
+	};
+	const lines = (name: string) => all<{ t: string }>('SELECT i.original_text AS t FROM recipe_ingredients i JOIN recipes r ON r.id = i.recipe_id WHERE r.name = ? ORDER BY t', name).map((r) => r.t);
+
+	it('find their own older copy whatever the order', async () => {
+		await older('Uncle', head + 'Ord pie,Uncle,2 apples,Bake.');
+		expect(await run1(csv(head + 'Ord pie,Uncle,3 pears,Bake.\nOrd pie,Uncle,2 apples,Bake.\n'))).toEqual([1, 0, 1]);
+		expect(lines('Ord pie')).toEqual(['2 apples', '3 pears']);
+	});
+
+	it('take over an older copy by name alone only when no other wants it and the page is the same', async () => {
+		await older('Edit pie', 'Title,Ingredients\nEdit pie,2 apples');
+		expect(await run1(csv('Title,Ingredients\nEdit pie,4 apples\n'), 'update')).toEqual([0, 1, 0]);
+		expect(lines('Edit pie')).toEqual(['4 apples']);
+		await older('Two pie', 'Title,Ingredients\nTwo pie,2 apples');
+		expect(await run1(csv('Title,Ingredients\nTwo pie,3 pears\nTwo pie,5 plums\n'), 'update')).toEqual([2, 0, 0]);
+		await older('Page pie', 'Title,Ingredients\nPage pie,2 apples');
+		expect(await run1(csv('Title,URL,Ingredients\nPage pie,https://x.test/page-pie,3 pears\n'), 'update')).toEqual([1, 0, 0]);
+		expect(lines('Page pie')).toEqual(['2 apples', '3 pears']);
+	});
+
+	it('are matched to one older copy when the file repeats them', async () => {
+		await older('Rep pie', 'Title,Ingredients\nRep pie,2 apples');
+		expect(await run1(csv('Title,Ingredients\nRep pie,2 apples\nRep pie,2 apples\n'))).toEqual([0, 0, 2]);
+	});
+
+	it('keep a recipe’s page as its id, so an edited one is updated', async () => {
+		const page = (what: string) => csv(`Title,URL,Ingredients\nPaged soup,https://x.test/soup,${what}\n`);
+		expect(await run1(page('1 leek'))).toEqual([1, 0, 0]);
+		expect(await run1(page('2 leeks'), 'update')).toEqual([0, 1, 0]);
+	});
+
+	it('come in from Tandoor and Copy Me That', async () => {
+		const dal = (instruction: string) => zipSync({ 'recipe.json': strToU8(JSON.stringify({ name: 'Tw dal', steps: [{ instruction }] })) });
+		const zip = () => tandoor(unzip(zipSync({ '1.zip': dal('Simmer.'), '2.zip': dal('Pressure-cook.') })));
+		expect(await run1(zip())).toEqual([2, 0, 0]);
+		expect(await run1(zip())).toEqual([0, 0, 2]);
+		const card = (food: string) => `<div class="recipe"><div id="name">Cm cake</div><ul id="recipeIngredients"><li class="recipeIngredient">${food}</li></ul></div>`;
+		const html = () => copyMeThat({ 'recipes.html': strToU8(`<html><body>${card('2 eggs')}${card('3 carrots')}</body></html>`) });
+		expect(await run1(html())).toEqual([2, 0, 0]);
+		expect(await run1(html())).toEqual([0, 0, 2]);
 	});
 });

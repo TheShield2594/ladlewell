@@ -165,7 +165,6 @@
 			categories={data.categories}
 			tags={data.tags}
 			tools={data.tools}
-			foods={data.foods}
 			onparam={setParam}
 			onsetlist={setList}
 			onclear={clearFilters}

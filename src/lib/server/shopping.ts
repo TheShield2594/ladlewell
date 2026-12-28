@@ -245,7 +245,7 @@ export function applyListOps(listId: string, ops: ListOp[]): number {
 	let n = 0;
 	try {
 		tx(() => {
-			for (const o of ops.slice(0, 500)) if (applyOp(listId, o)) n++;
+			for (const o of ops) if (applyOp(listId, o)) n++;
 		});
 	} catch (e) {
 		// A remembered aisle may already be in the food cache; the rollback undid it in the database.

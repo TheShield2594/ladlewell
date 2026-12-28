@@ -70,25 +70,65 @@ const UNITS: Record<string, string> = {
 	pound: 'lb', pounds: 'lb', lb: 'lb', lbs: 'lb', 'lb.': 'lb',
 	gram: 'g', grams: 'g', g: 'g', gr: 'g', kilogram: 'kg', kilograms: 'kg', kg: 'kg',
 	milliliter: 'ml', milliliters: 'ml', millilitre: 'ml', millilitres: 'ml', ml: 'ml',
-	liter: 'l', liters: 'l', litre: 'l', litres: 'l', l: 'l', dl: 'dl', cl: 'cl',
+	liter: 'l', liters: 'l', litre: 'l', litres: 'l', l: 'l', L: 'l', dl: 'dl', cl: 'cl',
 	pint: 'pint', pints: 'pints', quart: 'quart', quarts: 'quarts', gallon: 'gallon', gallons: 'gallons',
 	pinch: 'pinch', pinches: 'pinches', dash: 'dash', dashes: 'dashes', clove: 'clove', cloves: 'cloves',
-	can: 'can', cans: 'cans', package: 'package', packages: 'packages', pkg: 'package', stick: 'stick', sticks: 'sticks',
+	can: 'can', cans: 'cans', tin: 'tin', tins: 'tins', package: 'package', packages: 'packages', pkg: 'package', stick: 'stick', sticks: 'sticks',
 	slice: 'slice', slices: 'slices', bunch: 'bunch', bunches: 'bunches', sprig: 'sprig', sprigs: 'sprigs',
 	handful: 'handful', handfuls: 'handfuls', batch: 'batch', batches: 'batches', portion: 'portion', portions: 'portions', piece: 'piece', pieces: 'pieces', head: 'head', heads: 'heads',
-	jar: 'jar', jars: 'jars', bottle: 'bottle', bottles: 'bottles', knob: 'knob'
+	jar: 'jar', jars: 'jars', bottle: 'bottle', bottles: 'bottles', knob: 'knob',
+	// German spoons, which stay as written: the converter knows them, and a unit record can say more.
+	EL: 'EL', TL: 'TL'
 };
 
-function readNumber(s: string): { value: number; rest: string } | null {
-	let str = s;
-	for (const [ch, v] of Object.entries(UNICODE_FRACTIONS)) str = str.replace(new RegExp(`(\\d)?${ch}`), (_, d) => (d ? `${d} ${v}` : `${v}`));
-	const m = str.match(/^\s*(\d+(?:[.,]\d+)?)(?:\s+(\d+)\/(\d+)|\s+(0?\.\d+))?(?:\/(\d+))?(?:\s*(?:-|–|to)\s*(\d+(?:[.,]\d+)?(?:\/\d+)?))?/);
-	if (!m || !m[0].trim()) return null;
-	let value = parseFloat(m[1].replace(',', '.'));
-	if (m[5]) value = value / parseFloat(m[5]);
-	if (m[2] && m[3]) value += +m[2] / +m[3];
-	if (m[4]) value += parseFloat(m[4]);
-	return { value, rest: str.slice(m[0].length) };
+/** The spelling of a unit we know, or null. Case only matters for single letters: "T" is a tablespoon, "t" a teaspoon. */
+function unitOf(word: string): string | null {
+	const w = word.replace(/\.$/, '');
+	const key = [word, w].find((k) => Object.hasOwn(UNITS, k)) ?? (w.length > 1 && Object.hasOwn(UNITS, w.toLowerCase()) ? w.toLowerCase() : null);
+	return key && UNITS[key];
+}
+
+const VULGAR: Record<string, string> = {
+	'½': '1/2', '⅓': '1/3', '⅔': '2/3', '¼': '1/4', '¾': '3/4', '⅕': '1/5', '⅖': '2/5', '⅗': '3/5',
+	'⅘': '4/5', '⅙': '1/6', '⅚': '5/6', '⅛': '1/8', '⅜': '3/8', '⅝': '5/8', '⅞': '7/8'
+};
+/** "1½" → "1 1/2", and the fraction slash (U+2044) as a plain one. */
+const plainFractions = (s: string) => s.replace(/⁄/g, '/').replace(/(\d)?([½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])/g, (_, d, ch) => (d ? `${d} ` : '') + VULGAR[ch]);
+
+const FRACTION = String.raw`\d+\/[1-9]\d*`;
+// "1,000" is a thousand, "1,5" one and a half. "1-1/2" is one and a half too: it would make no sense as a range.
+const NUMBER = String.raw`(?:\d+(?:\s*[-‐‑–]\s*|\s+)${FRACTION}|${FRACTION}|[1-9]\d{0,2}(?:,\d{3})+(?![\d,])(?:\.\d+)?|\d+(?:[.,]\d+)?(?:\s+0?\.\d+)?)`;
+const AMOUNT_AT_START = new RegExp(String.raw`^\s*(${NUMBER})(?:\s*(?:-|‐|‑|–|to)\s*${NUMBER})?(?![\d/.,]*\s*%)`);
+
+function toNumber(s: string): number {
+	const fraction = s.match(/^(?:(\d+)\D+)?(\d+)\/(\d+)$/);
+	if (fraction) return +(fraction[1] ?? 0) + +fraction[2] / +fraction[3];
+	const plain = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(s) && !s.startsWith('0') ? s.replace(/,/g, '') : s.replace(',', '.');
+	return plain.split(/\s+/).reduce((sum, n) => sum + parseFloat(n), 0);
+}
+
+/** The amount a line starts with. Of a range the lower end counts, and `range` keeps the whole of it as written. */
+function readNumber(s: string): { value: number; range: string | null; rest: string } | null {
+	const m = s.match(AMOUNT_AT_START);
+	if (!m) return null;
+	const written = m[0].trim();
+	return { value: toNumber(m[1]), range: written === m[1] ? null : written, rest: s.slice(m[0].length) };
+}
+
+// The same amount again in another measure: "200g/7oz", "450g/1lb 2oz".
+const ALSO = new RegExp(String.raw`^\s*\/\s*(${NUMBER}\s*(fl\.?\s*oz|\p{L}+)\b\.?(?:\s+${NUMBER}\s*oz\b\.?)?)\s*`, 'iu');
+// How big each one is: "2 x 400g tins".
+const SIZE = new RegExp(String.raw`^[x×]\s*(${NUMBER}\s*(\p{L}+)\b\.?)\s+`, 'iu');
+
+/** Where a food's name ends and a remark begins: the first comma that isn't inside brackets. */
+function commaOutside(s: string): number {
+	let depth = 0;
+	for (let i = 0; i < s.length; i++) {
+		if (s[i] === '(') depth++;
+		else if (s[i] === ')') depth = Math.max(0, depth - 1);
+		else if (s[i] === ',' && !(depth && s.includes(')', i))) return i;
+	}
+	return -1;
 }
 
 /**
@@ -98,47 +138,60 @@ function readNumber(s: string): { value: number; rest: string } | null {
 export function parseIngredient(line: string): Ingredient {
 	const original = line.trim().replace(/\s+/g, ' ');
 	if (!original) return { note: '' };
-	let rest = original.replace(/^[-•*▢□☐]\s*/, '');
-	const num = readNumber(rest);
-	if (!num) return { food: null, note: rest, originalText: original };
-	rest = num.rest.trim();
+	const text = original.replace(/^[-•*▢□☐]\s*/, '');
+	const num = readNumber(plainFractions(text));
+	if (!num) return { food: null, note: text, originalText: original };
+	let rest = num.rest.trim();
 
 	let unit: string | null = null;
-	const parens = rest.match(/^\(([^)]*)\)\s*/);
-	let sizeNote = '';
-	if (parens) {
-		sizeNote = parens[1];
-		rest = rest.slice(parens[0].length);
+	const notes: string[] = [];
+	const bracketed = () => {
+		const m = rest.match(/^\(([^)]*)\)\s*/);
+		if (!m) return;
+		notes.push(m[1]);
+		rest = rest.slice(m[0].length);
+	};
+	const size = rest.match(SIZE);
+	if (size && unitOf(size[2])) {
+		notes.push(size[1]);
+		rest = rest.slice(size[0].length);
 	}
+	bracketed();
 	const two = rest.match(/^(fl\.?\s*oz|fluid ounces?)\b\.?\s*/i);
 	if (two) {
 		unit = 'fl oz';
 		rest = rest.slice(two[0].length);
 	} else {
-		const word = rest.match(/^([A-Za-z]+\.?)(\s+of)?\s+/);
-		if (word) {
-			const raw = word[1];
-			const key = UNITS[raw] ? raw : UNITS[raw.toLowerCase()] && raw.length > 1 ? raw.toLowerCase() : null;
-			if (key) {
-				unit = UNITS[key];
-				rest = rest.slice(word[0].length);
-			}
+		const word = rest.match(/^(\p{L}+\.?)(?:(?:\s+of)?\s+|(?=\(|\/\s*\d))/u);
+		const known = word && unitOf(word[1]);
+		if (known) {
+			unit = known;
+			rest = rest.slice(word[0].length);
 		}
+	}
+	if (num.range) notes.unshift(unit ? `${num.range} ${unit}` : num.range);
+	if (unit) {
+		for (let also = rest.match(ALSO); also && (unitOf(also[2]) || /^fl/i.test(also[2])); also = rest.match(ALSO)) {
+			notes.push(also[1]);
+			rest = rest.slice(also[0].length);
+		}
+		// "1 cup (240 ml) milk"; brackets with nothing after them belong to a food that isn't there.
+		if (/^\([^)]*\)\s*\S/.test(rest)) bracketed();
+		rest = rest.replace(/^of\s+/i, '');
 	}
 
 	let food = rest;
-	let note = sizeNote;
-	const comma = rest.indexOf(',');
+	const comma = commaOutside(rest);
 	if (comma > 0) {
 		food = rest.slice(0, comma).trim();
-		note = [sizeNote, rest.slice(comma + 1).trim()].filter(Boolean).join(', ');
+		notes.push(rest.slice(comma + 1).trim());
 	}
 	const trailing = food.match(/\s*\(([^)]*)\)\s*$/);
 	if (trailing) {
 		food = food.slice(0, trailing.index).trim();
-		note = [note, trailing[1]].filter(Boolean).join(', ');
+		notes.push(trailing[1]);
 	}
-	return { quantity: num.value, unit, food: food || null, note: note || null, originalText: original };
+	return { quantity: num.value, unit, food: food || null, note: notes.filter(Boolean).join(', ') || null, originalText: original };
 }
 
 // Hour, minute and second words in the languages Ladlewell speaks ("20 Minuten", "1 hora", "20 хвилин", "20分").

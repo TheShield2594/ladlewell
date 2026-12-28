@@ -7,6 +7,7 @@ import { unzipSync } from 'fflate';
 import { cleanText, findTimer, parseDuration, parseIngredient, parseServings } from '$lib/parse';
 import type { Ingredient, Note, Nutrition, RecipeDraft, Step } from '$lib/types';
 import type { ImportBundle, ImportedRecipe, ImportItem } from './types';
+import { contentId, identify } from './identity';
 import { parseCsv } from './others';
 import { basename, dirname, text, unzip, type Files } from './zip';
 
@@ -221,16 +222,18 @@ export function copyMeThat(files: Files): ImportBundle {
 		for (const k of htmlFiles(files)) {
 			const root = parseHtml(tidyAttrs(text(files[k])));
 			const dir = dirname(k);
+			const found: ReturnType<typeof copyMeThatRecipe>[] = [];
 			for (const div of root.querySelectorAll('div.recipe')) {
-				let r;
 				try {
-					r = copyMeThatRecipe(div);
+					found.push(copyMeThatRecipe(div));
 				} catch (e) {
 					yield { failed: `Couldn't read a recipe in ${basename(k)}: ${(e as Error).message}` };
-					continue;
 				}
+			}
+			const ids = identify(found.map((r) => ({ draft: r.draft, link: r.draft.sourceUrl })));
+			for (const [n, r] of found.entries()) {
 				yield {
-					externalId: r.draft.sourceUrl ?? r.draft.name,
+					...ids[n],
 					draft: r.draft,
 					image: r.image ? (isUrl(r.image) ? remoteImage(r.image) : inArchive(files, dir, r.image)) : null,
 					rating: r.rating,
@@ -336,7 +339,7 @@ export function recipeKeeper(files: Files): ImportBundle {
 					continue;
 				}
 				const image = r.images.map((src) => inArchive(files, dir, src)).find(Boolean) ?? null;
-				yield { externalId: r.id ?? r.draft.name, draft: r.draft, image, rating: r.rating, favorite: r.favorite };
+				yield { ...(r.id ? { externalId: r.id } : { externalId: contentId(r.draft), formerIds: [r.draft.name] }), draft: r.draft, image, rating: r.rating, favorite: r.favorite };
 			}
 		}
 	}
@@ -413,15 +416,18 @@ export function myRecipeBox(src: string): ImportBundle {
 	const [header, ...rows] = parseCsv(src.replace(/^﻿/, ''));
 	const h = header.map((x) => x.trim().toLowerCase());
 	if (!h.includes('title')) throw new Error('My Recipe Box CSV needs a "title" column');
+	const found = rows.map((cells) => {
+		const row: Record<string, string> = {};
+		h.forEach((k, i) => k && (row[k] = cells[i] ?? ''));
+		return { row, draft: myRecipeBoxRecipe(row) };
+	});
+	const ids = identify(found.map(({ draft }) => ({ draft, link: draft.sourceUrl })));
 	return {
 		source: 'myrecipebox',
-		recipes: rows.map((cells, n) => {
-			const row: Record<string, string> = {};
-			h.forEach((k, i) => k && (row[k] = cells[i] ?? ''));
-			const draft = myRecipeBoxRecipe(row);
+		recipes: found.map(({ row, draft }, n) => {
 			const pic = (row.originalpicture ?? '').trim();
 			return {
-				externalId: draft.sourceUrl ?? (draft.name || String(n)),
+				...ids[n],
 				draft,
 				image: isUrl(pic) ? remoteImage(pic) : null,
 				rating: rating(row.rating),

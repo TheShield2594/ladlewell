@@ -10,6 +10,7 @@ import { t } from '$lib/i18n';
 let message = $state('');
 export const formAlert = {
 	get message() { return message; },
+	say(what: string) { message = what; },
 	clear() { message = ''; }
 };
 

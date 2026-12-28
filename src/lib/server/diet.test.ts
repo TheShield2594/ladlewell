@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -57,6 +57,42 @@ describe('recipe allergens and diets', () => {
 		foods.invalidate();
 		expect(names({ without: ['milk'] })).toEqual(['Dal', 'Prawn rice']);
 	});
+});
+
+describe('a change to one food', () => {
+	const mark = () => run("UPDATE recipes SET allergens = '[\"lupin\"]'");
+	/** The recipes worked out again since `mark`. */
+	const refreshed = () => { names({}); return all<{ name: string }>("SELECT name FROM recipes WHERE allergens != '[\"lupin\"]' ORDER BY name").map((r) => r.name); };
+
+	it('reaches the recipes that use it under any of its names, and the ones that use those', () => {
+		const base = recipes.saveRecipe({ name: 'Quux base', ingredients: [{ food: 'Quuxes' }], steps: [] }, { userId: cook });
+		recipes.saveRecipe({ name: 'Quux tart', ingredients: [{ food: 'Quux base', refSlug: base.slug }], steps: [] }, { userId: cook });
+		save('Quux line', [[null, 'quux']]);
+		mark();
+		foods.saveFood('quux', { plural: 'quuxes', allergens: ['milk'] });
+		expect(refreshed()).toEqual(['Quux base', 'Quux line', 'Quux tart']);
+		expect(recipes.getRecipe('quux-tart')!.allergens).toEqual(['milk']);
+		mark();
+		foods.saveFood('quux', { plural: '' });
+		expect(refreshed()).toEqual(['Quux base', 'Quux line', 'Quux tart']);
+		expect(recipes.getRecipe('quux-base')!.unknownFoods!.allergens).toEqual(['Quuxes']);
+		mark();
+		foods.deleteFoodRecord('quux');
+		expect(refreshed()).toEqual(['Quux line']);
+	});
+
+	it('works nothing out again for an aisle, and everything for a unit', () => {
+		mark();
+		foods.saveFood('butter', { label: 'Fridge', substitutes: ['margarine'] });
+		foods.saveFood('butter', { label: 'Dairy', onHand: true });
+		foods.renameLabel('Dairy', 'Cold');
+		// Its first record is new, so its one recipe is read again; the aisle after that changes nothing.
+		expect(refreshed()).toEqual(['Scones']);
+		foods.saveUnit('pat', {});
+		expect(refreshed().length).toBeGreaterThan(5);
+	});
+
+	afterAll(() => run("DELETE FROM recipes WHERE slug LIKE 'quux%'"));
 });
 
 describe('sub-recipes', () => {
