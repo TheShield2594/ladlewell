@@ -5,6 +5,7 @@ import { peerAddress, proxyAuthConfig, proxyIdentity, proxySignIn } from '$lib/s
 import { get } from '$lib/server/db';
 import { SignInRefused } from '$lib/server/sso';
 import { failInterruptedImports } from '$lib/server/importers';
+import { announceSetupCode } from '$lib/server/setup-code';
 import { startScheduler } from '$lib/server/scheduler';
 import { fromAcceptLanguage, isLocale } from '$lib/i18n/core';
 import { compress } from '$lib/server/compress';
@@ -17,6 +18,7 @@ const UPLOADS = ['/import', '/settings/backups', '/settings/backups/restore'];
 
 failInterruptedImports();
 startScheduler();
+announceSetupCode();
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const bearer = bearerOf(event.request);

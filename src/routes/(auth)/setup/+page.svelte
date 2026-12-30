@@ -10,6 +10,7 @@
 		<h1 style="font-size:28px">{t('Set up your kitchen')}</h1>
 		<p class="muted">{t('Create the first account. It can invite the rest of the household later.')}</p>
 	</div>
+	<label class="field"><span>{t('Setup code')}</span><input class="input mono" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required aria-describedby="code-hint" value={form?.code ?? ''} /><span id="code-hint" class="muted small">{t('In the server’s log, to show the server is yours. With Docker:')} <code class="mono">docker logs ladlewell</code></span></label>
 	<label class="field"><span>{t('Your name')}</span><input class="input" name="name" autocomplete="name" required value={form?.name ?? ''} /></label>
 	<label class="field"><span>{t('Email')}</span><input class="input" name="email" type="email" autocomplete="username" required value={form?.email ?? ''} /></label>
 	<label class="field"><span>{t('User name')} <span class="muted small">{t('optional, for signing in')}</span></span><input class="input" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40" minlength="2" value={form?.username ?? ''} /></label>

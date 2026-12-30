@@ -58,7 +58,7 @@ docker run -d --name ladlewell --restart unless-stopped -p 3000:3000 \
   ghcr.io/theshield2594/ladlewell:latest
 ```
 
-Open http://localhost:3000 and create the first account. If you serve it from a different address, set `ORIGIN` in `docker-compose.yml` to that address. Set `TZ` to your own time zone, or "today" on the plan and the hour daily webhooks go out follow UTC. Data (a SQLite database and photos) lives in the `/data` volume. Photos are kept as you uploaded them; pages and PDFs use smaller versions, made the first time they're needed and kept in `/data/image-sizes`.
+Open http://localhost:3000 and create the first account. It asks for a setup code, so that nobody else can claim the server first: Ladlewell writes it to its log when it starts without accounts (`docker logs ladlewell`), and each start makes a new one. If you serve it from a different address, set `ORIGIN` in `docker-compose.yml` to that address. Set `TZ` to your own time zone, or "today" on the plan and the hour daily webhooks go out follow UTC. Data (a SQLite database and photos) lives in the `/data` volume. Photos are kept as you uploaded them; pages and PDFs use smaller versions, made the first time they're needed and kept in `/data/image-sizes`.
 
 The image has no npm, yarn or corepack in it, only Node and the app.
 

@@ -126,7 +126,7 @@ The goal is 1:1 with [TheShield2594/mealie](https://github.com/TheShield2594/mea
 | Fork feature | Status | Notes |
 | --- | --- | --- |
 | Multiple users | ✅ | The admin creates accounts with a temporary password |
-| First-run setup | ✅ | |
+| First-run setup | ✅ | The first account, an admin's, takes the setup code from the server's log |
 | Invite links / self-registration | ✅ | Invite links (uses, admin or not, 7 days); open sign-up switch in Settings → Site |
 | Password reset by email | ✅ | Built-in SMTP (STARTTLS / TLS / plain, AUTH PLAIN or LOGIN) set in Settings → Site or `SMTP_*`. “Forgot password?” emails a 2-hour link; admins can email reset links and invites |
 | API tokens | ✅ | Settings → API tokens; `Authorization: Bearer`. A new password ends them, and so do **Sign out others** and a restore |
