@@ -155,6 +155,49 @@ describe('people the directory no longer has', () => {
 	});
 });
 
+describe('API tokens', () => {
+	const DAY = 86400_000;
+	it('of a single sign-on account pause until its owner signs in there again', () => {
+		Object.assign(process.env, { OIDC_CONFIGURATION_URL: 'http://idp', OIDC_CLIENT_ID: 'x' });
+		vi.useFakeTimers({ toFake: ['Date'] });
+		const who = { provider: 'oidc' as const, subject: 's', email: 'sso@x.test', name: 'Sso', admin: true };
+		const id = accountFor(who, true);
+		const [theirs, local] = [id, auth.createUser('ann@x.test', 'Ann', 'password1')].map((u) => auth.createApiToken(u, 't'));
+		vi.advanceTimersByTime(13 * DAY);
+		expect(auth.userFromToken(theirs)?.id).toBe(id);
+		vi.advanceTimersByTime(2 * DAY);
+		expect(auth.userFromToken(theirs)).toBeNull();
+		expect(auth.userFromToken(local)).not.toBeNull();
+		process.env.SSO_SESSION_DAYS = '30';
+		expect(auth.userFromToken(theirs)?.id).toBe(id);
+		delete process.env.SSO_SESSION_DAYS;
+		accountFor(who, true);
+		expect(auth.userFromToken(theirs)?.id).toBe(id);
+		vi.advanceTimersByTime(15 * DAY);
+		// With the provider gone there's nowhere to sign in again.
+		delete process.env.OIDC_CONFIGURATION_URL;
+		expect(auth.userFromToken(theirs)?.id).toBe(id);
+		vi.useRealTimers();
+	});
+
+	it('end when an admin signs everyone else out, theirs included', async () => {
+		const { actions } = await import('./(app)/settings/maintenance/+page.server');
+		const [boss, ann] = [auth.createUser('boss@x.test', 'Boss', 'password1', true), auth.createUser('ann@x.test', 'Ann', 'password1')];
+		const jar = browser();
+		const [mine, hers] = [auth.startSession(boss, jar as never, false), auth.startSession(ann, browser() as never, false)];
+		const tokens = [boss, ann].map((u) => auth.createApiToken(u, 't'));
+		await actions.sessions(post({}, jar, auth.userFromSession(mine)));
+		expect([auth.userFromSession(mine)?.id, auth.userFromSession(hers), ...tokens.map((t) => auth.userFromToken(t))]).toEqual([boss, null, null, null]);
+	});
+
+	it('stay when a second step is set up: only other browsers are signed out', () => {
+		const id = auth.createUser('ann@x.test', 'Ann', 'password1');
+		const token = auth.createApiToken(id, 't');
+		auth.endOtherSessions(browser() as never, id);
+		expect(auth.userFromToken(token)?.id).toBe(id);
+	});
+});
+
 describe('your own settings', () => {
 	it('take the password for a new email or a second step, a few tries at a time', async () => {
 		const id = auth.createUser('ann@x.test', 'Ann', 'password1');

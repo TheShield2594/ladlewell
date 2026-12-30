@@ -104,7 +104,7 @@ These use the same names as Mealie's, so an existing Mealie setup can be copied 
 | `OIDC_AUTO_REDIRECT` | `false` | Skip the sign-in page (add `?direct=1` to reach it) |
 | `OIDC_REQUIRES_EMAIL_VERIFICATION` | `true` | Match an existing account by email only when the provider says it checked the address (`email_verified`). Turn it off for a provider that leaves this out and doesn't let people choose their own address |
 | `OIDC_SCOPES_OVERRIDE` | `openid profile email` (+`groups`) | |
-| `SSO_SESSION_DAYS` | `14` | Days until someone who signed in with OIDC is sent to the provider again, which is when leaving a group there takes effect here |
+| `SSO_SESSION_DAYS` | `14` | Days until someone who signed in with OIDC is sent to the provider again, which is when leaving a group there takes effect here. Their API tokens pause after as long, until they sign in there again |
 | `LDAP_AUTH_ENABLED`, `LDAP_SERVER_URL`, `LDAP_BASE_DN` | | e.g. `ldaps://ldap.example.com`, `ou=people,dc=example,dc=com` |
 | `LDAP_QUERY_BIND`, `LDAP_QUERY_PASSWORD` | | Account used to look people up |
 | `LDAP_USER_FILTER`, `LDAP_ADMIN_FILTER` | | e.g. `(memberOf=cn=ladlewell,ou=groups,dc=example,dc=com)` |
@@ -135,7 +135,7 @@ To upgrade, `docker compose pull && docker compose up -d`; the database is migra
 
 `/healthz` answers `ok` while the server and its database are up; the Docker image's health check uses it.
 
-Backups go to `/data/backups`. They hold the original photos, not the smaller versions, which are made again when needed. **Restore** in Settings → Backups is applied when Ladlewell next starts; with Docker's `restart: unless-stopped` the **Restart now** button does that for you. The backup is checked when you upload it and unpacked beside your data before anything is replaced, so there has to be room for both. One that can't be applied changes nothing: it's set aside as `/data/restore-failed.zip`, and Settings → Backups says why.
+Backups go to `/data/backups`. They hold the original photos, not the smaller versions, which are made again when needed. **Restore** in Settings → Backups is applied when Ladlewell next starts; with Docker's `restart: unless-stopped` the **Restart now** button does that for you. The backup is checked when you upload it and unpacked beside your data before anything is replaced, so there has to be room for both. After a restore everyone signs in again, and API tokens and invite links have to be made again. One that can't be applied changes nothing: it's set aside as `/data/restore-failed.zip`, and Settings → Backups says why.
 
 When a scheduled backup or another background job fails, the others still run, and Settings → Maintenance shows what went wrong until it works again.
 

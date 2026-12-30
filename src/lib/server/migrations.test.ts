@@ -25,6 +25,18 @@ describe('migrations', () => {
 	};
 	const versionOf = (d: DatabaseSync) => (d.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 
+	it('lets API tokens of single sign-on accounts work on after the upgrade', () => {
+		const file = join(dir, 'sso.db');
+		const old = at(file, 30);
+		old.exec("INSERT INTO users (id, email, name, password_hash, household_id, auth_provider, auth_subject) VALUES ('a', 'a@x.test', 'A', '!', 'home', 'oidc', 's'), ('b', 'b@x.test', 'B', '!', 'home', NULL, NULL)");
+		old.close();
+		const now = openDatabase(file, join(dir, 'sso-copies'));
+		const [a, b] = now.prepare('SELECT provider_seen_at AS at FROM users ORDER BY id').all() as { at: number | null }[];
+		expect(Math.abs(a.at! - Date.now())).toBeLessThan(60_000);
+		expect(b.at).toBeNull();
+		now.close();
+	});
+
 	it('copies an older database before upgrading it, and keeps the last three copies', () => {
 		const copies = join(dir, 'copies');
 		const file = join(dir, 'older.db');

@@ -1,6 +1,7 @@
 import { scryptSync, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import type { Cookies } from '@sveltejs/kit';
 import { get, run, uid, usernameBase, USERNAME_RE } from './db';
+import { tokensAllowed } from './sign-in-ways';
 import { translate } from '$lib/i18n/core';
 
 const SESSION_DAYS = 60;
@@ -132,11 +133,14 @@ export function endSession(cookies: Cookies) {
 	cookies.delete(SESSION_COOKIE, { path: '/' });
 }
 
-/** Sign out every other session but this browser's: one person's (a password change), or everyone's. */
+/** Sign out every other session but this browser's: one person's (a new second step), or everyone's, with all API tokens. */
 export function endOtherSessions(cookies: Cookies, userId?: string) {
 	const keep = cookies.get(SESSION_COOKIE) ?? '';
 	if (userId) run('DELETE FROM sessions WHERE user_id = ? AND id != ?', userId, keep);
-	else run('DELETE FROM sessions WHERE id != ?', keep);
+	else {
+		run('DELETE FROM sessions WHERE id != ?', keep);
+		run('DELETE FROM api_tokens');
+	}
 }
 
 export function userFromSession(id: string | undefined) {
@@ -164,11 +168,11 @@ export function createApiToken(userId: string, name: string): string {
 
 export function userFromToken(token: string | undefined) {
 	if (!token?.startsWith('lw_')) return null;
-	const row = get<UserRow & { tid: string }>(
-		`SELECT ${USER_COLS}, t.id AS tid FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?`,
+	const row = get<UserRow & { tid: string; auth_provider: string | null; provider_seen_at: number | null }>(
+		`SELECT ${USER_COLS}, u.auth_provider, u.provider_seen_at, t.id AS tid FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?`,
 		sha256(token)
 	);
-	if (!row) return null;
+	if (!row || !tokensAllowed(row)) return null;
 	run("UPDATE api_tokens SET last_used_at = datetime('now') WHERE id = ?", row.tid);
 	return toUser(row);
 }

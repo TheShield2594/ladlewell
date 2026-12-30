@@ -6,11 +6,13 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-vi.mock('./settings', () => ({ getSetting: (_k: string, f: unknown) => f }));
-const { sendMail, buildMessage } = await import('./mail');
+/** What Site settings has saved. */
+let saved: object | undefined;
+vi.mock('./settings', () => ({ getSetting: (_k: string, f: unknown) => saved ?? f }));
+const { sendMail, buildMessage, mailConfig, resetMailReady } = await import('./mail');
 
 /** A tiny fake SMTP server: records commands and the DATA payload. */
-function fakeServer(opts: { starttls?: { key: string; cert: string }; auth?: 'PLAIN' | 'LOGIN' }) {
+function fakeServer(opts: { starttls?: { key: string; cert: string }; auth?: 'PLAIN' | 'LOGIN'; /** Sent along with the go-ahead for encryption, before there is any */ early?: string }) {
 	const log: string[] = [];
 	let data = '';
 	const server = net.createServer((raw) => {
@@ -40,7 +42,7 @@ function fakeServer(opts: { starttls?: { key: string; cert: string }; auth?: 'PL
 				else if (loginStep === 2) { loginStep = 0; say('235 ok'); }
 				else if (line.startsWith('EHLO')) ehlo(secure);
 				else if (line === 'STARTTLS' && opts.starttls) {
-					say('220 go');
+					sock.write(`220 go\r\n${opts.early ?? ''}`);
 					sock.removeListener('data', onData);
 					const t = new tls.TLSSocket(sock, { isServer: true, key: opts.starttls.key, cert: opts.starttls.cert });
 					sock = t;
@@ -93,6 +95,52 @@ describe('mail', () => {
 		expect(s.log).toContain('STARTTLS');
 		expect(s.log).toContain('AUTH LOGIN');
 		expect(decode(s.data())).toBe('secure');
+	});
+
+	it('trusts nothing that came before encryption started', async () => {
+		// Whole replies, and the start of one that the encrypted part would finish.
+		for (const early of ['250-fake\r\n250 AUTH PLAIN\r\n', '250-fake\r\n', '250 AUTH']) {
+			const s = await fakeServer({ starttls: tlsFiles, auth: 'PLAIN', early });
+			await expect(sendMail({ to: 'sam@x.test', subject: 'Hi', text: 'x' }, cfg(s.port, { security: 'starttls', user: 'u', password: 'p' })), early).rejects.toThrow('before encryption started');
+			s.close();
+			expect(s.log.filter((l) => l.startsWith('AUTH') || l.startsWith('MAIL'))).toEqual([]);
+		}
+	});
+
+	it('sends no password to a server that offers no encryption', async () => {
+		const s = await fakeServer({ auth: 'PLAIN' });
+		await expect(sendMail({ to: 'sam@x.test', subject: 'Hi', text: 'x' }, cfg(s.port, { security: 'starttls', user: 'u', password: 'p' }))).rejects.toThrow('STARTTLS');
+		s.close();
+		expect(s.log.filter((l) => l.startsWith('AUTH'))).toEqual([]);
+	});
+
+	it('gives a password only to the server it was set with', () => {
+		const names = ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASSWORD'];
+		saved = { host: 'saved.test', user: 'saved-user', password: 'saved-pw' };
+		Object.assign(process.env, { SMTP_USER: 'env-user', SMTP_PASSWORD: 'env-pw' });
+		expect(mailConfig()).toMatchObject({ host: 'saved.test', user: 'saved-user', password: 'saved-pw' });
+		saved = { host: 'saved.test' };
+		expect(mailConfig()).toMatchObject({ user: '', password: '' });
+		saved = { host: 'saved.test', user: 'saved-user', password: 'saved-pw' };
+		process.env.SMTP_HOST = 'env.test';
+		expect(mailConfig()).toMatchObject({ host: 'env.test', user: 'env-user', password: 'env-pw' });
+		delete process.env.SMTP_USER;
+		delete process.env.SMTP_PASSWORD;
+		expect(mailConfig()).toMatchObject({ host: 'env.test', user: '', password: '' });
+		for (const n of names) delete process.env[n];
+		saved = undefined;
+	});
+
+	it('mails reset links only when the server knows its own address', () => {
+		const was = { NODE_ENV: process.env.NODE_ENV, ORIGIN: process.env.ORIGIN };
+		saved = { host: 'saved.test' };
+		process.env.NODE_ENV = 'production';
+		delete process.env.ORIGIN;
+		expect(resetMailReady()).toBe(false);
+		process.env.ORIGIN = 'https://cook.test';
+		expect(resetMailReady()).toBe(true);
+		saved = undefined;
+		for (const [k, v] of Object.entries(was)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
 	});
 
 	it('reports a refused recipient', async () => {

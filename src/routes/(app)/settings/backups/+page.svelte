@@ -50,7 +50,7 @@
 {#if data.pending || staged || form?.staged}
 	<div class="ok stack" role="status" style="gap:10px">
 		<b>{t('A restore is ready.')}</b>
-		<span>{t('It replaces everything (recipes, people, plans, photos) the next time Ladlewell starts. A backup of the current state was made first.')}</span>
+		<span>{t('It replaces everything (recipes, people, plans, photos) the next time Ladlewell starts. A backup of the current state was made first.')} {t('Afterwards everyone signs in again, and API tokens and invite links have to be made again.')}</span>
 		<form method="POST" action="?/restart" use:enhance={() => ({ update }) => { staged = false; return update(); }} class="row">
 			<button class="btn sm solid">{t('Restart now')}</button>
 			<button class="btn sm ghost" formaction="?/cancelRestore">{t('Cancel')}</button>

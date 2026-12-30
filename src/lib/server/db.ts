@@ -468,6 +468,10 @@ export const MIGRATIONS: Migration[] = [
 	/* 30: whose household made a cookbook, so others can't change one shared with them; who imported someone else's journal entry */ `
 	ALTER TABLE cookbooks ADD COLUMN made_by TEXT REFERENCES households(id) ON DELETE SET NULL;
 	ALTER TABLE journal ADD COLUMN imported_by TEXT REFERENCES users(id) ON DELETE SET NULL;
+	`,
+	/* 31: when someone last signed in through OpenID Connect; their API tokens work for so long after. Those here now start today */ `
+	ALTER TABLE users ADD COLUMN provider_seen_at INTEGER;
+	UPDATE users SET provider_seen_at = unixepoch() * 1000 WHERE auth_provider = 'oidc';
 	`
 ];
 
@@ -600,8 +604,8 @@ function open() {
 	if (restore.failed) db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('site:failed.restore', ?)").run(JSON.stringify({ at: new Date().toISOString(), message: restore.failed }));
 	else if (restore.restored) {
 		db.exec("DELETE FROM settings WHERE key IN ('site:failed.restore', 'site:restoreBy')");
-		// Sign-ins and one-time links from back then may have been ended or used since.
-		for (const t of ['sessions', 'signin_challenges', 'password_resets', 'invites', 'known_devices']) db.exec(`DELETE FROM ${t}`);
+		// Sign-ins, API tokens and one-time links from back then may have been ended or used since.
+		for (const t of ['sessions', 'api_tokens', 'signin_challenges', 'password_resets', 'invites', 'known_devices']) db.exec(`DELETE FROM ${t}`);
 	}
 	return db;
 }

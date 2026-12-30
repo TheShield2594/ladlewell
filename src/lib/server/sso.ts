@@ -34,6 +34,12 @@ export class SignInRefused extends Error {}
  * surely theirs), otherwise create one when sign-up through the provider is allowed.
  */
 export function accountFor(id: ExternalIdentity, allowSignup: boolean): string {
+	const userId = findOrMake(id, allowSignup);
+	if (id.provider === 'oidc') run('UPDATE users SET provider_seen_at = ? WHERE id = ?', Date.now(), userId);
+	return userId;
+}
+
+function findOrMake(id: ExternalIdentity, allowSignup: boolean): string {
 	const issuer = id.issuer ?? null;
 	let user = get<{ id: string }>('SELECT id FROM users WHERE auth_provider = ? AND auth_subject = ? AND (auth_issuer IS NULL OR auth_issuer IS ?)', id.provider, id.subject, issuer);
 	if (user && issuer) run('UPDATE users SET auth_issuer = ? WHERE id = ?', issuer, user.id);
@@ -78,7 +84,7 @@ export function endProviderAccess(provider: ExternalIdentity['provider'], subjec
 
 /**
  * How long a sign-in through OpenID Connect lasts. Only signing in again asks the provider whether someone may still
- * get in, so it's shorter than with a password.
+ * get in, so it's shorter than with a password. Their API tokens work for as long.
  */
 export const ssoSessionDays = () => Math.min(365, Math.max(1, Number(env('SSO_SESSION_DAYS')) || 14));
 

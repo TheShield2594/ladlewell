@@ -1,3 +1,4 @@
+import { tokenDays } from '$lib/server/sign-in-ways';
 import { isEmail } from '$lib/email';
 import { fail } from '@sveltejs/kit';
 import { translate } from '$lib/i18n/core';
@@ -48,6 +49,7 @@ function settingsCodeRefused(locals: App.Locals, code: string) {
 export const load = ({ locals }) => ({
 	hasPassword: hasPassword(locals.user!.id),
 	tokens: apiTokens(locals.user!.id),
+	tokenDays: tokenDays(locals.user!.id),
 	ical: icalToken(locals.user!.id),
 	stats: kitchenStats(locals.user!.householdId),
 	twoFactor: usesPasswordForm(locals.user!.id) ? twoFactorStatus(locals.user!.id) : null

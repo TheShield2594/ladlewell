@@ -176,17 +176,19 @@ describe('large kitchens', () => {
 		run("INSERT INTO households (id, name) VALUES ('big', 'Big')");
 		const start = Date.now();
 		const list = shopping.createList('big', 'All');
-		const lines = Array.from({ length: 1000 }, (_, i) => ({ food: `thing ${i}`, quantity: 1, unit: 'g' }));
-		const { id } = recipes.saveRecipe({ name: 'Everything', ingredients: lines, steps: [] }, { userId: ana });
-		for (let i = 0; i < 3; i++) shopping.addRecipeToList(list, id);
+		const lines = (of: string) => Array.from({ length: 1000 }, (_, i) => ({ food: `${of} ${i}`, quantity: 1, unit: 'g' }));
+		const { id } = recipes.saveRecipe({ name: 'Everything', ingredients: lines('thing'), steps: [] }, { userId: ana });
+		// Enough for it to take ten times as long if each were compared with all.
+		const others = ['a', 'b', 'c'].map((of) => recipes.saveRecipe({ name: of, ingredients: lines(of), steps: [] }, { userId: ana }).id);
+		for (let i = 0; i < 3; i++) for (const r of [id, ...others]) shopping.addRecipeToList(list, r);
 		expect(shopping.listItems(list).map((i) => i.quantity).every((q) => q === 3)).toBe(true);
 		run('UPDATE shopping_items SET checked = 1 WHERE list_id = ?', list);
-		expect(pantry.putAway('big', list)).toBe(1000);
-		shopping.addRecipeToList(list, id);
+		expect(pantry.putAway('big', list)).toBe(4000);
+		for (const r of [id, ...others]) shopping.addRecipeToList(list, r);
 		run('UPDATE shopping_items SET checked = 1 WHERE list_id = ?', list);
 		pantry.putAway('big', list);
 		expect(all("SELECT quantity FROM pantry_items WHERE household_id = 'big'").every((r) => (r as { quantity: number }).quantity === 4)).toBe(true);
-		expect(pantry.recipeIdeas('big', Array.from({ length: 50_000 }, (_, i) => `x${i}`), { picked: false, owned: [], hideMissing: false }).map((r) => r.slug)).toEqual(['everything']);
+		expect(pantry.recipeIdeas('big', Array.from({ length: 50_000 }, (_, i) => `x${i}`), { picked: false, owned: [], hideMissing: false }).map((r) => r.slug)).toContain('everything');
 		expect(Date.now() - start).toBeLessThan(4000);
 	});
 

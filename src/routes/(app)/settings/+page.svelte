@@ -162,6 +162,7 @@
 <section class="card pane stack">
 	<h2>{t('API tokens')}</h2>
 	<p class="muted">{t('For scripts, Home Assistant and other apps. Send it as')} <code class="mono">Authorization: Bearer …</code>. {t('See the')} <a href="/api/docs">{t('API reference')}</a>.</p>
+	{#if data.tokenDays}<p class="small muted">{t('Your tokens pause {n} days after your last single sign-on. Signing in that way again turns them back on.', { n: data.tokenDays })}</p>{/if}
 	{#if form?.newToken}
 		<div class="ok stack" role="status" style="gap:6px"><span>{t('Copy this now. You won’t see it again.')}</span><code class="mono">{form.newToken}</code></div>
 	{/if}
