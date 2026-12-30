@@ -53,7 +53,7 @@ export function removeRecipeAsset(recipeId: string, id: string): boolean {
 /** An attachment of the recipe a slug or id names, with the path of its file; null when either is missing. */
 export function recipeAssetFile(slugOrId: string, id: string): { name: string; mime: string; path: string } | null {
 	const a = get<{ name: string; file: string; mime: string }>(
-		'SELECT a.name, a.file, a.mime FROM recipe_assets a JOIN recipes r ON r.id = a.recipe_id WHERE a.id = ? AND (r.slug = ? OR r.id = ?)', id, slugOrId, slugOrId
+		'SELECT a.name, a.file, a.mime FROM recipe_assets a JOIN recipes r ON r.id = a.recipe_id WHERE a.id = ? AND (r.slug = ? OR r.id = ?) ORDER BY r.id = ? DESC', id, slugOrId, slugOrId, slugOrId
 	);
 	const path = a && join(ASSET_DIR, a.file);
 	return a && path && existsSync(path) ? { name: a.name, mime: a.mime, path } : null;

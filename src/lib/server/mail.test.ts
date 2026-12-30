@@ -109,4 +109,10 @@ describe('mail', () => {
 		const m = buildMessage(cfg(1), { to: 'a@b.test\r\nBcc: evil@x', subject: 'x\r\nBcc: evil@x', text: 'hi' });
 		expect(m).not.toMatch(/\r\nBcc:/);
 	});
+
+	it('refuses an address that isn’t one before connecting', async () => {
+		const cfg = { host: '127.0.0.1', port: 1, security: 'none', user: '', password: '', from: 'Box <box@x.test>' } as never;
+		for (const to of ['a@x.test>\r\nRCPT TO:<b@x.test', 'a@x.test\nDATA', 'a@x.test b@x.test', '', `${'<'.repeat(100_000)}`])
+			await expect(sendMail({ to, subject: 's', text: 't' }, cfg)).rejects.toThrow('isn’t an email address');
+	});
 });

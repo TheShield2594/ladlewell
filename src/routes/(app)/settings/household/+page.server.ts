@@ -1,3 +1,4 @@
+import { isEmail } from '$lib/email';
 import { fail } from '@sveltejs/kit';
 import { localT } from '$lib/i18n/core';
 import { form, type Fields } from '$lib/server/form';
@@ -44,7 +45,7 @@ export const actions = {
 		const t = localT(locals);
 		const email = f.trimmed('email');
 		const name = f.trimmed('name') || email.split('@')[0];
-		if (!email.includes('@')) return fail(400, { memberError: t('Add an email.') });
+		if (!isEmail(email)) return fail(400, { memberError: t('Add an email.') });
 		if (emailTaken(email)) return fail(400, { memberError: t('That person already has an account.') });
 		const username = f.trimmed('username');
 		const bad = usernameProblem(username, locals.locale);

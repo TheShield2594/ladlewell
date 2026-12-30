@@ -1243,6 +1243,8 @@
 	"That PDF is locked with a password.": "このPDFはパスワードで保護されています。",
 	"That PDF is a picture of a page, with no text in it. Take a screenshot and use “From a photo” instead.": "このPDFはページの画像で、文字が含まれていません。スクリーンショットを撮って「写真から」を使ってください。",
 	"That PDF is too long to be one recipe.": "このPDFは1つのレシピとしては長すぎます。",
+	"That’s too long to be one recipe.": "1つのレシピとしては長すぎます。",
+	"Changing it signs out your other devices and ends your API tokens.": "変更すると、ほかの端末からログアウトされ、APIトークンは使えなくなります。",
 	"Or read a PDF": "またはPDFを読み取る",
 	"One recipe, up to 12 pages. You check everything before saving.": "レシピ1つ、12ページまで。保存する前にすべて確認できます。",
 	"Text size: {n} of {total}": "文字の大きさ：{n}／{total}",

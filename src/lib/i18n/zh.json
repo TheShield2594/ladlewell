@@ -1243,6 +1243,8 @@
 	"That PDF is locked with a password.": "该 PDF 有密码保护。",
 	"That PDF is a picture of a page, with no text in it. Take a screenshot and use “From a photo” instead.": "该 PDF 是页面图片，不含文字。请截图后改用“从照片导入”。",
 	"That PDF is too long to be one recipe.": "该 PDF 太长，不像是一份食谱。",
+	"That’s too long to be one recipe.": "内容太长，不像是一份食谱。",
+	"Changing it signs out your other devices and ends your API tokens.": "更改后，您的其他设备会退出登录，您的 API 令牌也会失效。",
 	"Or read a PDF": "或读取 PDF",
 	"One recipe, up to 12 pages. You check everything before saving.": "一份食谱，最多 12 页。保存前你可以检查所有内容。",
 	"Text size: {n} of {total}": "文字大小：{n}/{total}",

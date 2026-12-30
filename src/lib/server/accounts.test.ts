@@ -67,4 +67,25 @@ describe('accounts', () => {
 		expect(auth.userFromSession(session)).toBeNull();
 		expect(accounts.completeReset(token, 'again12345')).toBeNull();
 	});
+
+	it('leave no other way in after a new password', () => {
+		const old = auth.createReset(owner);
+		const apiToken = auth.createApiToken(owner, 'script');
+		expect(auth.userFromToken(apiToken)?.id).toBe(owner);
+		accounts.changePassword(owner, 'changedpassword', cookies());
+		expect(accounts.openReset(old)).toBeUndefined();
+		expect(auth.userFromToken(apiToken)).toBeNull();
+
+		const another = auth.createApiToken(owner, 'script');
+		accounts.completeReset(auth.createReset(owner), 'resetpassword');
+		expect(auth.userFromToken(another)).toBeNull();
+	});
+
+	it('drop a reset link sent to an address that has since changed', () => {
+		const link = auth.createReset(owner);
+		accounts.updateProfile(owner, { name: 'Owner', email: 'Owner@x.test', username: 'owner' });
+		expect(accounts.openReset(link)).toBeDefined();
+		accounts.updateProfile(owner, { name: 'Owner', email: 'new@x.test', username: 'owner' });
+		expect(accounts.openReset(link)).toBeUndefined();
+	});
 });

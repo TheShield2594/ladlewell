@@ -84,6 +84,17 @@ describe('review follow-ups', () => {
 		const after = t + 16 * 60_000;
 		expect(tf.checkSettingsCode(id, totpCode(secret, totpStep(after)), after)).toBe('app');
 	});
+	it('keeps a lock through a password reset, which says nothing about the code', () => {
+		const lock = (who: string) => auth.recordFailedSignIn(who, { attempts: 1, minutes: 30 });
+		lock(id);
+		accounts.completeReset(auth.createReset(id), 'password3');
+		expect(auth.lockedUntil(id)).not.toBeNull();
+		auth.unlockUser(id);
+		const without = auth.createUser('cy@x.test', 'Cy', 'password1');
+		lock(without);
+		accounts.completeReset(auth.createReset(without), 'password3');
+		expect(auth.lockedUntil(without)).toBeNull();
+	});
 	it('ends half sign-ins when the password changes', () => {
 		const cookies = jar();
 		tf.startChallenge(id, cookies, false, null);

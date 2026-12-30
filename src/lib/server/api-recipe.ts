@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { lineToIngredient } from '$lib/editor';
 import { findTimer } from '$lib/parse';
+import { recipeTooLong } from '$lib/limits';
 import type { Ingredient, RecipeDraft, Step } from '$lib/types';
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -26,5 +27,6 @@ export function readRecipeBody(body: unknown): Partial<RecipeDraft> {
 			return { ...step, timerSeconds: step.timerSeconds === undefined ? findTimer(String(step.text ?? '')) : step.timerSeconds };
 		});
 	}
+	if (recipeTooLong(out)) throw error(413, 'That’s too long to be one recipe');
 	return out;
 }

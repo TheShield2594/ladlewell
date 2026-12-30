@@ -117,7 +117,7 @@ describe('other people’s favorites', () => {
 		const res = recipes.listRecipes(ana, q);
 		expect(res.items.map((r) => r.name)).toEqual(['Cal pie']);
 		expect(res.items[0].rating).toBe(4);
-		expect(people.ratingsOf(cal)).toEqual([{ recipeId: pie.id, slug: pie.slug, name: 'Cal pie', rating: 4, favorite: true }]);
+		expect(people.ratingsOf(cal, me(ana).householdId)).toEqual([{ recipeId: pie.id, slug: pie.slug, name: 'Cal pie', rating: 4, favorite: true }]);
 	});
 
 	it('keeps other households’ favorites private, except from admins', () => {

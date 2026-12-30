@@ -1,5 +1,5 @@
 import type { Cookies } from '@sveltejs/kit';
-import { endChallengesOf } from './two-factor';
+import { endChallengesOf, twoFactorEnabled } from './two-factor';
 import { all, get, run, tx } from './db';
 import { createUser, endOtherSessions, hashPassword, unlockUser, verifyPassword } from './auth';
 import { isLocale } from '$lib/i18n/core';
@@ -12,6 +12,8 @@ export const MIN_PASSWORD = 8;
 export const emailTaken = (email: string, exceptId = '') => !!get('SELECT 1 FROM users WHERE email = ? AND id != ?', email.trim(), exceptId);
 
 export function updateProfile(userId: string, p: { name: string; email: string; username: string }) {
+	// A reset link went to the address before: it goes when that does.
+	run('DELETE FROM password_resets WHERE user_id = ? AND (SELECT email FROM users WHERE id = user_id) != ?', userId, p.email.trim());
 	run('UPDATE users SET name = ?, email = ?, username = ? WHERE id = ?', p.name.trim(), p.email.trim(), p.username.trim(), userId);
 }
 
@@ -25,11 +27,27 @@ export function passwordMatches(userId: string, password: string) {
 	return !!u && verifyPassword(password, u.password_hash);
 }
 
-/** Change a password and sign out everywhere else. */
-export function changePassword(userId: string, password: string, cookies: Cookies) {
-	run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(password), userId);
-	endOtherSessions(cookies, userId);
+/** What could still get someone in without the password: API tokens, unused reset links and half sign-ins. */
+function endOtherAccess(userId: string) {
+	run('DELETE FROM api_tokens WHERE user_id = ?', userId);
+	run('DELETE FROM password_resets WHERE user_id = ?', userId);
 	endChallengesOf(userId);
+}
+
+/** Change a password, sign out everywhere else and end API tokens: whoever knew the old one may have made some. */
+export function changePassword(userId: string, password: string, cookies: Cookies) {
+	tx(() => {
+		run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(password), userId);
+		endOtherSessions(cookies, userId);
+		endOtherAccess(userId);
+	});
+}
+
+/** End every way into an account but its outside sign-in: sessions, the password, API tokens, reset and calendar links. */
+export function endLocalAccess(userId: string) {
+	run("UPDATE users SET password_hash = '!', ical_token = NULL WHERE id = ?", userId);
+	run('DELETE FROM sessions WHERE user_id = ?', userId);
+	endOtherAccess(userId);
 }
 
 export const apiTokens = (userId: string) =>
@@ -77,16 +95,19 @@ export const openReset = (token: string, now = Date.now()) =>
 		'SELECT p.user_id, u.name FROM password_resets p JOIN users u ON u.id = p.user_id WHERE p.token = ? AND p.expires_at > ?', token, now
 	);
 
-/** Use a reset link: new password, the link and any lock gone, every session signed out. Returns whose account it was. */
+/**
+ * Use a reset link: new password, the link and any lock gone, every session signed out and API tokens ended. With
+ * two-step sign-in a lock stays: it also limits guesses at the code, which a reset link says nothing about.
+ * Returns whose account it was.
+ */
 export function completeReset(token: string, password: string, now = Date.now()): string | null {
 	return tx(() => {
 		const r = openReset(token, now);
 		if (!r) return null;
 		run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(password), r.user_id);
-		run('DELETE FROM password_resets WHERE user_id = ?', r.user_id);
-		unlockUser(r.user_id);
+		if (!twoFactorEnabled(r.user_id)) unlockUser(r.user_id);
 		run('DELETE FROM sessions WHERE user_id = ?', r.user_id);
-		endChallengesOf(r.user_id);
+		endOtherAccess(r.user_id);
 		return r.user_id;
 	});
 }

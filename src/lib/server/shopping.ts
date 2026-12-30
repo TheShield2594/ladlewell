@@ -1,3 +1,4 @@
+import type { Reach } from './households';
 import { createHash } from 'node:crypto';
 import { all, get, run, tx, uid } from './db';
 import { jsonList } from './json';
@@ -333,16 +334,17 @@ function readItemText(text: string) {
 
 /**
  * Apply a batch of item changes in order. Without `remember` (the manage permission, as on the Organize page), an
- * aisle to remember only moves the item: a food's aisle is the same for everyone on the server. Returns how many were applied (a replayed add is skipped), and the items
+ * aisle to remember only moves the item: a food's aisle is the same for everyone on the server. It moves that food on
+ * other lists within `reach`. Returns how many were applied (a replayed add is skipped), and the items
  * whose delete can't be undone any more.
  */
-export function applyListOps(listId: string, ops: ListOp[], may: { remember: boolean }): { applied: number; gone: string[] } {
+export function applyListOps(listId: string, ops: ListOp[], may: { remember: boolean; reach?: Reach }): { applied: number; gone: string[] } {
 	let applied = 0;
 	const gone: string[] = [];
 	try {
 		tx(() => {
 			for (const o of ops) {
-				if (applyOp(listId, o, may.remember)) applied++;
+				if (applyOp(listId, o, may.remember, may.reach)) applied++;
 				// Sent twice, the first one brought it back: then it's there.
 				else if (o.op === 'restore' && !get('SELECT 1 FROM shopping_items WHERE id = ? AND list_id = ?', o.id, listId)) gone.push(o.id);
 			}
@@ -398,7 +400,7 @@ function restoreItem(listId: string, id: string): boolean {
 	return true;
 }
 
-function applyOp(listId: string, o: ListOp, mayRemember: boolean): boolean {
+function applyOp(listId: string, o: ListOp, mayRemember: boolean, reach?: Reach): boolean {
 	switch (o.op) {
 		case 'add': {
 			const item = readItemText(o.text);
@@ -423,7 +425,7 @@ function applyOp(listId: string, o: ListOp, mayRemember: boolean): boolean {
 		case 'aisle': {
 			const aisle = o.aisle?.trim() || null;
 			const item = get<{ food: string | null }>('SELECT food FROM shopping_items WHERE id = ? AND list_id = ?', o.id, listId);
-			if (o.remember && mayRemember && item?.food) setAisle(item.food, aisle ?? '');
+			if (o.remember && mayRemember && item?.food) setAisle(item.food, aisle ?? '', reach);
 			return run('UPDATE shopping_items SET aisle = ? WHERE id = ? AND list_id = ?', aisle, o.id, listId).changes > 0;
 		}
 		case 'removeRecipe':

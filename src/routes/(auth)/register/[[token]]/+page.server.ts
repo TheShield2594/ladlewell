@@ -1,3 +1,4 @@
+import { isEmail } from '$lib/email';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { emailTaken, MIN_PASSWORD, openInvite, register } from '$lib/server/accounts';
 import { usernameProblem, startSession } from '$lib/server/auth';
@@ -21,7 +22,7 @@ export const actions = {
 		const email = String(f.get('email') ?? '').trim();
 		const username = String(f.get('username') ?? '').trim();
 		const password = String(f.get('password') ?? '');
-		if (!name || !email.includes('@')) return fail(400, { name, email, username, error: translate(locals.locale, 'Add your name and a valid email.') });
+		if (!name || !isEmail(email)) return fail(400, { name, email, username, error: translate(locals.locale, 'Add your name and a valid email.') });
 		const bad = usernameProblem(username, locals.locale);
 		if (bad) return fail(400, { name, email, username, error: bad });
 		if (password.length < MIN_PASSWORD) return fail(400, { name, email, username, error: translate(locals.locale, 'Use at least 8 characters for the password.') });

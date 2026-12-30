@@ -1,3 +1,4 @@
+import { isEmail } from '$lib/email';
 import { fail, redirect } from '@sveltejs/kit';
 import { resettableAccount } from '$lib/server/accounts';
 import { createReset } from '$lib/server/auth';
@@ -15,7 +16,7 @@ export const load = ({ locals }) => {
 export const actions = {
 	default: async ({ request, url, getClientAddress, locals }) => {
 		const email = String((await request.formData()).get('email') ?? '').trim().toLowerCase();
-		if (!email.includes('@')) return fail(400, { email, error: translate(locals.locale, 'Enter the email you sign in with.') });
+		if (!isEmail(email)) return fail(400, { email, error: translate(locals.locale, 'Enter the email you sign in with.') });
 		if (!mailReady()) return fail(400, { email, error: translate(locals.locale, 'Email isn’t set up on this server. Ask an admin for a reset link.') });
 		// Same answer whether or not the account exists; throttle per address and per client.
 		const now = Date.now();

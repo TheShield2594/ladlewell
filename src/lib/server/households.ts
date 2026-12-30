@@ -32,6 +32,27 @@ export function libraryVisible(owner: string | null | undefined, viewer: string 
 	return !householdPreferences(viewer).separateLibrary && !householdPreferences(owner).separateLibrary;
 }
 
+/** The households whose recipes, lists and so on a change may reach; null: everyone's. */
+export type Reach = { households: string[]; unowned: boolean } | null;
+
+/**
+ * What someone who tidies up names (Organize) may change them in: their own household and those it shares a library
+ * with. Admins, and everyone where no household keeps a separate library, reach everything.
+ */
+export function reachOf(user: { isAdmin: boolean; householdId: string }): Reach {
+	if (user.isAdmin) return null;
+	const every = allHouseholds().map((h) => h.id);
+	const households = every.filter((h) => libraryVisible(h, user.householdId));
+	const unowned = libraryVisible(null, user.householdId);
+	return unowned && households.length === every.length ? null : { households, unowned };
+}
+
+/** SQL for rows whose household column `col` is within reach. */
+export const within = (reach: Reach, col: string): { sql: string; params: (string | number)[] } =>
+	reach
+		? { sql: `(${col} IN (SELECT value FROM json_each(?)) OR (${col} IS NULL AND ?))`, params: [JSON.stringify(reach.households), reach.unowned ? 1 : 0] }
+		: { sql: '1', params: [] };
+
 export function setHouseholdPreferences(householdId: string, prefs: HouseholdPreferences) {
 	run('UPDATE households SET preferences = ? WHERE id = ?', JSON.stringify(prefs), householdId);
 }

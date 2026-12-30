@@ -447,6 +447,9 @@ export const MIGRATIONS: Migration[] = [
 	`,
 	/* 27: how many batches of another recipe an ingredient line uses, where a person set it, see sub-recipes.ts */ `
 	ALTER TABLE recipe_ingredients ADD COLUMN ref_share REAL;
+	`,
+	/* 28: addresses take a recipe's slug or its id, so no slug may be another recipe's id */ `
+	UPDATE recipes SET slug = 'recipe-' || lower(hex(randomblob(8))) WHERE EXISTS (SELECT 1 FROM recipes o WHERE o.id = recipes.slug AND o.id != recipes.id);
 	`
 ];
 
@@ -552,7 +555,7 @@ function moveSingleAiProvider(db: DatabaseSync) {
 /** Letters, digits, dots, dashes and underscores; 2–40 characters. */
 export const USERNAME_RE = /^[\p{L}\p{N}._-]{2,40}$/u;
 export function usernameBase(s: string): string {
-	const clean = s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}._-]+/gu, '').replace(/^[._-]+|[._-]+$/g, '').slice(0, 36);
+	const clean = s.slice(0, 200).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}._-]+/gu, '').replace(/^[._-]+|[._-]+$/g, '').slice(0, 36);
 	return clean.length >= 2 ? clean : `cook${clean}`;
 }
 

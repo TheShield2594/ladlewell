@@ -3,14 +3,13 @@
  * Formats follow the Mealie migrators these were ported from.
  */
 import { parse as parseHtml, type HTMLElement } from 'node-html-parser';
-import { unzipSync } from 'fflate';
 import { cleanText, parseDuration, parseIngredient, parseServings } from '$lib/parse';
 import type { Ingredient, Note, Nutrition, RecipeDraft, Step } from '$lib/types';
 import type { ImportBundle, ImportedRecipe, ImportItem } from './types';
 import { contentId, identify } from './identity';
 import { parseCsv } from './others';
-import { lines, toStep, uniq } from './shared';
-import { basename, dirname, text, unzip, type Files } from './zip';
+import { firstBy, groupRows, lines, outermost, toStep, uniq } from './shared';
+import { allowance, basename, dirname, text, unzip, zipNames, type Files } from './zip';
 
 type O = Record<string, any>;
 
@@ -46,10 +45,11 @@ export function parseFrontMatter(src: string): O {
 		v = v.trim();
 		if (/^".*"$/.test(v)) return v.slice(1, -1).replace(/\\"/g, '"').replace(/\\n/g, '\n');
 		if (/^'.*'$/.test(v)) return v.slice(1, -1).replace(/''/g, "'");
-		return v.replace(/\s+#.*$/, '');
+		const comment = v.search(/\s#/);
+		return comment < 0 ? v : v.slice(0, comment).trimEnd();
 	};
 	for (let i = 0; i < rows.length; i++) {
-		const m = rows[i].match(/^([A-Za-z_][\w-]*)\s*:(?:\s+(.*))?$/);
+		const m = rows[i].match(/^([A-Za-z_][\w-]*)\s*:(?:\s([\s\S]*))?$/);
 		if (!m) continue;
 		const [, key, rawVal = ''] = m;
 		const val = rawVal.trim();
@@ -65,7 +65,7 @@ export function parseFrontMatter(src: string): O {
 			const items: string[] = [];
 			while (i + 1 < rows.length) {
 				const next = rows[i + 1];
-				const li = next.match(/^\s*-\s+(.*)$/) ?? next.match(/^\s*-()$/);
+				const li = next.match(/^\s*-\s([\s\S]*)$/) ?? next.match(/^\s*-()$/);
 				if (li) {
 					items.push(scalar(li[1]));
 					i++;
@@ -83,13 +83,13 @@ export function parseFrontMatter(src: string): O {
 
 /** Split a Jekyll file into front matter and body (Mealie treats the body as the description). */
 function splitJekyll(src: string): { data: O; body: string } {
-	const m = src.replace(/^﻿/, '').match(/^\s*---\s*\n([\s\S]*?)\n---\s*(?:\n|$)([\s\S]*)$/);
+	const m = src.replace(/^﻿/, '').replace(/\r\n?/g, '\n').match(/^\s*---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)([\s\S]*)$/);
 	if (!m) return { data: parseFrontMatter(src), body: '' };
 	return { data: parseFrontMatter(m[1]), body: m[2].trim() };
 }
 
 const markdownToText = (s: string) =>
-	s.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_]{1,2}([^*_]+)[*_]{1,2}/g, '$1').trim();
+	s.replace(/!\[[^[\]]*\]\([^[)\n]*\)/g, '').replace(/\[([^[\]]+)\]\([^[)\n]*\)/g, '$1').replace(/[*_]{1,2}([^*_]+)[*_]{1,2}/g, '$1').trim();
 
 const asList = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === 'string' && v.trim() ? lines(v) : []);
 
@@ -99,7 +99,7 @@ export function chowdownRecipe(data: O, body: string, components: Map<string, O>
 	const ingredients: Ingredient[] = asList(data.ingredients).map((l) => ingredient(l));
 	const steps: Step[] = asList(data.directions).map((t) => toStep(t.replace(/^\d+[.)]\s*/, '')));
 	// Chowdown recipes can be built from components (_components/*.md), e.g. a pizza from dough + sauce.
-	for (const c of asList(data.components)) {
+	for (const c of new Set(asList(data.components))) {
 		const comp = components.get(c.trim().toLowerCase());
 		if (!comp) {
 			ingredients.push({ food: c, refName: c });
@@ -169,7 +169,8 @@ export function copyMeThatRecipe(div: HTMLElement): { draft: RecipeDraft; image:
 
 	const ingredients: Ingredient[] = [];
 	let section: string | null = null;
-	for (const li of byId('recipeIngredients')?.querySelectorAll('li') ?? []) {
+	const items = (id: string) => outermost(byId(id)?.querySelectorAll('li') ?? []);
+	for (const li of items('recipeIngredients')) {
 		const t = textIn(li);
 		if (!t) continue;
 		if (li.classList.contains('recipeIngredient_subheader')) section = t.replace(/:$/, '');
@@ -179,14 +180,14 @@ export function copyMeThatRecipe(div: HTMLElement): { draft: RecipeDraft; image:
 
 	const steps: Step[] = [];
 	section = null;
-	for (const li of byId('recipeInstructions')?.querySelectorAll('li') ?? []) {
+	for (const li of items('recipeInstructions')) {
 		const t = textIn(li);
 		if (!t) continue;
 		if (li.classList.contains('instruction_subheader')) section = t.replace(/:$/, '');
 		else steps.push(toStep(t.replace(/^\d+[.)]\s*/, ''), section));
 	}
 
-	const notes: Note[] = (byId('recipeNotes')?.querySelectorAll('li') ?? []).map(textIn).filter(Boolean).map((t) => ({ title: '', text: t }));
+	const notes: Note[] = items('recipeNotes').map(textIn).filter(Boolean).map((t) => ({ title: '', text: t }));
 	const yieldText = textIn(byId('recipeYield')) || textIn(byId('servings')).replace(/^servings:\s*/i, '');
 	const link = byId('original_link');
 	const href = link?.getAttribute('href') ?? textIn(link);
@@ -213,7 +214,7 @@ export function copyMeThatRecipe(div: HTMLElement): { draft: RecipeDraft; image:
 }
 
 /** Copy Me That writes `id = "name"`; normalise attribute spacing inside tags so the parser is happy. */
-const tidyAttrs = (html: string) => html.replace(/<[^>]+>/g, (tag) => tag.replace(/\s*=\s*(?=["'])/g, '='));
+const tidyAttrs = (html: string) => html.replace(/<[^<>]+>/g, (tag) => tag.replace(/(?<!\s)\s*=\s*(?=["'])/g, '='));
 
 export function copyMeThat(files: Files): ImportBundle {
 	function* recipes(): Generator<ImportItem> {
@@ -221,7 +222,7 @@ export function copyMeThat(files: Files): ImportBundle {
 			const root = parseHtml(tidyAttrs(text(files[k])));
 			const dir = dirname(k);
 			const found: ReturnType<typeof copyMeThatRecipe>[] = [];
-			for (const div of root.querySelectorAll('div.recipe')) {
+			for (const div of outermost(root.querySelectorAll('div.recipe'))) {
 				try {
 					found.push(copyMeThatRecipe(div));
 				} catch (e) {
@@ -256,7 +257,7 @@ const RK_NUTRITION: [string, keyof Nutrition, string][] = [
 ];
 
 export function recipeKeeperRecipe(div: HTMLElement): { id: string | null; draft: RecipeDraft; images: string[]; rating: number | null; favorite: boolean } {
-	const props = (name: string) => div.querySelectorAll(`[itemprop="${name}"]`);
+	const props = (name: string) => outermost(div.querySelectorAll(`[itemprop="${name}"]`));
 	const val = (el: HTMLElement) => (el.tagName === 'META' ? cleanText(el.getAttribute('content') ?? '') : textIn(el));
 	const one = (name: string) => {
 		const el = props(name)[0];
@@ -266,7 +267,7 @@ export function recipeKeeperRecipe(div: HTMLElement): { id: string | null; draft
 	const paras = (name: string) => {
 		const el = props(name)[0];
 		if (!el) return [];
-		const ps = el.querySelectorAll('p');
+		const ps = outermost(el.querySelectorAll('p'));
 		return (ps.length ? ps.map(textIn) : lines(el.text).map(cleanText)).filter(Boolean);
 	};
 
@@ -328,7 +329,7 @@ export function recipeKeeper(files: Files): ImportBundle {
 		for (const k of htmlFiles(files)) {
 			const root = parseHtml(text(files[k]));
 			const dir = dirname(k);
-			for (const div of root.querySelectorAll('div.recipe-details')) {
+			for (const div of outermost(root.querySelectorAll('div.recipe-details'))) {
 				let r;
 				try {
 					r = recipeKeeperRecipe(div);
@@ -345,6 +346,9 @@ export function recipeKeeper(files: Files): ImportBundle {
 }
 
 /* ─────────────── My Recipe Box: a CSV with camelCase headers ─────────────── */
+
+/** More columns than any export has. */
+const MAX_COLUMNS = 200;
 
 const MRB_HEADERS = ['title', 'preparationtime', 'cookingtime', 'ingredients', 'instructions', 'originalpicture'];
 
@@ -412,7 +416,7 @@ export function myRecipeBoxRecipe(row: Record<string, string>): RecipeDraft {
 
 export function myRecipeBox(src: string): ImportBundle {
 	const [header, ...rows] = parseCsv(src.replace(/^﻿/, ''));
-	const h = header.map((x) => x.trim().toLowerCase());
+	const h = header.slice(0, MAX_COLUMNS).map((x) => x.trim().toLowerCase());
 	if (!h.includes('title')) throw new Error('My Recipe Box CSV needs a "title" column');
 	const found = rows.map((cells) => {
 		const row: Record<string, string> = {};
@@ -439,16 +443,6 @@ export function myRecipeBox(src: string): ImportBundle {
 
 const COOKN_KEY = /(^|\/)temp_recipe\.dsv$/;
 
-function zipNames(bytes: Uint8Array): string[] {
-	const names: string[] = [];
-	try {
-		unzipSync(bytes, { filter: (f) => (names.push(f.name), false) });
-	} catch {
-		/* not a zip */
-	}
-	return names;
-}
-
 export function isCookn(files: Files) {
 	const keys = Object.keys(files);
 	if (keys.some((k) => COOKN_KEY.test(k))) return true;
@@ -460,12 +454,12 @@ type Table = Record<string, string>[];
 /** Cook'n's "DSV": fields split by `||||`, rows by `!@#%^&*()`, first row is the header. */
 export function parseDsv(src: string): Table {
 	const rows = src.replace(/^﻿/, '').trim().split('!@#%^&*()');
-	const header = rows[0].split('||||').map((h) => h.trim());
+	const header = rows[0].split('||||', MAX_COLUMNS).map((h) => h.trim());
 	return rows
 		.slice(1)
 		.filter((r) => r.trim())
 		.map((r) => {
-			const cells = r.split('||||');
+			const cells = r.split('||||', MAX_COLUMNS);
 			const o: Record<string, string> = {};
 			header.forEach((h, i) => {
 				const v = cells[i] ?? '';
@@ -477,7 +471,13 @@ export function parseDsv(src: string): Table {
 
 /** Cook'n's free-text instructions: numbered/bulleted lists, or one step per line; short title lines before a numbered list become sections. */
 export function cooknSteps(src: string): Step[] {
-	const ls = src.split(/\r?\n/).map((l) => l.trim());
+	const ls = src.split(/\r\n?|\n/).map((l) => l.trim());
+	// The line after each one that says something.
+	const nextOf: (string | undefined)[] = [];
+	for (let i = ls.length - 1, next: string | undefined; i >= 0; i--) {
+		nextOf[i] = next;
+		next = ls[i] || next;
+	}
 	const steps: Step[] = [];
 	let section: string | null = null;
 	let current: string[] | null = null;
@@ -485,7 +485,7 @@ export function cooknSteps(src: string): Step[] {
 		if (current?.length) steps.push(toStep(current.join(' '), section));
 		current = null;
 	};
-	const listItem = (l: string) => l.match(/^(?:\d+[.)-]|[-*•])\s*(.*)$/);
+	const listItem = (l: string) => l.match(/^(?:\d+[.)-]|[-*•])\s*([\s\S]*)$/);
 	for (let i = 0; i < ls.length; i++) {
 		const l = ls[i];
 		if (!l) {
@@ -498,7 +498,7 @@ export function cooknSteps(src: string): Step[] {
 			current = [m[1]];
 			continue;
 		}
-		const next = ls.slice(i + 1).find(Boolean);
+		const next = nextOf[i];
 		if (l.length <= 60 && !/[.!?]$/.test(l) && next && listItem(next)) {
 			flush();
 			section = /^(instructions|directions|method|steps|preparation)\s*:?$/i.test(l) ? null : l.replace(/:$/, '');
@@ -519,21 +519,20 @@ function decode(bytes: Uint8Array, charset: string): string {
 	}
 }
 
+/** The files of an archive by their names in lower case. */
+const namesIn = (files: Files) => firstBy(Object.keys(files), (k) => k.toLowerCase());
+
 const EXT: Record<string, string> = { jpeg: 'jpg', 'svg+xml': 'svg' };
 
-export function cooknBook(files: Files, dir: string, warnings: string[]): ImportItem[] {
+export function cooknBook(files: Files, dir: string, warnings: string[], names = namesIn(files)): ImportItem[] {
 	const charsetFile = files[`${dir}cp1252`];
 	const charset = charsetFile && /1252/.test(text(charsetFile)) ? 'windows-1252' : 'utf-8';
 	const table = (name: string): Table => {
-		const key = Object.keys(files).find((k) => k.toLowerCase() === `${dir}${name}.dsv`.toLowerCase());
+		const key = names.get(`${dir}${name}.dsv`.toLowerCase());
 		return key ? parseDsv(decode(files[key], charset)) : [];
 	};
 	const index = (t: Table, col = 'ID') => new Map(t.map((r) => [r[col], r]));
-	const groupBy = (t: Table, col: string) => {
-		const m = new Map<string, Table>();
-		for (const r of t) m.set(r[col], [...(m.get(r[col]) ?? []), r]);
-		return m;
-	};
+	const groupBy = (t: Table, col: string) => groupRows(t, (r) => r[col]);
 
 	const desc = index(table('temp_recipe_desc'));
 	const chapters = index(table('temp_chapter_desc'));
@@ -545,7 +544,7 @@ export function cooknBook(files: Files, dir: string, warnings: string[]): Import
 	const ingredientsBy = groupBy(table('temp_ingredient'), 'PARENT_ID');
 
 	const out: ImportItem[] = [];
-	for (const r of table('temp_recipe')) {
+	for (const r of index(table('temp_recipe')).values()) {
 		const id = r.ID;
 		const d = desc.get(id) ?? {};
 		const chapter = chapters.get(d.PARENT ?? '') ?? {};
@@ -628,11 +627,14 @@ export function cooknBook(files: Files, dir: string, warnings: string[]): Import
 export function cookn(files: Files): ImportBundle {
 	const warnings: string[] = [];
 	function* recipes(): Generator<ImportItem> {
-		for (const k of Object.keys(files).filter((k) => COOKN_KEY.test(k))) yield* cooknBook(files, dirname(k), warnings);
+		const names = namesIn(files);
+		for (const k of Object.keys(files).filter((k) => COOKN_KEY.test(k))) yield* cooknBook(files, dirname(k), warnings, names);
+		const left = allowance(files);
 		for (const k of Object.keys(files).filter((k) => k.endsWith('.zip'))) {
 			if (!zipNames(files[k]).some((n) => COOKN_KEY.test(n))) continue;
-			const inner = unzip(files[k]);
-			for (const ik of Object.keys(inner).filter((x) => COOKN_KEY.test(x))) yield* cooknBook(inner, dirname(ik), warnings);
+			const inner = unzip(files[k], left);
+			const innerNames = namesIn(inner);
+			for (const ik of Object.keys(inner).filter((x) => COOKN_KEY.test(x))) yield* cooknBook(inner, dirname(ik), warnings, innerNames);
 		}
 	}
 	return { source: 'cookn', recipes: recipes(), warnings };

@@ -3,11 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { IMAGE_DIR } from '$lib/server/db';
 import { MIME } from '$lib/server/images';
+import { withoutMetadata } from '$lib/server/photo-metadata';
 import { sizedPhoto } from '$lib/server/photo-sizes';
 import { PHOTO_WIDTHS } from '$lib/photo';
 
 const FOREVER = 'public, max-age=31536000, immutable';
-const respond = (bytes: Buffer, type: string, cache: string) => new Response(bytes as BodyInit, { headers: { 'content-type': type, 'cache-control': cache } });
+const respond = (bytes: Uint8Array, type: string, cache: string) => new Response(bytes as BodyInit, { headers: { 'content-type': type, 'cache-control': cache } });
 
 /** A stored photo: the original, or with ?w= one of the smaller versions. */
 export const GET = async ({ params, url }) => {
@@ -19,5 +20,6 @@ export const GET = async ({ params, url }) => {
 	const original = await readFile(join(IMAGE_DIR, f)).catch(() => null);
 	if (!original) throw error(404);
 	// The original in place of a smaller version is asked for again after a day: by then it may resize.
-	return respond(original, MIME[f.split('.').pop()!], width ? 'public, max-age=86400' : FOREVER);
+	// Photos stored by older versions, or restored from a backup, still have what the camera wrote in them.
+	return respond(withoutMetadata(original), MIME[f.split('.').pop()!], width ? 'public, max-age=86400' : FOREVER);
 };

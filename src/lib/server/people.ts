@@ -1,5 +1,6 @@
 import { all, get } from './db';
 import type { ListQuery } from './recipes';
+import { recipeWhere } from './recipe-filter';
 
 type Viewer = { id: string; isAdmin: boolean; householdId: string };
 export type Person = { id: string; name: string; username: string };
@@ -29,10 +30,10 @@ export function resolveFavorites<Q extends ListQuery & { favoritesOf?: string | 
 	return { ...q, favoritesOf: person.id, ratingsOf: person.id, person };
 }
 
-/** A person's ratings and favorites, newest first: for GET /api/users/{name}/ratings. */
-export const ratingsOf = (userId: string) =>
+/** A person's ratings and favorites, of the recipes the viewer's household may see: for GET /api/users/{name}/ratings. */
+export const ratingsOf = (userId: string, viewerHousehold: string, visible = recipeWhere({ visibleTo: viewerHousehold })) =>
 	all<{ recipeId: string; slug: string; name: string; rating: number | null; favorite: number }>(
 		`SELECT r.id AS recipeId, r.slug, r.name, ur.rating, ur.favorite FROM user_recipes ur JOIN recipes r ON r.id = ur.recipe_id
-		 WHERE ur.user_id = ? AND (ur.favorite = 1 OR ur.rating > 0) AND r.deleted_at IS NULL ORDER BY r.name COLLATE NOCASE`,
-		userId
+		 WHERE ur.user_id = ? AND (ur.favorite = 1 OR ur.rating > 0) AND ${visible.sql} ORDER BY r.name COLLATE NOCASE`,
+		userId, ...visible.params
 	).map((x) => ({ ...x, favorite: !!x.favorite }));

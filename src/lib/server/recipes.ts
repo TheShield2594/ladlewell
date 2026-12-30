@@ -2,6 +2,7 @@ import { all, get, run, tx, uid } from './db';
 import { jsonListStrict } from './json';
 import { slugify, termSlug } from '$lib/format';
 import { cleanExtras } from '$lib/extras';
+import { recipeTooLong } from '$lib/limits';
 import { importFoodSubstitutes, metaFor, normalizeIngredient } from './foods';
 import { randomToken } from './settings';
 import { householdPreferences, libraryVisible } from './households';
@@ -21,11 +22,13 @@ function uniqueSlug(name: string, exceptId?: string): string {
 	const base = slugify(name);
 	let slug = base;
 	for (let i = 2; ; i++) {
-		const hit = get<{ id: string }>('SELECT id FROM recipes WHERE slug = ?', slug);
-		if (!hit || hit.id === exceptId) return slug;
+		if (!slugTaken(slug, exceptId)) return slug;
 		slug = `${base}-${i}`;
 	}
 }
+
+/** Whether a slug names another recipe, by its slug or its id: addresses take either. */
+const slugTaken = (slug: string, exceptId = '') => !!get('SELECT 1 FROM recipes WHERE (slug = ? OR id = ?) AND id != ?', slug, slug, exceptId);
 
 export function termId(kind: 'tag' | 'category' | 'tool', name: string): string {
 	const clean = name.trim().replace(/\s+/g, ' ');
@@ -56,13 +59,14 @@ export interface SaveOptions {
 
 /** Create (no opts.id) or fully replace a recipe and its children. Returns { id, slug }. */
 export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string; slug: string } {
+	if (recipeTooLong(d)) throw new Error('That’s too long to be one recipe.');
 	return tx(() => {
 		const name = d.name?.trim() || 'Untitled recipe';
 		const existing = opts.id ? get<{ id: string; slug: string }>('SELECT id, slug FROM recipes WHERE id = ?', opts.id) : undefined;
 		const id = existing?.id ?? opts.id ?? uid();
 		const preferred = opts.slug ? slugify(opts.slug) : null;
 		const slug =
-			preferred && !get('SELECT 1 FROM recipes WHERE slug = ? AND id != ?', preferred, id)
+			preferred && !slugTaken(preferred, id)
 				? preferred
 				: existing && slugify(name) === existing.slug.replace(/-\d+$/, '')
 					? existing.slug
@@ -101,6 +105,7 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 		}
 		// Stored positions are compact, so step links are re-pointed from draft indexes to stored ones.
 		const stored = new Map<number, number>();
+		const substitutes: [string, string[]][] = [];
 		(d.ingredients ?? []).forEach((raw, n) => {
 			if (!raw.food && !raw.note && !raw.originalText) return;
 			stored.set(n, stored.size);
@@ -114,8 +119,9 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 				id, n, str(i.section), i.quantity, i.unit, i.food, str(i.note), str(i.originalText), ref, subs.length ? JSON.stringify(subs) : null,
 				i.refSlug || i.refName ? readShare(i.refShare) : null
 			);
-			if (i.food && i.foodSubstitutes?.length) importFoodSubstitutes(i.food, cleanList(i.foodSubstitutes));
+			if (i.food && i.foodSubstitutes?.length) substitutes.push([i.food, cleanList(i.foodSubstitutes)]);
 		});
+		importFoodSubstitutes(substitutes);
 		(d.steps ?? []).forEach((s, n) => {
 			if (!s.text?.trim()) return;
 			const refs = Array.isArray(s.ingredients) ? [...new Set(s.ingredients.map((k) => stored.get(Number(k))).filter((k) => k !== undefined))] : null;
@@ -266,7 +272,7 @@ export function recipeVisible(recipeId: string, householdId: string | null | und
 
 /** The id of the recipe a slug or id names, or null; with a household, only a recipe it may see. */
 export function findRecipeId(slugOrId: string, householdId?: string | null): string | null {
-	const id = get<{ id: string }>('SELECT id FROM recipes WHERE (slug = ? OR id = ?) AND deleted_at IS NULL', slugOrId, slugOrId)?.id ?? null;
+	const id = get<{ id: string }>('SELECT id FROM recipes WHERE (slug = ? OR id = ?) AND deleted_at IS NULL ORDER BY id = ? DESC', slugOrId, slugOrId, slugOrId)?.id ?? null;
 	return id && (householdId === undefined || recipeVisible(id, householdId)) ? id : null;
 }
 
@@ -284,7 +290,7 @@ type StepRow = { section: string | null; text: string; timer_seconds: number | n
 
 /** A recipe by slug or id, or null. A recipe in the trash is null too, unless asked for with `trashed`. */
 export function getRecipe(slugOrId: string, userId?: string | null, opts: { trashed?: boolean } = {}): Recipe | null {
-	const r = get<RecipeRow>(`SELECT * FROM recipes WHERE (slug = ? OR id = ?)${opts.trashed ? '' : ' AND deleted_at IS NULL'}`, slugOrId, slugOrId);
+	const r = get<RecipeRow>(`SELECT * FROM recipes WHERE (slug = ? OR id = ?)${opts.trashed ? '' : ' AND deleted_at IS NULL'} ORDER BY id = ? DESC`, slugOrId, slugOrId, slugOrId);
 	if (!r) return null;
 	const mine = userId ? get<{ rating: number | null; favorite: number }>('SELECT rating, favorite FROM user_recipes WHERE user_id = ? AND recipe_id = ?', userId, r.id) : undefined;
 	const avg = get<{ r: number | null }>('SELECT avg(rating) AS r FROM user_recipes WHERE recipe_id = ? AND rating > 0', r.id);
@@ -634,7 +640,7 @@ export function shareToken(id: string): string | null {
 
 /** Whether a recipe (by slug or id) is public, i.e. has a share link. */
 export const isPublic = (slugOrId: string) =>
-	!!get('SELECT 1 FROM recipes WHERE (slug = ? OR id = ?) AND share_token IS NOT NULL AND deleted_at IS NULL', slugOrId, slugOrId);
+	!!get<{ t: string | null }>('SELECT share_token AS t FROM recipes WHERE (slug = ? OR id = ?) AND deleted_at IS NULL ORDER BY id = ? DESC', slugOrId, slugOrId, slugOrId)?.t;
 
 /** The recipe a share link points at, or null when the link was turned off. */
 export function recipeByShareToken(token: string): Recipe | null {

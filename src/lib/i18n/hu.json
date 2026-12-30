@@ -1243,6 +1243,8 @@
 	"That PDF is locked with a password.": "Ez a PDF jelszóval védett.",
 	"That PDF is a picture of a page, with no text in it. Take a screenshot and use “From a photo” instead.": "Ez a PDF egy oldal képe, szöveg nélkül. Készíts képernyőképet, és használd a „Fotóról” lehetőséget.",
 	"That PDF is too long to be one recipe.": "Ez a PDF túl hosszú egyetlen recepthez.",
+	"That’s too long to be one recipe.": "Ez túl hosszú egyetlen recepthez.",
+	"Changing it signs out your other devices and ends your API tokens.": "A módosítás kijelentkezteti a többi eszközödet, és érvényteleníti az API-tokenjeidet.",
 	"Or read a PDF": "Vagy olvass be egy PDF-et",
 	"One recipe, up to 12 pages. You check everything before saving.": "Egy recept, legfeljebb 12 oldal. Mentés előtt mindent ellenőrizhetsz.",
 	"Text size: {n} of {total}": "Szövegméret: {n} / {total}",

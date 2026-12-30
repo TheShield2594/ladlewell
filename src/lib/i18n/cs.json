@@ -1243,6 +1243,8 @@
 	"That PDF is locked with a password.": "Toto PDF je chráněné heslem.",
 	"That PDF is a picture of a page, with no text in it. Take a screenshot and use “From a photo” instead.": "Toto PDF je obrázek stránky bez textu. Pořiďte snímek obrazovky a použijte „Z fotky“.",
 	"That PDF is too long to be one recipe.": "Toto PDF je na jeden recept příliš dlouhé.",
+	"That’s too long to be one recipe.": "To je na jeden recept příliš dlouhé.",
+	"Changing it signs out your other devices and ends your API tokens.": "Změnou se odhlásí vaše ostatní zařízení a přestanou platit vaše API tokeny.",
 	"Or read a PDF": "Nebo načíst PDF",
 	"One recipe, up to 12 pages. You check everything before saving.": "Jeden recept, nejvýše 12 stran. Před uložením vše zkontrolujete.",
 	"Text size: {n} of {total}": "Velikost textu: {n} z {total}",

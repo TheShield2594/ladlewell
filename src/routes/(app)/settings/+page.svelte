@@ -53,6 +53,7 @@
 		</label>
 	</form>
 	<hr class="rule" />
+	<p class="muted">{t('Changing it signs out your other devices and ends your API tokens.')}</p>
 	<form method="POST" action="?/password" use:enhance class="grid2">
 		<label class="field"><span>{t('Current password')}</span><input class="input" name="current" type="password" autocomplete="current-password" required /></label>
 		<label class="field"><span>{t('New password')}</span><input class="input" name="next" type="password" minlength="8" autocomplete="new-password" required /></label>

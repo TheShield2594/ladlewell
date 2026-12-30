@@ -10,7 +10,7 @@ import { handleRecipeForm } from '$lib/server/recipe-form';
 import { startImport } from '$lib/server/importers';
 import { parseRecipeText } from '$lib/server/text-recipe';
 import { limitBody } from '$lib/server/body-limit';
-import { MAX_PDF_BYTES } from '$lib/limits';
+import { MAX_PASTE, MAX_PDF_BYTES } from '$lib/limits';
 import { PdfError, pdfToText, type PdfProblem } from '$lib/server/pdf-text';
 import { localT } from '$lib/i18n/core';
 import { form } from '$lib/server/form';
@@ -46,6 +46,27 @@ export const load = ({ url, request }) => {
 	return { tab: p.get('tab') ?? 'link', url: p.get('url') ?? '', text: '', go: false, ai };
 };
 
+/** HTML without its scripts and styles. One that's never closed is left as it is. */
+function withoutCode(html: string) {
+	let out = '';
+	let from = 0;
+	const open = /<(script|style)/gi;
+	const unclosed = new Set<string>();
+	for (let m = open.exec(html); m; m = open.exec(html)) {
+		const tag = m[1].toLowerCase();
+		if (unclosed.has(tag)) continue;
+		const close = new RegExp(`</${tag}>`, 'gi');
+		close.lastIndex = m.index;
+		if (!close.exec(html)) {
+			unclosed.add(tag);
+			continue;
+		}
+		out += html.slice(from, m.index);
+		from = open.lastIndex = close.lastIndex;
+	}
+	return out + html.slice(from);
+}
+
 /** Pasted JSON-LD or a page's HTML source goes through the same reader as links; anything else is plain text. */
 function fromPaste(text: string) {
 	const t = text.trim();
@@ -64,7 +85,7 @@ function fromPaste(text: string) {
 		} catch {
 			/* fall through to text */
 		}
-		return parseRecipeText(t.replace(/<(script|style)[\s\S]*?<\/\1>/gi, '').replace(/<(br|\/p|\/li|\/h\d|\/div)[^>]*>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&'));
+		return parseRecipeText(withoutCode(t).replace(/<(br|\/p|\/li|\/h\d|\/div)[^<>]*>/gi, '\n').replace(/<[^<>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&'));
 	}
 	return parseRecipeText(t);
 }
@@ -115,6 +136,7 @@ export const actions = {
 		const t = localT(locals);
 		const text = f.text('text');
 		if (!text.trim()) return fail(400, { tab: 'text', error: t('Paste a recipe first.') });
+		if (text.length > MAX_PASTE) return fail(413, { tab: 'text', error: t('That’s too long to be one recipe.') });
 		if (f.text('ai') === '1') {
 			try {
 				return { tab: 'manual', draft: await recipeFromText(text) };

@@ -40,7 +40,14 @@ export interface Message {
 	text: string;
 }
 
-const address = (s: string) => /<([^>]+)>/.exec(s)?.[1] ?? s.trim();
+const address = (s: string) => /<([^<>]+)>/.exec(s)?.[1] ?? s.trim();
+/** The address for a mail command, which a line break or bracket inside it could turn into several commands. */
+function envelope(s: string): string {
+	const a = address(s);
+	// eslint-disable-next-line no-control-regex
+	if (!a || a.length > 320 || /[\s<>\u0000-\u001f\u007f]/.test(a)) throw new Error('That isn’t an email address.');
+	return a;
+}
 const clean = (s: string) => s.replace(/[\r\n]+/g, ' ');
 /** RFC 2047 encode a header value when it isn't plain ASCII. */
 const header = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? clean(s) : `=?UTF-8?B?${Buffer.from(clean(s)).toString('base64')}?=`);
@@ -67,6 +74,7 @@ export function buildMessage(cfg: MailConfig, m: Message) {
 /** A small SMTP conversation: EHLO, optional STARTTLS, AUTH PLAIN/LOGIN, one message. */
 export async function sendMail(m: Message, cfg = mailConfig()): Promise<void> {
 	if (!cfg) throw new Error('Email isn’t set up.');
+	const [from, to] = [envelope(cfg.from), envelope(m.to)];
 	let socket: net.Socket = cfg.security === 'tls' ? tls.connect({ host: cfg.host, port: cfg.port, servername: net.isIP(cfg.host) ? undefined : cfg.host }) : net.connect({ host: cfg.host, port: cfg.port });
 	socket.setTimeout(20_000);
 
@@ -153,8 +161,8 @@ export async function sendMail(m: Message, cfg = mailConfig()): Promise<void> {
 				await ask(Buffer.from(cfg.password).toString('base64'), [235], 'the password');
 			}
 		}
-		await ask(`MAIL FROM:<${address(cfg.from)}>`, [250], 'the sender');
-		await ask(`RCPT TO:<${address(m.to)}>`, [250, 251], 'the recipient');
+		await ask(`MAIL FROM:<${from}>`, [250], 'the sender');
+		await ask(`RCPT TO:<${to}>`, [250, 251], 'the recipient');
 		await ask('DATA', [354]);
 		socket.write(buildMessage(cfg, m) + '.\r\n');
 		await expect([250], 'the message');

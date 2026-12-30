@@ -1243,6 +1243,8 @@
 	"That PDF is locked with a password.": "Цей PDF захищено паролем.",
 	"That PDF is a picture of a page, with no text in it. Take a screenshot and use “From a photo” instead.": "Цей PDF — зображення сторінки без тексту. Зробіть знімок екрана й скористайтеся «З фото».",
 	"That PDF is too long to be one recipe.": "Цей PDF задовгий для одного рецепта.",
+	"That’s too long to be one recipe.": "Це задовго для одного рецепта.",
+	"Changing it signs out your other devices and ends your API tokens.": "Після зміни інші ваші пристрої вийдуть із системи, а ваші API-токени перестануть діяти.",
 	"Or read a PDF": "Або прочитати PDF",
 	"One recipe, up to 12 pages. You check everything before saving.": "Один рецепт, до 12 сторінок. Ви перевіряєте все перед збереженням.",
 	"Text size: {n} of {total}": "Розмір тексту: {n} з {total}",

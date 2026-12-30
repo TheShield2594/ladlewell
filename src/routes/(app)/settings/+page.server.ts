@@ -1,3 +1,4 @@
+import { isEmail } from '$lib/email';
 import { fail } from '@sveltejs/kit';
 import { translate } from '$lib/i18n/core';
 import { apiTokens, changePassword, emailTaken, MIN_PASSWORD, passwordMatches, revokeApiToken, setLocale, updateProfile } from '$lib/server/accounts';
@@ -63,7 +64,7 @@ export const actions = {
 		const f = await request.formData();
 		const name = String(f.get('name') ?? '').trim();
 		const email = String(f.get('email') ?? '').trim();
-		if (!name || !email.includes('@')) return fail(400, { profileError: translate(locals.locale, 'Name and a valid email, please.') });
+		if (!name || !isEmail(email)) return fail(400, { profileError: translate(locals.locale, 'Name and a valid email, please.') });
 		if (emailTaken(email, locals.user!.id)) return fail(400, { profileError: translate(locals.locale, 'Someone already uses that email.') });
 		const username = String(f.get('username') ?? '').trim();
 		if (!username) return fail(400, { profileError: translate(locals.locale, 'Choose a user name.') });

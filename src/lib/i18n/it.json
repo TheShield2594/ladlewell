@@ -1243,6 +1243,8 @@
 	"That PDF is locked with a password.": "Questo PDF è protetto da password.",
 	"That PDF is a picture of a page, with no text in it. Take a screenshot and use “From a photo” instead.": "Questo PDF è l’immagine di una pagina, senza testo. Fai uno screenshot e usa “Da una foto”.",
 	"That PDF is too long to be one recipe.": "Questo PDF è troppo lungo per essere una sola ricetta.",
+	"That’s too long to be one recipe.": "È troppo lungo per essere una sola ricetta.",
+	"Changing it signs out your other devices and ends your API tokens.": "Cambiandola, gli altri tuoi dispositivi vengono disconnessi e i tuoi token API smettono di funzionare.",
 	"Or read a PDF": "Oppure leggi un PDF",
 	"One recipe, up to 12 pages. You check everything before saving.": "Una ricetta, fino a 12 pagine. Controlli tutto prima di salvare.",
 	"Text size: {n} of {total}": "Dimensione del testo: {n} di {total}",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { gzipSync, strToU8, zipSync } from 'fflate';
-import { gunzip, unzip } from '../zip';
+import { allowance, gunzip, unzip, zipNames } from '../zip';
 
 const MB = 1024 * 1024;
 
@@ -36,5 +36,28 @@ describe('compressed uploads', () => {
 		tail.setUint16(8, n, true);
 		tail.setUint16(10, n, true);
 		expect(() => unzip(out)).toThrow('too large');
+	});
+
+	it('are stopped at what they really unpack to, whatever they say', () => {
+		const zip = zipSync({ a: new Uint8Array(120 * MB) }, { level: 9 });
+		const view = new DataView(zip.buffer, zip.byteOffset, zip.length);
+		view.setUint32(view.getUint32(zip.length - 6, true) + 24, 10, true); // "original size: 10 bytes"
+		expect(() => unzip(zip)).toThrow('too large');
+		const gz = gzipSync(new Uint8Array(120 * MB));
+		new DataView(gz.buffer, gz.byteOffset).setUint32(gz.length - 4, 10, true);
+		expect(() => gunzip(gz)).toThrow();
+	});
+
+	it('share one allowance inside another archive', () => {
+		const inner = zipSync({ a: new Uint8Array(60 * MB) }, { level: 9 });
+		const left = allowance({ one: inner, two: inner });
+		expect(unzip(inner, left).a.length).toBe(60 * MB);
+		expect(() => unzip(inner, left)).toThrow('too large');
+	});
+
+	it('list their names, and nothing when they aren’t a zip', () => {
+		expect(zipNames(zipSync({ 'crème.txt': strToU8('x'), 'b/c': strToU8('y') }))).toEqual(['crème.txt', 'b/c']);
+		expect(zipNames(strToU8('no zip'))).toEqual([]);
+		expect(() => unzip(strToU8('PK no zip'))).toThrow('Not a zip');
 	});
 });

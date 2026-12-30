@@ -296,11 +296,11 @@ export function pickRecipe(date: string, meal: string, hid: string): string | nu
 export function splitFoods(typed: string[], known: Iterable<string>): string[] {
 	const names = new Set([...known].map((k) => k.toLowerCase()));
 	const out: string[] = [];
-	for (const text of typed) {
-		const parts = text.split(',').map((x) => x.trim());
+	for (const text of typed.slice(0, 50)) {
+		const parts = text.slice(0, 5000).split(',', 200).map((x) => x.trim());
 		for (let i = 0; i < parts.length; i++) {
-			// The longest run of parts that makes up a known food wins.
-			let j = parts.length;
+			// The longest run of parts that makes up a known food wins. No food's name has more than a few commas.
+			let j = Math.min(parts.length, i + 6);
 			while (j > i + 1 && !names.has(parts.slice(i, j).join(', ').toLowerCase())) j--;
 			const name = parts.slice(i, j).join(', ');
 			if (name) out.push(name);

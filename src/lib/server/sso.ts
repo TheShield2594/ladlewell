@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { get, run } from './db';
 import { env, envFlag } from './json';
 import { createUser, userCount } from './auth';
+import { endLocalAccess } from './accounts';
 
 /* Sign-in with an identity provider (OIDC) or a directory (LDAP).
    Settings use the same environment variable names as Mealie, so an existing setup carries over. */
@@ -13,6 +14,11 @@ export interface ExternalIdentity {
 	provider: 'oidc' | 'ldap' | 'proxy';
 	subject: string;
 	email: string | null;
+	/**
+	 * How sure it is that the email is theirs: 'proven' by the provider (the default: a directory or proxy is the
+	 * admin's own), 'assumed' because the server is set not to ask for proof, or 'unproven'.
+	 */
+	emailIs?: 'proven' | 'assumed' | 'unproven';
 	name: string | null;
 	admin: boolean | null; // null = the provider says nothing about admin rights
 	/** The provider's login name, used as the Ladlewell user name when it's free */
@@ -22,14 +28,25 @@ export interface ExternalIdentity {
 export class SignInRefused extends Error {}
 
 /**
- * Find the account for an outside identity: first by provider+subject, then by email (linking it),
- * otherwise create one when sign-up through the provider is allowed.
+ * Find the account for an outside identity: first by provider+subject, then by email (linking it, when the email is
+ * surely theirs), otherwise create one when sign-up through the provider is allowed.
  */
 export function accountFor(id: ExternalIdentity, allowSignup: boolean): string {
 	let user = get<{ id: string }>('SELECT id FROM users WHERE auth_provider = ? AND auth_subject = ?', id.provider, id.subject);
 	if (!user && id.email) {
-		user = get<{ id: string }>('SELECT id FROM users WHERE lower(email) = lower(?)', id.email);
-		if (user) run('UPDATE users SET auth_provider = ?, auth_subject = ? WHERE id = ?', id.provider, id.subject, user.id);
+		const known = get<{ id: string; is_admin: number; auth_provider: string | null }>('SELECT id, is_admin, auth_provider FROM users WHERE lower(email) = lower(?)', id.email);
+		if (known) {
+			const how = id.emailIs ?? 'proven';
+			// Only a proven email moves an account from one person at a provider to another.
+			if (how === 'unproven' || (how === 'assumed' && known.auth_provider === id.provider))
+				throw new SignInRefused('Verify your email address with your sign-in provider first.');
+			// Nobody ever checked the email an account was made with here, so whoever made it may be someone else: from now
+			// on it opens only through the provider. An admin's account is trusted, and keeps its password for when the
+			// provider is down.
+			if (!known.is_admin) endLocalAccess(known.id);
+			run('UPDATE users SET auth_provider = ?, auth_subject = ? WHERE id = ?', id.provider, id.subject, known.id);
+		}
+		user = known;
 	}
 	if (!user) {
 		if (!allowSignup) throw new SignInRefused('There’s no Ladlewell account for you yet. Ask an admin to invite you.');
@@ -197,12 +214,15 @@ export async function finishOidc(c: OidcConfig, code: string, redirectUri: strin
 	if (c.userGroup && !groups.includes(c.userGroup) && !(c.adminGroup && groups.includes(c.adminGroup)))
 		throw new SignInRefused('Your account isn’t in the group allowed to use Ladlewell.');
 	const email = typeof claims.email === 'string' ? claims.email : null;
-	if (email && c.requireVerifiedEmail && claims.email_verified === false) throw new SignInRefused('Verify your email address with your sign-in provider first.');
+	const verified = email ? String(claims.email_verified ?? '').toLowerCase() : '';
+	if (c.requireVerifiedEmail && verified === 'false') throw new SignInRefused('Verify your email address with your sign-in provider first.');
 	const login = String(claims[c.userClaim] ?? claims.preferred_username ?? '');
 	return {
 		provider: 'oidc',
 		subject: String(claims.sub),
 		email: email ?? (login.includes('@') ? login : null),
+		// Some providers leave out whether they checked it, and a login name was never checked as an email.
+		emailIs: verified === 'true' ? 'proven' : c.requireVerifiedEmail ? 'unproven' : 'assumed',
 		name: (claims[c.nameClaim] as string) || (claims.preferred_username as string) || null,
 		admin: c.adminGroup ? groups.includes(c.adminGroup) : null,
 		username: login && !login.includes('@') ? login : null

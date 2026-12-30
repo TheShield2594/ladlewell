@@ -1243,6 +1243,8 @@
 	"That PDF is locked with a password.": "PDF-en er låst med et passord.",
 	"That PDF is a picture of a page, with no text in it. Take a screenshot and use “From a photo” instead.": "PDF-en er et bilde av en side, uten tekst. Ta et skjermbilde og bruk «Fra et bilde» i stedet.",
 	"That PDF is too long to be one recipe.": "PDF-en er for lang til å være én oppskrift.",
+	"That’s too long to be one recipe.": "Det er for langt til å være én oppskrift.",
+	"Changing it signs out your other devices and ends your API tokens.": "Når du endrer det, logges de andre enhetene dine ut, og API-tokenene dine slutter å virke.",
 	"Or read a PDF": "Eller les en PDF",
 	"One recipe, up to 12 pages. You check everything before saving.": "Én oppskrift, opptil 12 sider. Du sjekker alt før du lagrer.",
 	"Text size: {n} of {total}": "Tekststørrelse: {n} av {total}",

@@ -224,7 +224,7 @@ export function recordUnknownFailure(login: string, policy: LockoutSettings, now
 	return until;
 }
 
-/** A good sign-in, a password reset or an admin's unlock clears the count and any lock. */
+/** A good sign-in, an admin's unlock, or a password reset without two-step sign-in clears the count and any lock. */
 export function unlockUser(userId: string) {
 	run('UPDATE users SET login_attempts = 0, locked_until = NULL WHERE id = ?', userId);
 }

@@ -1,3 +1,4 @@
+import { reachOf } from '$lib/server/households';
 import { error, json } from '@sveltejs/kit';
 import { applyListOps, deleteList, labelOrder, listChanged, listItems, listRecipeRefs, ownList, renameList } from '$lib/server/shopping';
 import { nameField, readBody } from '$lib/server/api-body';
@@ -14,7 +15,7 @@ export const POST = async ({ params, request, locals }) => {
 	if (!Array.isArray(ops)) throw error(400, 'Send a JSON array of operations');
 	// Refused whole rather than applied in part: whoever sent them would take the rest for saved.
 	if (ops.length > MAX_OPS) throw error(413, `Send at most ${MAX_OPS} operations at a time`);
-	const { gone } = applyListOps(params.id, ops as ListOp[], { remember: locals.user!.can.manage });
+	const { gone } = applyListOps(params.id, ops as ListOp[], { remember: locals.user!.can.manage, reach: reachOf(locals.user!) });
 	listChanged(params.id, ops.length);
 	return json({ ok: true, at: Date.now(), ...(gone.length ? { gone } : {}) });
 };

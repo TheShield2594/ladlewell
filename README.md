@@ -101,7 +101,7 @@ These use the same names as Mealie's, so an existing Mealie setup can be copied 
 | `OIDC_USER_GROUP`, `OIDC_ADMIN_GROUP` | | Only let a group in / make a group admins |
 | `OIDC_GROUPS_CLAIM`, `OIDC_USER_CLAIM`, `OIDC_NAME_CLAIM` | `groups`, `email`, `name` | |
 | `OIDC_AUTO_REDIRECT` | `false` | Skip the sign-in page (add `?direct=1` to reach it) |
-| `OIDC_REQUIRES_EMAIL_VERIFICATION` | `true` | |
+| `OIDC_REQUIRES_EMAIL_VERIFICATION` | `true` | Match an existing account by email only when the provider says it checked the address (`email_verified`). Turn it off for a provider that leaves this out and doesn't let people choose their own address |
 | `OIDC_SCOPES_OVERRIDE` | `openid profile email` (+`groups`) | |
 | `LDAP_AUTH_ENABLED`, `LDAP_SERVER_URL`, `LDAP_BASE_DN` | | e.g. `ldaps://ldap.example.com`, `ou=people,dc=example,dc=com` |
 | `LDAP_QUERY_BIND`, `LDAP_QUERY_PASSWORD` | | Account used to look people up |
@@ -109,7 +109,7 @@ These use the same names as Mealie's, so an existing Mealie setup can be copied 
 | `LDAP_ID_ATTRIBUTE`, `LDAP_MAIL_ATTRIBUTE`, `LDAP_NAME_ATTRIBUTE` | `uid`, `mail`, `name` | |
 | `LDAP_ENABLE_STARTTLS`, `LDAP_TLS_INSECURE`, `LDAP_TLS_CACERTFILE` | | |
 
-Existing accounts are matched by email, so people keep their ratings and favorites when you switch them to single sign-on.
+Existing accounts are matched by email, so people keep their ratings and favorites when you switch them to single sign-on. From then on the account opens only that way: its password, API tokens and other sessions end, because nobody checked who first made it with that address. Admins keep their password, for when the provider is down.
 
 #### Reverse proxy sign-in
 
