@@ -9,6 +9,7 @@
 	import { copyText } from '$lib/plain-http';
 	import { pwa, offlineStorage, clearOffline } from '$lib/pwa.svelte';
 	let { data, form } = $props();
+	let email = $derived(data.user?.email ?? '');
 	// Opens this server's import with the page you're on; /r/new imports it at once (go=1).
 	const bookmarklet = $derived(`javascript:location.href='${page.url.origin}/r/new?go=1&url='+encodeURIComponent(location.href)`);
 	const icalUrl = $derived(data.ical ? `${page.url.origin}/ical/${data.ical}.ics` : '');
@@ -35,7 +36,10 @@
 	<hr class="rule" />
 	<form method="POST" action="?/profile" use:enhance class="grid2">
 		<label class="field"><span>{t('Name')}</span><input class="input" name="name" autocomplete="name" value={data.user?.name} required /></label>
-		<label class="field"><span>{t('Email')}</span><input class="input" name="email" type="email" autocomplete="email" value={data.user?.email} required /></label>
+		<label class="field"><span>{t('Email')}</span><input class="input" name="email" type="email" autocomplete="email" bind:value={email} required /></label>
+		{#if data.hasPassword && email.trim().toLowerCase() !== data.user?.email.toLowerCase()}
+			<label class="field"><span>{t('Current password')}</span><input class="input" name="current" type="password" autocomplete="current-password" required /></label>
+		{/if}
 		<label class="field"><span>{t('User name')} <span class="muted small">{t('you can sign in with it or your email')}</span></span><input class="input" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="2" maxlength="40" value={data.user?.username} required /></label>
 		<div class="row">
 			<button class="btn sm">{t('Save')}</button>
@@ -52,8 +56,9 @@
 			</select>
 		</label>
 	</form>
+	{#if data.hasPassword}
 	<hr class="rule" />
-	<p class="muted">{t('Changing it signs out your other devices and ends your API tokens.')}</p>
+	<p class="muted">{t('Changing it signs out your other devices and ends your API tokens and calendar link.')}</p>
 	<form method="POST" action="?/password" use:enhance class="grid2">
 		<label class="field"><span>{t('Current password')}</span><input class="input" name="current" type="password" autocomplete="current-password" required /></label>
 		<label class="field"><span>{t('New password')}</span><input class="input" name="next" type="password" minlength="8" autocomplete="new-password" required /></label>
@@ -63,6 +68,7 @@
 			{#if form?.pwError}<span class="err small" role="alert">{form.pwError}</span>{/if}
 		</div>
 	</form>
+	{/if}
 </section>
 
 {#if data.twoFactor}
@@ -81,6 +87,7 @@
 					<span class="small muted">{t('Or enter this key by hand:')}</span>
 					<code class="key">{form.totpSetup.secret.replace(/(.{4})/g, '$1 ').trim()}</code>
 					<form method="POST" action="?/twoFactorConfirm" use:enhance class="row">
+						<input type="hidden" name="secret" value={form.totpSetup.secret} />
 						<input class="input code" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" placeholder="123456" aria-label={t('Code')} required />
 						<button class="btn sm solid">{t('Turn on')}</button>
 					</form>
@@ -98,7 +105,11 @@
 		{:else}
 			<p class="muted">{t('Ask for a code from an authenticator app as well as your password, so a leaked password isn’t enough to get in.')}</p>
 			{#if form?.totpOff}<p class="small">{t('Two-step sign-in is off.')}</p>{/if}
-			<form method="POST" action="?/twoFactorStart" use:enhance><button class="btn sm"><Icon name="settings" size={16} /> {t('Set up two-step sign-in')}</button></form>
+			<form method="POST" action="?/twoFactorStart" use:enhance class="row">
+				{#if data.hasPassword}<input class="input" style="max-width:240px" name="current" type="password" autocomplete="current-password" placeholder={t('Current password')} aria-label={t('Current password')} required />{/if}
+				<button class="btn sm"><Icon name="settings" size={16} /> {t('Set up two-step sign-in')}</button>
+			</form>
+			{#if form?.totpStartError}<span class="err small" role="alert">{form.totpStartError}</span>{/if}
 		{/if}
 	</section>
 {/if}

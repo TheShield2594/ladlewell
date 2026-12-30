@@ -7,7 +7,7 @@ import type { ReadableStream as NodeWebStream } from 'node:stream/web';
 import { DATA_DIR, IMAGE_DIR, MIGRATIONS, db } from './db';
 import { ASSET_DIR } from './assets';
 import { BRAND_DIR } from './brand';
-import { siteSettings } from './settings';
+import { getSetting, setSetting, siteSettings } from './settings';
 import { clearFailure } from './jobs';
 import { FAILED_FILE, NEWER, RESTORE_FILE, problemWithDatabase } from './restore';
 import { isWholeZip, openZip, staleFiles, writeZip, type ZipSource } from './zip-stream';
@@ -95,23 +95,34 @@ export function deleteBackup(name: string) {
 /**
  * Check an uploaded backup zip and stage it; it's applied the next time the server starts, before the database
  * opens. Today's state is backed up first, in case the restore was a mistake. Returns what's wrong with the
- * file, if anything.
+ * file, if anything. An upload can take a while: `stillMay` says whether who sent it (`by`) is still an admin after it.
  */
-export async function stageRestore(upload: ReadableStream<Uint8Array>): Promise<string | null> {
+export async function stageRestore(upload: ReadableStream<Uint8Array>, by: string | null = null, stillMay = () => true): Promise<string | null> {
 	const part = join(DATA_DIR, `.restore-${crypto.randomUUID()}.part`);
 	try {
 		const left = readdirSync(DATA_DIR).filter((f) => /^\.restore-.*\.part$/.test(f)).map((f) => join(DATA_DIR, f));
 		await Promise.all((await staleFiles(left)).map((f) => rm(f, { force: true })));
 		await pipeline(Readable.fromWeb(upload as NodeWebStream), createWriteStream(part));
+		if (!stillMay()) return 'Only admins can change this.';
 		const wrong = problemWith(part);
 		if (wrong) return wrong;
 		await createBackup();
+		if (!stillMay()) return 'Only admins can change this.';
 		await rename(part, PENDING);
+		setSetting('restoreBy', by);
 		await forgetFailedRestore();
 		return null;
 	} finally {
 		await rm(part, { force: true });
 	}
+}
+
+/** Don't apply the staged restore after all. */
+export const cancelRestore = () => rmSync(PENDING, { force: true });
+
+/** The same for one staged by someone who is no longer an admin. */
+export function dropRestoreOf(userId: string) {
+	if (getSetting<string | null>('restoreBy', null) === userId) cancelRestore();
 }
 
 /** Forget a restore that couldn't be applied, with the file it was set aside in. */

@@ -450,6 +450,20 @@ export const MIGRATIONS: Migration[] = [
 	`,
 	/* 28: addresses take a recipe's slug or its id, so no slug may be another recipe's id */ `
 	UPDATE recipes SET slug = 'recipe-' || lower(hex(randomblob(8))) WHERE EXISTS (SELECT 1 FROM recipes o WHERE o.id = recipes.slug AND o.id != recipes.id);
+	`,
+	/* 29: who made a reset link, which provider an outside sign-in belongs to, and browsers people signed in with, see known-devices.ts */ `
+	ALTER TABLE password_resets ADD COLUMN created_by TEXT REFERENCES users(id) ON DELETE CASCADE;
+	ALTER TABLE users ADD COLUMN auth_issuer TEXT;
+	DROP INDEX users_auth;
+	CREATE UNIQUE INDEX users_auth ON users(auth_provider, auth_subject, coalesce(auth_issuer, '')) WHERE auth_subject IS NOT NULL;
+	CREATE TABLE known_devices (
+		id TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		login_attempts INTEGER NOT NULL DEFAULT 0,
+		locked_until INTEGER,
+		used_at INTEGER NOT NULL
+	);
+	CREATE INDEX known_devices_user ON known_devices(user_id);
 	`
 ];
 
@@ -538,7 +552,8 @@ function moveSingleAiProvider(db: DatabaseSync) {
 	const model = setting('model');
 	if (baseUrl && model && !db.prepare('SELECT 1 FROM ai_providers LIMIT 1').get()) {
 		// Earlier versions took each field from the environment or the form, so a key may have lived only in AI_API_KEY.
-		const apiKey = setting('apiKey') || process.env.AI_API_KEY?.trim() || null;
+		// Not after a restore: the address then comes from the backup, and this server's key isn't for it.
+		const apiKey = setting('apiKey') || (restoring ? '' : process.env.AI_API_KEY?.trim()) || null;
 		const id = uid();
 		db.prepare('INSERT INTO ai_providers (id, name, base_url, api_key, model, timeout_seconds, position) VALUES (?,?,?,?,?,120,0)').run(id, model, baseUrl, apiKey, model);
 		const vision = setting('visionModel');
@@ -551,6 +566,9 @@ function moveSingleAiProvider(db: DatabaseSync) {
 	const drop = db.prepare('DELETE FROM settings WHERE key = ?');
 	for (const k of ['baseUrl', 'model', 'apiKey', 'visionModel', 'migrated']) drop.run(`site:ai.${k}`);
 }
+
+/** Whether the database being opened just came out of a backup. */
+let restoring = false;
 
 /** Letters, digits, dots, dashes and underscores; 2–40 characters. */
 export const USERNAME_RE = /^[\p{L}\p{N}._-]{2,40}$/u;
@@ -571,10 +589,16 @@ export function applyMigration(db: DatabaseSync, m: Migration) {
 function open() {
 	const file = process.env.LADLEWELL_DB ?? join(DATA_DIR, 'ladlewell.db');
 	const restore = applyPendingRestore(DATA_DIR, file, MIGRATIONS.length);
+	restoring = restore.restored;
 	const db = openDatabase(file, join(DATA_DIR, 'backups'));
+	restoring = false;
 	// Shown in Settings → Backups, see jobs.ts. A backup may hold an old note of its own.
 	if (restore.failed) db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('site:failed.restore', ?)").run(JSON.stringify({ at: new Date().toISOString(), message: restore.failed }));
-	else if (restore.restored) db.exec("DELETE FROM settings WHERE key = 'site:failed.restore'");
+	else if (restore.restored) {
+		db.exec("DELETE FROM settings WHERE key IN ('site:failed.restore', 'site:restoreBy')");
+		// Sign-ins and one-time links from back then may have been ended or used since.
+		for (const t of ['sessions', 'signin_challenges', 'password_resets', 'invites', 'known_devices']) db.exec(`DELETE FROM ${t}`);
+	}
 	return db;
 }
 

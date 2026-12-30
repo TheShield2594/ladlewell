@@ -1,5 +1,7 @@
 import { all, get, run } from './db';
+import { INVITER_MAY } from './accounts';
 import { removeAvatar } from './avatars';
+import { dropRestoreOf } from './backups';
 import { canEditPermissions, permissionsOf, type SignedInUser } from './auth';
 
 /**
@@ -42,16 +44,19 @@ export function setAdmin(id: string, admin: boolean): boolean {
 	const target = findMember(id);
 	if (!admin && target?.is_admin && get<{ n: number }>('SELECT count(*) AS n FROM users WHERE is_admin = 1')!.n <= 1) return false;
 	run('UPDATE users SET is_admin = ? WHERE id = ?', admin, id);
+	if (!admin) dropRestoreOf(id);
 	return true;
 }
 
+/** Move someone to another household. Managing one household isn't managing the next. */
 export function moveMember(id: string, householdId: string) {
-	run('UPDATE users SET household_id = ? WHERE id = ?', householdId, id);
+	run('UPDATE users SET can_manage_household = (can_manage_household AND household_id = ?1), household_id = ?1 WHERE id = ?2', householdId, id);
 }
 
 /** Delete an account and its avatar. Their sessions, tokens and journal go by foreign key; what they made stays. */
 export function removeMember(id: string) {
 	removeAvatar(id);
+	dropRestoreOf(id);
 	run('DELETE FROM users WHERE id = ?', id);
 }
 
@@ -61,7 +66,7 @@ export type OpenInvite = { token: string; is_admin: number; uses_left: number; e
 export function openInvites(viewer: Viewer, now = Date.now()) {
 	const s = scoped(viewer, 'household_id');
 	return all<OpenInvite>(
-		`SELECT token, is_admin, uses_left, expires_at, household_id FROM invites WHERE expires_at > ? AND uses_left > 0 ${s.where && `AND ${s.where} AND is_admin = 0`} ORDER BY expires_at DESC`,
+		`SELECT token, is_admin, uses_left, expires_at, household_id FROM invites AS i WHERE expires_at > ? AND uses_left > 0 AND ${INVITER_MAY} ${s.where && `AND ${s.where} AND is_admin = 0`} ORDER BY expires_at DESC`,
 		now, ...s.params
 	);
 }

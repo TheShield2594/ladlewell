@@ -1,3 +1,4 @@
+import { mayHavePassword } from '$lib/server/sign-in-ways';
 import { isEmail } from '$lib/email';
 import { fail } from '@sveltejs/kit';
 import { localT } from '$lib/i18n/core';
@@ -109,7 +110,8 @@ export const actions = {
 		const id = f.text('id');
 		const u = findMember(id);
 		if (!u) return fail(404);
-		const resetToken = createReset(id);
+		if (!mayHavePassword(id)) return fail(400, { memberError: t('This person signs in another way, so there’s no password to reset.') });
+		const resetToken = createReset(id, 48, locals.user!.id);
 		if (f.text('email') !== '1') return { resetFor: u.name, resetToken };
 		const site = siteSettings().name;
 		const problem = await trySend({

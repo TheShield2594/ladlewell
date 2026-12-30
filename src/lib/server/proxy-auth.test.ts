@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const signedIn: { subject: string; email: string | null; admin: boolean | null; signup: boolean }[] = [];
 vi.mock('./sso', () => ({
 	SignInRefused: class extends Error {},
+	endProviderAccess: () => {},
 	accountFor: (id: { subject: string; email: string | null; admin: boolean | null }, signup: boolean) => {
 		signedIn.push({ subject: id.subject, email: id.email, admin: id.admin, signup });
 		return 'user-' + id.subject;

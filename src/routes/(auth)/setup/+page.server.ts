@@ -20,6 +20,8 @@ export const actions = {
 		const bad = usernameProblem(username, locals.locale);
 		if (bad) return fail(400, { name, email, username, error: bad });
 		if (password.length < MIN_PASSWORD) return fail(400, { name, email, username, error: translate(locals.locale, 'Use at least 8 characters for the password.') });
+		// Asked again: someone else may have finished while this form was on its way.
+		if (userCount() > 0) throw redirect(303, '/login');
 		const id = createUser(email, name, password, true, 'home', undefined, username);
 		startSession(id, cookies, url.protocol === 'https:');
 		throw redirect(303, '/import?welcome=1');

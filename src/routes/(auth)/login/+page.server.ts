@@ -1,9 +1,14 @@
 import { safeNext } from '$lib/server/next';
 import { fail, redirect, type Cookies } from '@sveltejs/kit';
-import { findLogin, lockedUntil, recordFailedSignIn, recordUnknownFailure, startSession, unknownLockedUntil, unlockUser, userCount, verifyPassword } from '$lib/server/auth';
+import { randomUUID } from 'node:crypto';
+import { findLogin, forgetUnknownFailures, hashPassword, recordUnknownFailure, startSession, unknownLockedUntil, unlockUser, userCount, verifyPassword } from '$lib/server/auth';
+import { recordSignInFailure, rememberDevice, signInLockedUntil } from '$lib/server/known-devices';
+import { oneAtATime } from '$lib/server/limiter';
+import { takeSignInError } from '$lib/server/sign-in-error';
+import { localPasswordAllowed } from '$lib/server/sign-in-ways';
 import { siteSettings } from '$lib/server/settings';
 import { accountFor, ldapConfig, ldapSignIn, oidcConfig, SignInRefused } from '$lib/server/sso';
-import { mailReady } from '$lib/server/mail';
+import { resetMailReady } from '$lib/server/mail';
 import { translate } from '$lib/i18n/core';
 import { checkSecondStep, endChallenge, hasChallenge, startChallenge, takeChallengeAttempt, twoFactorEnabled } from '$lib/server/two-factor';
 
@@ -11,7 +16,7 @@ export const load = ({ locals, url, cookies }) => {
 	if (locals.user) throw redirect(303, '/');
 	if (url.searchParams.has('restart')) endChallenge(cookies);
 	const oidc = oidcConfig();
-	const error = url.searchParams.get('error');
+	const error = takeSignInError(cookies);
 	// Someone half signed in (a right password, or a password reset) still has their code to give here.
 	if (oidc?.autoRedirect && !url.searchParams.has('direct') && !error && !hasChallenge(cookies)) {
 		const next = url.searchParams.get('next');
@@ -23,8 +28,8 @@ export const load = ({ locals, url, cookies }) => {
 		explore: siteSettings().publicExplore,
 		oidc: oidc ? { name: oidc.providerName } : null,
 		ldap: !!ldapConfig(),
-		canReset: mailReady(),
-		error: error?.slice(0, 300) ?? null,
+		canReset: resetMailReady(),
+		error,
 		firstRun: userCount() === 0,
 		// Right password, code still to come (also after a password reset).
 		codeStep: hasChallenge(cookies)
@@ -38,70 +43,94 @@ export const actions = {
 		if (f.has('code')) return secondStep(String(f.get('code')), cookies, url, locals);
 		const email = String(f.get('email') ?? '').trim();
 		const password = String(f.get('password') ?? '');
-		const local = findLogin(email);
-		const locked = (until: number) => {
-			const n = Math.max(1, Math.ceil((until - Date.now()) / 60_000));
-			const msg = n === 1
-				? translate(locals.locale, 'Too many wrong passwords: this account is locked for {n} more minute. An admin can unlock it sooner.', { n })
-				: translate(locals.locale, 'Too many wrong passwords: this account is locked for {n} more minutes. An admin can unlock it sooner.', { n });
-			return fail(429, { email, error: msg });
-		};
-		// A locked account isn't even tried, so guessing gets nowhere. OIDC sign-in doesn't come through here.
-		// Names without an account lock the same way, so a lock doesn't tell whether an account exists.
-		const { lockoutAttempts: attempts, lockoutMinutes: minutes } = siteSettings();
-		const policy = { attempts, minutes };
-		// OIDC accounts don't sign in with this form, so they count like names without an account.
-		const tracked = local && local.auth_provider !== 'oidc' ? local : null;
-		const lock = attempts <= 0 ? null : tracked ? lockedUntil(tracked.id) : unknownLockedUntil(email);
-		if (lock) return locked(lock);
-		let directoryDown = false;
-		let userId = local && verifyPassword(password, local.password_hash) ? local.id : null;
-		const ldap = ldapConfig();
-		if (!userId && ldap) {
-			try {
-				const who = await ldapSignIn(ldap, email, password);
-				// LDAP accounts are made on first sign-in, as in Mealie.
-				if (who) userId = accountFor(who, true);
-			} catch (e) {
-				if (e instanceof SignInRefused) return fail(400, { email, error: e.message });
-				console.error('ldap:', (e as Error).message);
-				directoryDown = true;
-				if (!local || local.auth_provider === 'ldap') return fail(400, { email, error: translate(locals.locale, 'The directory server didn’t answer. Try again in a moment.') });
-			}
-		}
-		if (!userId) {
-			// A directory outage isn't a wrong password: directory accounts aren't counted then.
-			if (!(directoryDown && tracked?.auth_provider === 'ldap')) {
-				const until = tracked ? recordFailedSignIn(tracked.id, policy) : recordUnknownFailure(email, policy);
-				if (until) return locked(until);
-			}
-			return fail(400, { email, error: translate(locals.locale, 'That user name or email and password don’t match.') });
-		}
-		const next = url.searchParams.get('next');
-		// Right password: with two-step sign-in, a code is still needed, and the failed-attempt count stays until it comes.
-		if (twoFactorEnabled(userId)) {
-			startChallenge(userId, cookies, url.protocol === 'https:', next);
-			return { codeStep: true };
-		}
-		unlockUser(userId);
-		startSession(userId, cookies, url.protocol === 'https:');
-		throw redirect(303, safeNext(next));
+		const known = findLogin(email);
+		// One try at a time per account, so tries sent together can't all pass the check before the first is counted.
+		return oneAtATime(known?.id ?? email.toLowerCase(), () => firstStep({ email, password, cookies, url, locals }));
 	}
 };
+
+/** Something to check a password against when there's none, so the answer takes as long as for a real account. */
+let noAccount = '';
+
+/** The user name or email and password. */
+async function firstStep({ email, password, cookies, url, locals }: { email: string; password: string; cookies: Cookies; url: URL; locals: App.Locals }) {
+	const local = findLogin(email);
+	const locked = (until: number) => {
+		const n = Math.max(1, Math.ceil((until - Date.now()) / 60_000));
+		const msg = n === 1
+			? translate(locals.locale, 'Too many wrong passwords: this account is locked for {n} more minute. An admin can unlock it sooner.', { n })
+			: translate(locals.locale, 'Too many wrong passwords: this account is locked for {n} more minutes. An admin can unlock it sooner.', { n });
+		return fail(429, { email, error: msg });
+	};
+	const { lockoutAttempts: attempts, lockoutMinutes: minutes } = siteSettings();
+	const policy = { attempts, minutes };
+	const ldap = ldapConfig();
+	// An account of a provider that is set up signs in there: a password from before doesn't count here.
+	const here = local && localPasswordAllowed(local) ? local : null;
+	// Accounts this form can't open count like names without an account.
+	const tracked = here || (local?.auth_provider === 'ldap' ? local : null);
+	// With a directory the name itself counts too: anyone here may have picked another person's name in it.
+	const countsName = !tracked || !!ldap;
+	// A locked account isn't even tried, so guessing gets nowhere. OIDC sign-in doesn't come through here.
+	// Names without an account lock the same way, so a lock doesn't tell whether an account exists.
+	const lock = attempts <= 0 ? null : ((tracked && signInLockedUntil(cookies, tracked.id)) ?? (countsName ? unknownLockedUntil(email) : null));
+	if (lock) return locked(lock);
+	const miss = () => {
+		const until = tracked ? recordSignInFailure(cookies, tracked.id, policy) : null;
+		return (countsName ? recordUnknownFailure(email, policy) : null) ?? until;
+	};
+	const hash = here && here.password_hash !== '!' ? here.password_hash : '';
+	const right = verifyPassword(password, hash || (noAccount ||= hashPassword(randomUUID())));
+	let userId = hash && right ? here!.id : null;
+	if (!userId && ldap) {
+		try {
+			const who = await ldapSignIn(ldap, email, password);
+			// LDAP accounts are made on first sign-in, as in Mealie.
+			if (who) {
+				userId = accountFor(who, true);
+				forgetUnknownFailures(email);
+			}
+		} catch (e) {
+			if (e instanceof SignInRefused) return fail(400, { email, error: e.message });
+			console.error('ldap:', (e as Error).message);
+			// A directory outage isn't a wrong password, unless one kept here was wrong.
+			if (hash) miss();
+			if (!local || local.auth_provider === 'ldap') return fail(400, { email, error: translate(locals.locale, 'The directory server didn’t answer. Try again in a moment.') });
+			return fail(400, { email, error: translate(locals.locale, 'That user name or email and password don’t match.') });
+		}
+	}
+	if (!userId) {
+		const until = miss();
+		if (until) return locked(until);
+		return fail(400, { email, error: translate(locals.locale, 'That user name or email and password don’t match.') });
+	}
+	const next = url.searchParams.get('next');
+	// Right password: with two-step sign-in, a code is still needed, and the failed-attempt count stays until it comes.
+	if (twoFactorEnabled(userId)) {
+		startChallenge(userId, cookies, url.protocol === 'https:', next);
+		return { codeStep: true };
+	}
+	unlockUser(userId);
+	rememberDevice(cookies, userId, url.protocol === 'https:');
+	startSession(userId, cookies, url.protocol === 'https:');
+	throw redirect(303, safeNext(next));
+}
 
 /** The code after a right password. Wrong codes count toward the account's lockout like wrong passwords. */
 function secondStep(code: string, cookies: Cookies, url: URL, locals: App.Locals) {
 	const t = (k: string, p?: Record<string, string | number>) => translate(locals.locale, k, p);
 	const c = takeChallengeAttempt(cookies);
 	if (!c) return fail(400, { error: t('That took too long, or too many codes were wrong. Sign in again.') });
-	const { lockoutAttempts: attempts, lockoutMinutes: minutes } = siteSettings();
-	const lock = attempts > 0 ? lockedUntil(c.userId) : null;
+	const site = siteSettings();
+	// A code is short enough to guess, so tries at it are limited even where wrong passwords aren't.
+	const policy = site.lockoutAttempts > 0 ? { attempts: site.lockoutAttempts, minutes: site.lockoutMinutes } : { attempts: 10, minutes: 15 };
+	const lock = signInLockedUntil(cookies, c.userId);
 	if (lock) {
 		endChallenge(cookies);
 		return fail(429, { error: t('Too many wrong codes: this account is locked for now. An admin can unlock it sooner.') });
 	}
 	if (!checkSecondStep(c.userId, code)) {
-		if (attempts > 0 && recordFailedSignIn(c.userId, { attempts, minutes })) {
+		if (recordSignInFailure(cookies, c.userId, policy)) {
 			endChallenge(cookies);
 			return fail(429, { error: t('Too many wrong codes: this account is locked for now. An admin can unlock it sooner.') });
 		}
@@ -109,6 +138,7 @@ function secondStep(code: string, cookies: Cookies, url: URL, locals: App.Locals
 	}
 	endChallenge(cookies);
 	unlockUser(c.userId);
+	rememberDevice(cookies, c.userId, url.protocol === 'https:');
 	startSession(c.userId, cookies, url.protocol === 'https:');
 	throw redirect(303, safeNext(c.next));
 }

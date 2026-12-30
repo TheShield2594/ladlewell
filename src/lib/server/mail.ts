@@ -25,14 +25,20 @@ export function mailConfig(): MailConfig | null {
 		host,
 		port,
 		security: ['tls', 'starttls', 'none'].includes(security) ? security : 'starttls',
-		user: env.SMTP_USER ?? saved.user ?? '',
-		password: env.SMTP_PASSWORD ?? saved.password ?? '',
+		// A sign-in goes only to the host it was set with: the environment's to the environment's, a saved one to the saved.
+		user: env.SMTP_HOST ? (env.SMTP_USER ?? '') : (saved.user ?? ''),
+		password: env.SMTP_HOST ? (env.SMTP_PASSWORD ?? '') : (saved.password ?? ''),
 		from: env.SMTP_FROM || saved.from || `Ladlewell <ladlewell@${host}>`
 	};
 }
 
 export const mailFromEnv = () => !!process.env.SMTP_HOST;
 export const mailReady = () => mailConfig() !== null;
+/**
+ * Whether reset links can be mailed to people who aren't signed in. The link has to start with this server's address,
+ * and without ORIGIN that would be whatever address the request, which anyone can send, says.
+ */
+export const resetMailReady = () => mailReady() && (!!process.env.ORIGIN || process.env.NODE_ENV !== 'production');
 
 export interface Message {
 	to: string;
@@ -142,6 +148,8 @@ export async function sendMail(m: Message, cfg = mailConfig()): Promise<void> {
 		if (cfg.security === 'starttls') {
 			if (!/^STARTTLS/im.test(ehlo.text)) throw new Error('The mail server doesn’t offer STARTTLS. Pick another security setting.');
 			await ask('STARTTLS', [220]);
+			// Anything already here came unencrypted, from who knows whom.
+			if (buffer || lines.length || replies.length) throw new Error('The mail server sent more than it should before encryption started.');
 			socket.removeAllListeners('data');
 			socket = await new Promise<tls.TLSSocket>((res, rej) => {
 				const t = tls.connect({ socket, servername: net.isIP(cfg.host) ? undefined : cfg.host }, () => res(t));

@@ -51,7 +51,10 @@
 	<div class="ok stack" role="status" style="gap:10px">
 		<b>{t('A restore is ready.')}</b>
 		<span>{t('It replaces everything (recipes, people, plans, photos) the next time Ladlewell starts. A backup of the current state was made first.')}</span>
-		<form method="POST" action="?/restart" use:enhance><button class="btn sm solid">{t('Restart now')}</button></form>
+		<form method="POST" action="?/restart" use:enhance={() => ({ update }) => { staged = false; return update(); }} class="row">
+			<button class="btn sm solid">{t('Restart now')}</button>
+			<button class="btn sm ghost" formaction="?/cancelRestore">{t('Cancel')}</button>
+		</form>
 		{#if form?.restarting}<span class="small">{t('Restarting… reload in a few seconds. (Without Docker’s restart policy, start Ladlewell again yourself.)')}</span>{/if}
 	</div>
 {/if}

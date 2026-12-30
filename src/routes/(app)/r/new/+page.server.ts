@@ -36,7 +36,8 @@ export const load = ({ url, request }) => {
 	const p = url.searchParams;
 	const ai = aiEnabled();
 	const site = request.headers.get('sec-fetch-site');
-	const ownNavigation = site === 'none' || site === 'same-origin';
+	// `wait`: another site sent them here before they signed in, see hooks.server.ts.
+	const ownNavigation = (site === 'none' || site === 'same-origin') && !p.has('wait');
 	// The Share menu leaves out fields it has nothing for, so a launch may carry only `url`.
 	if (p.has('title') || p.has('text') || p.get('go') === '1' || (p.has('url') && ownNavigation)) {
 		const shared = sharedImport({ url: p.get('url'), text: p.get('text'), title: p.get('title') });

@@ -76,10 +76,11 @@ npm run check      # type-check
 | Env var | Default | |
 | --- | --- | --- |
 | `LADLEWELL_DATA` | `./data` | Where the database, photos and their smaller versions live |
-| `ORIGIN` | | Public URL, needed behind a proxy or on another host/port |
+| `ORIGIN` | | Public URL, needed behind a proxy or on another host/port, and for “Forgot password?” emails: without it none are sent, as the link’s address would be the visitor’s word |
 | `PORT` | `3000` | |
 | `TZ` | `UTC` in Docker | Your time zone, e.g. `America/New_York`: when "today" starts on the home page and the plan, and what time daily webhooks go out |
-| `BODY_SIZE_LIMIT` | `Infinity` in Docker | Max upload size for signed-in people, which large Mealie backups need. Requests from anyone not signed in are always capped at 1 MB |
+| `BODY_SIZE_LIMIT` | `Infinity` in Docker | Max upload size for signed-in people, which large Mealie backups need. Other requests are capped at 250 MB, and at 1 MB for anyone not signed in |
+| `FRAME_ANCESTORS` | `'self'` | Other sites that may show Ladlewell in a frame, such as a dashboard: `'self' https://home.example.com` |
 | `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_VISION_MODEL` | | Optional AI provider, listed first in Settings → AI (more can be added there, each with its own headers, parameters and timeout) |
 | `YOUTUBE_API_KEY` | | Optional YouTube Data API key, for video imports when YouTube won't show its pages to your server |
 | `USDA_API_KEY` | `DEMO_KEY` | Key for **Look up nutrition** in Organize → Foods (free from api.data.gov; the demo key allows only a few lookups an hour) |
@@ -103,11 +104,14 @@ These use the same names as Mealie's, so an existing Mealie setup can be copied 
 | `OIDC_AUTO_REDIRECT` | `false` | Skip the sign-in page (add `?direct=1` to reach it) |
 | `OIDC_REQUIRES_EMAIL_VERIFICATION` | `true` | Match an existing account by email only when the provider says it checked the address (`email_verified`). Turn it off for a provider that leaves this out and doesn't let people choose their own address |
 | `OIDC_SCOPES_OVERRIDE` | `openid profile email` (+`groups`) | |
+| `SSO_SESSION_DAYS` | `14` | Days until someone who signed in with OIDC is sent to the provider again, which is when leaving a group there takes effect here |
 | `LDAP_AUTH_ENABLED`, `LDAP_SERVER_URL`, `LDAP_BASE_DN` | | e.g. `ldaps://ldap.example.com`, `ou=people,dc=example,dc=com` |
 | `LDAP_QUERY_BIND`, `LDAP_QUERY_PASSWORD` | | Account used to look people up |
 | `LDAP_USER_FILTER`, `LDAP_ADMIN_FILTER` | | e.g. `(memberOf=cn=ladlewell,ou=groups,dc=example,dc=com)` |
 | `LDAP_ID_ATTRIBUTE`, `LDAP_MAIL_ATTRIBUTE`, `LDAP_NAME_ATTRIBUTE` | `uid`, `mail`, `name` | |
 | `LDAP_ENABLE_STARTTLS`, `LDAP_TLS_INSECURE`, `LDAP_TLS_CACERTFILE` | | |
+
+People the directory no longer lets in are signed out within the hour. While a provider is set up, accounts linked to it sign in there and not with a password here (admins may do both). An LDAP or proxy account isn’t matched to an admin’s account by its email unless the provider says it’s an admin.
 
 Existing accounts are matched by email, so people keep their ratings and favorites when you switch them to single sign-on. From then on the account opens only that way: its password, API tokens and other sessions end, because nobody checked who first made it with that address. Admins keep their password, for when the provider is down.
 

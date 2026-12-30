@@ -26,7 +26,9 @@ export default async ({ page, step, shot, aria, save, expect }) => {
 
   step('Settings -> Set up two-step sign-in shows a QR code and the key');
   await page.goto('/settings');
-  await page.getByRole('button', { name: 'Set up two-step sign-in' }).click();
+  const start = page.locator('form', { has: page.getByRole('button', { name: 'Set up two-step sign-in' }) });
+  await start.getByLabel('Current password').fill('verify-pass-123');
+  await start.getByRole('button').click();
   const keyText = await page.locator('code.key').innerText();
   const secret = keyText.replace(/\s/g, '');
   expect(/^[A-Z2-7]{32}$/.test(secret), 'a 32-character base32 key');

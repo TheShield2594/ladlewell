@@ -4,7 +4,7 @@
 	let { data, form } = $props();
 	const r = $derived(data.report);
 	const mb = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.ceil(b / 1e3)} KB`);
-	const jobs = $derived<Record<string, string>>({ backup: t('Backups'), restore: t('Restore'), webhooks: t('Webhooks'), sessions: t('Signed-in sessions'), trash: t('Trash'), history: t('Edit history') });
+	const jobs = $derived<Record<string, string>>({ backup: t('Backups'), restore: t('Restore'), webhooks: t('Webhooks'), sessions: t('Signed-in sessions'), trash: t('Trash'), history: t('Edit history'), ldap: 'LDAP' });
 	const up = $derived(r.uptime > 86400 ? t('{n} days', { n: Math.floor(r.uptime / 86400) }) : r.uptime > 3600 ? t('{n} hours', { n: Math.floor(r.uptime / 3600) }) : t('{n} minutes', { n: Math.floor(r.uptime / 60) }));
 </script>
 

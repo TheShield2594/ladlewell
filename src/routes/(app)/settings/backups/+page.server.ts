@@ -1,7 +1,8 @@
+import { currentUser } from '$lib/server/auth';
 import { fail } from '@sveltejs/kit';
 import { translate } from '$lib/i18n/core';
 import { requireAdmin } from '$lib/server/guards';
-import { createBackup, deleteBackup, forgetFailedRestore, listBackups, restorePending, stageRestore } from '$lib/server/backups';
+import { cancelRestore, createBackup, deleteBackup, forgetFailedRestore, listBackups, restorePending, stageRestore } from '$lib/server/backups';
 import { jobFailure } from '$lib/server/jobs';
 import { setSetting, siteSettings } from '$lib/server/settings';
 
@@ -29,12 +30,16 @@ export const actions = {
 		deleteBackup(String((await request.formData()).get('name')));
 	},
 	// Without JavaScript; the page otherwise sends the file to ./restore, which takes one of any size.
-	restore: async ({ request, locals }) => {
+	restore: async ({ request, locals, cookies }) => {
 		const file = (await request.formData()).get('file');
 		if (!(file instanceof File) || !file.size) return fail(400, { restoreError: translate(locals.locale, 'Choose a backup zip.') });
-		const err = await stageRestore(file.stream());
+		const err = await stageRestore(file.stream(), locals.user!.id, () => !!currentUser(request, cookies)?.isAdmin);
 		if (err) return fail(400, { restoreError: err });
 		return { staged: true };
+	},
+	cancelRestore: async () => {
+		cancelRestore();
+		return { staged: false };
 	},
 	forgetRestore: async () => {
 		await forgetFailedRestore();

@@ -6,6 +6,11 @@
  */
 export const ANONYMOUS_BODY_LIMIT = 1024 * 1024;
 
+/** For signed-in people: room for a recipe with many photos, or several attachments. */
+export const MEMBER_BODY_LIMIT = 250 * 1024 * 1024;
+/** For the pages that take a whole library or a backup. */
+export const UPLOAD_LIMIT = 20 * 1024 ** 3;
+
 import { error } from '@sveltejs/kit';
 
 /** SvelteKit's 413, so an action that reads too much answers "too large" rather than a server error. */
