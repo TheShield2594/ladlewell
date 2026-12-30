@@ -5,7 +5,8 @@ import { cleanExtras } from '$lib/extras';
 import { recipeTooLong } from '$lib/limits';
 import { importFoodSubstitutes, metaFor, normalizeIngredient } from './foods';
 import { randomToken } from './settings';
-import { householdPreferences, libraryVisible } from './households';
+import { householdPreferences, libraryVisible, mayEditRecords } from './households';
+import { permissionsOf } from './auth';
 import { MAX_FILTER } from '$lib/types';
 import { removeImage, storeImage } from './images';
 import { removeAsset } from './assets';
@@ -20,10 +21,12 @@ import type { Ingredient, Note, Recipe, RecipeDraft, RecipeSettings, RecipeSumma
 
 function uniqueSlug(name: string, exceptId?: string): string {
 	const base = slugify(name);
-	let slug = base;
+	if (!slugTaken(base, exceptId)) return base;
+	// Those numbered already, in one go: a thousand recipes of one name would otherwise each try every number.
+	const used = new Set(all<{ slug: string }>('SELECT slug FROM recipes WHERE slug > ? AND slug < ? AND id != ?', `${base}-`, `${base}.`, exceptId ?? '').map((r) => r.slug));
 	for (let i = 2; ; i++) {
-		if (!slugTaken(slug, exceptId)) return slug;
-		slug = `${base}-${i}`;
+		const slug = `${base}-${i}`;
+		if (!used.has(slug) && !slugTaken(slug, exceptId)) return slug;
 	}
 }
 
@@ -38,6 +41,12 @@ export function termId(kind: 'tag' | 'category' | 'tool', name: string): string 
 	const id = uid();
 	run('INSERT INTO terms (id, kind, name, slug) VALUES (?, ?, ?, ?)', id, kind, clean, slug);
 	return id;
+}
+
+/** Whether this account may change the food records everyone uses, see mayEditRecords. */
+function editsRecords(userId: string): boolean {
+	const u = get<{ household_id: string } & Parameters<typeof permissionsOf>[0]>('SELECT * FROM users WHERE id = ?', userId);
+	return !!u && mayEditRecords({ isAdmin: !!u.is_admin, householdId: u.household_id, can: permissionsOf(u) });
 }
 
 const num = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -121,7 +130,7 @@ export function saveRecipe(d: RecipeDraft, opts: SaveOptions = {}): { id: string
 			);
 			if (i.food && i.foodSubstitutes?.length) substitutes.push([i.food, cleanList(i.foodSubstitutes)]);
 		});
-		importFoodSubstitutes(substitutes);
+		if (substitutes.length && (!opts.userId || editsRecords(opts.userId))) importFoodSubstitutes(substitutes);
 		(d.steps ?? []).forEach((s, n) => {
 			if (!s.text?.trim()) return;
 			const refs = Array.isArray(s.ingredients) ? [...new Set(s.ingredients.map((k) => stored.get(Number(k))).filter((k) => k !== undefined))] : null;
@@ -285,13 +294,15 @@ type RecipeRow = {
 	created_at: string; updated_at: string; import_source: string | null; created_by: string | null;
 	household_id: string | null;
 };
-type IngredientRow = { section: string | null; quantity: number | null; unit: string | null; food: string | null; note: string | null; original_text: string | null; ref_slug: string | null; ref_name: string | null; substitutes: string | null; ref_share: number | null };
+type IngredientRow = { section: string | null; quantity: number | null; unit: string | null; food: string | null; note: string | null; original_text: string | null; ref_slug: string | null; ref_name: string | null; ref_owner: string | null; substitutes: string | null; ref_share: number | null };
 type StepRow = { section: string | null; text: string; timer_seconds: number | null; ingredient_refs: string | null };
 
 /** A recipe by slug or id, or null. A recipe in the trash is null too, unless asked for with `trashed`. */
 export function getRecipe(slugOrId: string, userId?: string | null, opts: { trashed?: boolean } = {}): Recipe | null {
 	const r = get<RecipeRow>(`SELECT * FROM recipes WHERE (slug = ? OR id = ?)${opts.trashed ? '' : ' AND deleted_at IS NULL'} ORDER BY id = ? DESC`, slugOrId, slugOrId, slugOrId);
 	if (!r) return null;
+	// Without a person it's for the recipe's own household's use, as when its history is kept.
+	const viewer = userId ? householdOf(userId) : r.household_id;
 	const mine = userId ? get<{ rating: number | null; favorite: number }>('SELECT rating, favorite FROM user_recipes WHERE user_id = ? AND recipe_id = ?', userId, r.id) : undefined;
 	const avg = get<{ r: number | null }>('SELECT avg(rating) AS r FROM user_recipes WHERE recipe_id = ? AND rating > 0', r.id);
 	const lastMade = get<{ at: string | null }>("SELECT max(at) AS at FROM journal WHERE recipe_id = ? AND kind = 'made'", r.id);
@@ -310,12 +321,12 @@ export function getRecipe(slugOrId: string, userId?: string | null, opts: { tras
 		cookTemp: r.cook_temp,
 		nutrition: r.nutrition ? JSON.parse(r.nutrition) : null,
 		ingredients: all<IngredientRow>(
-			'SELECT i.*, x.slug AS ref_slug, x.name AS ref_name FROM recipe_ingredients i LEFT JOIN recipes x ON x.id = i.ref_recipe_id WHERE i.recipe_id = ? ORDER BY i.position',
+			'SELECT i.*, x.slug AS ref_slug, x.name AS ref_name, x.household_id AS ref_owner FROM recipe_ingredients i LEFT JOIN recipes x ON x.id = i.ref_recipe_id WHERE i.recipe_id = ? ORDER BY i.position',
 			r.id
 		).map(
 			(i): Ingredient => ({
 				section: i.section, quantity: i.quantity, unit: i.unit, food: i.food, note: i.note, originalText: i.original_text,
-				...(i.ref_slug ? { refSlug: i.ref_slug, refName: i.ref_name, ...(i.ref_share ? { refShare: i.ref_share } : {}) } : {}),
+				...(i.ref_slug && libraryVisible(i.ref_owner, viewer) ? { refSlug: i.ref_slug, refName: i.ref_name, ...(i.ref_share ? { refShare: i.ref_share } : {}) } : {}),
 				...(i.substitutes ? { substitutes: jsonListStrict(i.substitutes) } : {}),
 				...withMeta(i.food, i.unit)
 			})
@@ -598,17 +609,16 @@ export function duplicateRecipe(id: string, userId: string): { id: string; slug:
 }
 
 /**
- * Who can change or delete a recipe: admins always; otherwise not when it's locked (except its creator),
- * nor when its household keeps out edits from other households.
+ * Who can change or delete a recipe: admins always; otherwise not when its household keeps out edits from other
+ * households (someone who moved to one included), nor when it's locked (except its creator).
  */
 export function canEdit(
 	r: { settings: RecipeSettings; createdBy: string | null; householdId?: string | null },
 	user: { id: string; isAdmin: boolean; householdId?: string }
 ) {
-	if (user.isAdmin || r.createdBy === user.id) return true;
-	if (r.settings.locked) return false;
+	if (user.isAdmin) return true;
 	if (r.householdId && user.householdId && r.householdId !== user.householdId && householdPreferences(r.householdId).lockOtherHouseholds) return false;
-	return true;
+	return r.createdBy === user.id || !r.settings.locked;
 }
 
 /** A recipe's settings as the switches the forms use, "public" being whether it has a share link. */

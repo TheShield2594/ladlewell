@@ -1,3 +1,5 @@
+import { invalidate as invalidateFoods } from '$lib/server/foods';
+import { limiter } from '$lib/server/limiter';
 import { mayHavePassword } from '$lib/server/sign-in-ways';
 import { isEmail } from '$lib/email';
 import { fail } from '@sveltejs/kit';
@@ -15,6 +17,9 @@ import { RECIPE_SWITCHES } from '$lib/types';
 import { purgeRecipe, recipeIdsOf } from '$lib/server/recipes';
 import { disableTwoFactor } from '$lib/server/two-factor';
 import { canEditPermissions, createInvite, createReset, createUser, grantable, PERMISSIONS, setPermissions, unlockUser, usernameProblem, type Permissions } from '$lib/server/auth';
+
+/** Emailed invites: enough for a big family, not for a mailing list. */
+const inviteMails = limiter(20, 60);
 
 export const load = ({ locals }) => {
 	const me = locals.user!;
@@ -65,11 +70,13 @@ export const actions = {
 		// Only admins make admin invites, or invites to another household.
 		const inviteToken = createInvite(me.id, me.isAdmin && f.on('admin'), uses, 7, me.isAdmin ? household(f) : me.householdId);
 		if (!to) return { inviteToken };
+		if (!inviteMails.take(me.id)) return { inviteToken, mailError: t('Too many tries. Try again later.') };
 		const site = siteSettings().name;
+		const name = me.name.slice(0, 60);
 		const problem = await trySend({
 			to,
-			subject: t('{name} invited you to {site}', { name: locals.user!.name, site }),
-			text: t('{name} invited you to their recipe box on {site}.\n\nPick a name and password here (the link works for a week):\n\n{link}\n', { name: locals.user!.name, site, link: `${url.origin}/register/${inviteToken}` })
+			subject: t('{name} invited you to {site}', { name, site }),
+			text: t('{name} invited you to their recipe box on {site}.\n\nPick a name and password here (the link works for a week):\n\n{link}\n', { name, site, link: `${url.origin}/register/${inviteToken}` })
 		});
 		return { inviteToken, invitedTo: problem ? undefined : to, mailError: problem ?? undefined };
 	},
@@ -94,12 +101,12 @@ export const actions = {
 		unlockUser(id);
 		return { unlocked: id };
 	},
-	// For someone who lost both their phone and their recovery codes. Guarded like Unlock.
+	// For someone who lost both their phone and their recovery codes. Admins only: it leaves just the password.
 	twoFactorOff: async ({ request, locals }) => {
 		const id = (await form(request)).text('id');
 		const target = findMember(id);
 		if (!target) return fail(404);
-		if (!canEditPermissions(locals.user!, target) || id === locals.user!.id) return refuse(locals);
+		if (!locals.user!.isAdmin || id === locals.user!.id) return refuse(locals);
 		disableTwoFactor(id);
 		return { twoFactorOff: id };
 	},
@@ -137,6 +144,7 @@ export const actions = {
 		if (!me.can.manageHousehold) return refuse(locals);
 		const f = await form(request);
 		const id = me.isAdmin ? household(f) : me.householdId;
+		const separate = householdPreferences(id).separateLibrary;
 		setHouseholdPreferences(id, {
 			recipeDefaults: Object.fromEntries(RECIPE_SWITCHES.map((k) => [k, f.on(k)])) as Record<(typeof RECIPE_SWITCHES)[number], boolean>,
 			lockOtherHouseholds: f.on('lockOtherHouseholds'),
@@ -144,6 +152,8 @@ export const actions = {
 			separateLibrary: me.isAdmin ? f.on('separateLibrary') : householdPreferences(id).separateLibrary,
 			weekStart: f.get('weekStart') !== null && isWeekday(f.num('weekStart')) ? f.num('weekStart') : householdPreferences(id).weekStart
 		});
+		// What recipes say of others they use depends on who may see those.
+		if (separate !== householdPreferences(id).separateLibrary) invalidateFoods();
 		return { preferencesSaved: id };
 	},
 	addHousehold: async ({ request, locals }) => {

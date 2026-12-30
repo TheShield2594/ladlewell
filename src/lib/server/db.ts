@@ -464,6 +464,10 @@ export const MIGRATIONS: Migration[] = [
 		used_at INTEGER NOT NULL
 	);
 	CREATE INDEX known_devices_user ON known_devices(user_id);
+	`,
+	/* 30: whose household made a cookbook, so others can't change one shared with them; who imported someone else's journal entry */ `
+	ALTER TABLE cookbooks ADD COLUMN made_by TEXT REFERENCES households(id) ON DELETE SET NULL;
+	ALTER TABLE journal ADD COLUMN imported_by TEXT REFERENCES users(id) ON DELETE SET NULL;
 	`
 ];
 

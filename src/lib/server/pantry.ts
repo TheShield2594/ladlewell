@@ -85,28 +85,34 @@ const isLow = (p: Pick<PantryItem, 'quantity' | 'minimum_quantity'>) => p.quanti
 /**
  * Put an amount of a food in the pantry, in a row of the same food whose unit is the same or converts, if there is
  * one: a row that ran low first, as that's what the shopping was for. An empty row starts afresh, without the date
- * of what was used up.
+ * of what was used up. `pantry` is what the household has, by food, and is kept up to date.
  */
-function stock(householdId: string, food: string, quantity: number | null, unit: string | null) {
-	const rows = all<PantryItem>('SELECT * FROM pantry_items WHERE household_id = ? ORDER BY rowid', householdId)
-		.filter((p) => foodKey(p.food) === foodKey(food) && (unitKey(p.unit) === unitKey(unit) || (quantity != null && unitFactor(unit, p.unit) != null)))
+function stock(householdId: string, pantry: Map<string, PantryItem[]>, food: string, quantity: number | null, unit: string | null) {
+	const same = pantry.get(foodKey(food)) ?? [];
+	const rows = same.filter((p) => unitKey(p.unit) === unitKey(unit) || (quantity != null && unitFactor(unit, p.unit) != null))
 		.sort((a, b) => Number(isLow(b)) - Number(isLow(a)) || Number(unitKey(b.unit) === unitKey(unit)) - Number(unitKey(a.unit) === unitKey(unit)));
 	const have = rows[0];
-	if (!have) return void run('INSERT INTO pantry_items (id, food, quantity, unit, household_id) VALUES (?,?,?,?,?)', uid(), canonFood(food), quantity, canonUnit(unit), householdId);
+	if (!have) {
+		const id = uid();
+		run('INSERT INTO pantry_items (id, food, quantity, unit, household_id) VALUES (?,?,?,?,?)', id, canonFood(food), quantity, canonUnit(unit), householdId);
+		return void pantry.set(foodKey(food), [...same, get<PantryItem>('SELECT * FROM pantry_items WHERE id = ?', id)!]);
+	}
 	const more = quantity == null ? null : tidyAmount(quantity * unitFactor(unit, have.unit)!);
 	const empty = have.quantity === 0;
 	// Bought without an amount, an empty row has "some" again; one with stock keeps its count.
-	const now = empty ? more : have.quantity != null && more != null ? tidyAmount(have.quantity + more) : (have.quantity ?? more);
-	run("UPDATE pantry_items SET quantity = ?, expires_on = ?, updated_at = datetime('now') WHERE id = ?", now, empty ? null : have.expires_on, have.id);
+	have.quantity = empty ? more : have.quantity != null && more != null ? tidyAmount(have.quantity + more) : (have.quantity ?? more);
+	if (empty) have.expires_on = null;
+	run("UPDATE pantry_items SET quantity = ?, expires_on = ?, updated_at = datetime('now') WHERE id = ?", have.quantity, have.expires_on, have.id);
 }
 
 /** A list's checked items go into the pantry (merging with what's there), then leave the list. Returns how many were stocked. */
 export function putAway(householdId: string, listId: string): number {
 	let n = 0;
 	const gone = tx(() => {
+		const pantry = Map.groupBy(all<PantryItem>('SELECT * FROM pantry_items WHERE household_id = ? ORDER BY rowid', householdId), (p) => foodKey(p.food));
 		for (const i of all<{ food: string | null; quantity: number | null; unit: string | null }>('SELECT food, quantity, unit FROM shopping_items WHERE list_id = ? AND checked = 1', listId)) {
 			if (!i.food) continue;
-			stock(householdId, i.food, i.quantity, i.unit);
+			stock(householdId, pantry, i.food, i.quantity, i.unit);
 			n++;
 		}
 		return Number(run('DELETE FROM shopping_items WHERE list_id = ? AND checked = 1', listId).changes);
@@ -239,14 +245,15 @@ export interface RecipeIdea {
  * otherwise what uses up the food that expires soonest comes first.
  */
 export function recipeIdeas(householdId: string, extra: string[], tools: KitchenTools, today = isoDate(new Date())): RecipeIdea[] {
-	const have = new Set([...haveFoods(householdId), ...extra.map(foodKey)]);
+	const have = new Set([...haveFoods(householdId), ...extra.slice(0, 100).map((f) => foodKey(f.slice(0, 100)))]);
 	if (!have.size) return [];
 	const singular = (s: string) => s.replace(/(oes|ies|es|s)$/, (m) => (m === 'ies' ? 'y' : m === 'oes' ? 'o' : ''));
 	const same = (h: string, f: string) => h === f || f.includes(h) || h.includes(f);
-	const haveList = [...have].map(singular);
+	// Every food is compared with each of these, so there's an end to them; no kitchen has more.
+	const haveList = [...have].slice(0, 1000).map(singular);
 	// Food past its date isn't suggested as something to use up.
 	const expiring = all<{ food: string; by: string }>(
-		'SELECT food, min(expires_on) AS by FROM pantry_items WHERE household_id = ? AND (quantity IS NULL OR quantity > 0) AND expires_on BETWEEN ? AND ? GROUP BY food ORDER BY by, food',
+		'SELECT food, min(expires_on) AS by FROM pantry_items WHERE household_id = ? AND (quantity IS NULL OR quantity > 0) AND expires_on BETWEEN ? AND ? GROUP BY food ORDER BY by, food LIMIT 200',
 		householdId, today, soonUntil(today)
 	).map((x) => ({ ...x, key: singular(foodKey(x.food)) }));
 	const v = recipeWhere({ visibleTo: householdId });
@@ -254,11 +261,21 @@ export function recipeIdeas(householdId: string, extra: string[], tools: Kitchen
 		`SELECT r.id, r.slug, r.name, r.image, i.food FROM recipes r JOIN recipe_ingredients i ON i.recipe_id = r.id WHERE i.food IS NOT NULL AND ${v.sql}`, ...v.params
 	);
 	const by = new Map<string, RecipeIdea>();
+	/** What the pantry says of a food, worked out once however many recipes use it. */
+	const known = new Map<string, { have: boolean; useUp: typeof expiring }>();
+	const about = (food: string) => {
+		let k = known.get(food);
+		if (!k) {
+			const f = singular(canonFood(food)!.toLowerCase());
+			known.set(food, (k = { have: STAPLES.includes(f) || haveList.some((h) => same(h, f)), useUp: expiring.filter((x) => same(x.key, f)) }));
+		}
+		return k;
+	};
 	for (const r of rows) {
 		const e = by.get(r.id) ?? { slug: r.slug, name: r.name, image: r.image, have: [], missing: [], missingTools: [], useUp: [] };
-		const f = singular(canonFood(r.food)!.toLowerCase());
-		(STAPLES.includes(f) || haveList.some((h) => same(h, f)) ? e.have : e.missing).push(r.food);
-		for (const x of expiring) if (same(x.key, f) && !e.useUp.some((u) => u.food === x.food)) e.useUp.push({ food: x.food, by: x.by });
+		const k = about(r.food);
+		(k.have ? e.have : e.missing).push(r.food);
+		for (const x of k.useUp) if (!e.useUp.some((u) => u.food === x.food)) e.useUp.push({ food: x.food, by: x.by });
 		by.set(r.id, e);
 	}
 	if (tools.picked) {

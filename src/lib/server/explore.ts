@@ -1,5 +1,6 @@
 import { cookbooks, cookbook as findCookbook, toQuery, type Cookbook } from './cookbooks';
 import { getRecipe, isPublic, listRecipes, listTerms, queryFromParams } from './recipes';
+import { limiter } from './limiter';
 import type { RecipeFilter } from './recipe-filter';
 import { siteSettings } from './settings';
 import type { Ingredient, Recipe } from '$lib/types';
@@ -10,6 +11,8 @@ import type { Ingredient, Recipe } from '$lib/types';
  * marked public, and leave out who added, rated or cooked anything.
  */
 export const exploreEnabled = () => siteSettings().publicExplore;
+
+const visitorsFuzzy = limiter(120, 1);
 
 /** Recipes per explore page */
 export const EXPLORE_PAGE = 48;
@@ -31,7 +34,8 @@ export function exploreRecipes(params: URLSearchParams, page: { limit?: number; 
 	const res = listRecipes(null, {
 		q, tags, categories, tools, foods, tagsAll, categoriesAll, toolsAll, foodsAll, publicOnly: true,
 		within: within && { ...within, favoritedBy: undefined },
-		fuzzy: true,
+		// Finding close spellings reads every public recipe's words, which visitors get only so often between them.
+		fuzzy: !!q?.trim() && visitorsFuzzy.take('all'),
 		sort: sort === 'rating' || sort === 'made' ? 'name' : sort, seed,
 		limit: Math.min(Math.max(1, page.limit ?? 48), 200), offset: Math.max(0, page.offset ?? 0)
 	});
@@ -51,11 +55,11 @@ export function exploreRecipe(slug: string) {
 
 /**
  * What anyone without an account may see of a recipe (the explore pages and share links): no one's ratings,
- * settings or who added it, nutrition only when it's shown, and sub-recipe links only to other public recipes.
+ * settings or who added it, nutrition only when it's shown, and sub-recipe links only to other public recipes: of any other, not even its name.
  */
 export function publicRecipe(r: Recipe) {
 	const ingredients = r.ingredients.map(({ refSlug, refName, refShare: _, ...i }): Ingredient =>
-		refSlug && isPublic(refSlug) ? { ...i, refSlug, refName } : refName && !i.food ? { ...i, food: refName } : i
+		refSlug && isPublic(refSlug) ? { ...i, refSlug, refName } : i
 	);
 	return {
 		slug: r.slug, name: r.name, description: r.description, image: r.image, sourceUrl: r.sourceUrl,

@@ -8,7 +8,7 @@ import { failInterruptedImports } from '$lib/server/importers';
 import { startScheduler } from '$lib/server/scheduler';
 import { fromAcceptLanguage, isLocale } from '$lib/i18n/core';
 import { compress } from '$lib/server/compress';
-import { ANONYMOUS_BODY_LIMIT, limitBody, MEMBER_BODY_LIMIT, UPLOAD_LIMIT } from '$lib/server/body-limit';
+import { ANONYMOUS_BODY_LIMIT, IMPORT_LIMIT, limitBody, MEMBER_BODY_LIMIT, UPLOAD_LIMIT } from '$lib/server/body-limit';
 
 const PUBLIC = ['/welcome', '/login', '/setup', '/auth/', '/register', '/reset/', '/forgot', '/images/', '/share/', '/ical/', '/favicon', '/logo', '/brand/', '/icons/', '/manifest', '/service-worker', '/api/docs', '/explore', '/healthz', '/offline'];
 
@@ -41,7 +41,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const route = event.route.id?.replace(/\/\([^)]*\)/g, '') ?? '';
 	if (event.locals.user && writes) {
 		const upload = UPLOADS.includes(route);
-		const limited = limitBody(event.request, upload ? UPLOAD_LIMIT : MEMBER_BODY_LIMIT);
+		const limited = limitBody(event.request, route === '/import' ? IMPORT_LIMIT : upload ? UPLOAD_LIMIT : MEMBER_BODY_LIMIT);
 		if (!limited) return new Response('Request too large', { status: 413, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 		// All of it first, then who sent it and what they may do: a request held open would otherwise still count as
 		// from someone who was an admin, or changeable for a recipe that wasn't locked, when it started. The uploads

@@ -1,4 +1,4 @@
-import { reachOf } from '$lib/server/households';
+import { mayEditRecords, reachOf } from '$lib/server/households';
 import { error, fail } from '@sveltejs/kit';
 import { labelOrder, listChanged, listItems, listRecipeRefs, listVersion, ownList, removeRecipeFromList, renameList, setLabelOrder, uncheckAll } from '$lib/server/shopping';
 import { putAway } from '$lib/server/pantry';
@@ -24,7 +24,7 @@ export const load = ({ params, locals }) => ({
 	order: labelOrder(params.id),
 	colors: labelColors(),
 	/** A food's aisle is the same for everyone, so remembering one is part of managing foods. */
-	mayRemember: locals.user!.can.manage
+	mayRemember: mayEditRecords(locals.user!)
 });
 
 export const actions = {

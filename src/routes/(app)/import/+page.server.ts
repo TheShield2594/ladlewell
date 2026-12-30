@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { mealieApi, openFile, recentImports, startImport, SOURCE_LABELS } from '$lib/server/importers';
+import { mealieApi, openFile, importsFull, recentImports, startImport, SOURCE_LABELS } from '$lib/server/importers';
 import { translate } from '$lib/i18n/core';
 import type { ImportOptions } from '$lib/server/importers/types';
 
@@ -21,17 +21,21 @@ export const actions = {
 		const baseUrl = String(f.get('url') ?? '').trim();
 		const token = String(f.get('token') ?? '').trim();
 		if (!baseUrl || !token) return fail(400, { mealieError: translate(locals.locale, 'Add your Mealie address and an API token.'), url: baseUrl });
+		if (importsFull(locals.user!.id)) return fail(429, { mealieError: translate(locals.locale, 'An import of yours is still running. Wait for it to finish.'), url: baseUrl });
 		// Check the connection before going to the background, so typos surface right here.
 		let bundle;
 		try {
-			bundle = await mealieApi({ baseUrl, token });
+			bundle = await mealieApi({ baseUrl, token, loopback: locals.user!.isAdmin });
 		} catch (e) {
-			return fail(400, { mealieError: (e as Error).message, url: baseUrl });
+			// How an address answered tells what's there: only admins may look around the server's network.
+			const why = locals.user!.isAdmin ? (e as Error).message : translate(locals.locale, 'Couldn’t connect to Mealie with that address and token.');
+			return fail(400, { mealieError: why, url: baseUrl });
 		}
 		const id = startImport(() => bundle, 'mealie-api', locals.user!.id, options(f));
 		throw redirect(303, `/import/${id}`);
 	},
 	file: async ({ request, locals }) => {
+		if (importsFull(locals.user!.id)) return fail(429, { fileError: translate(locals.locale, 'An import of yours is still running. Wait for it to finish.') });
 		const f = await request.formData();
 		const file = f.get('file');
 		if (!(file instanceof File) || !file.size) return fail(400, { fileError: translate(locals.locale, 'Choose a file to import.') });

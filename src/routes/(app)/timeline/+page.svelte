@@ -25,7 +25,7 @@
 		return out;
 	});
 	const heading = (e: (typeof data.items)[number]) =>
-		e.kind === 'made' ? (e.who ? t('{name} made it', { name: e.who }) : t('Made it')) : e.kind === 'comment' ? (e.who ?? e.subject) : e.subject || t('Note');
+		e.kind === 'made' ? (e.who ? t('{name} made it', { name: e.who }) : t('Made it')) : e.kind === 'comment' ? (e.who ?? (e.importedBy ? t('{name}, imported by {who}', { name: e.subject || t('Note'), who: e.importedBy }) : e.subject)) : e.subject || t('Note');
 	const pageHref = (n: number) => {
 		const u = new URL(page.url);
 		u.searchParams.set('page', String(n));

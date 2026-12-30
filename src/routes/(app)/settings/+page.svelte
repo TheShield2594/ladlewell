@@ -7,7 +7,7 @@
 	import { LOCALES, t, locale } from '$lib/i18n';
 	import { onMount } from 'svelte';
 	import { copyText } from '$lib/plain-http';
-	import { pwa, offlineStorage, clearOffline } from '$lib/pwa.svelte';
+	import { pwa, offlineStorage, clearOffline, forgetPerson } from '$lib/pwa.svelte';
 	let { data, form } = $props();
 	let email = $derived(data.user?.email ?? '');
 	// Opens this server's import with the page you're on; /r/new imports it at once (go=1).
@@ -198,7 +198,7 @@
 <section class="about">
 	<Logo size={26} />
 	<p class="small muted">{t('Self-hosted. Your recipes stay on your server.')}</p>
-	<form method="POST" action="/logout" onsubmit={clearOffline}><button class="btn sm ghost"><Icon name="logout" size={16} /> {t('Sign out')}</button></form>
+	<form method="POST" action="/logout" onsubmit={() => { void clearOffline(); forgetPerson(); }}><button class="btn sm ghost"><Icon name="logout" size={16} /> {t('Sign out')}</button></form>
 </section>
 
 <style>

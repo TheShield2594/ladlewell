@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { sharedImport, trimLink } from './share-target';
 
+describe('trimLink', () => {
+	it('takes its time once, however many brackets there are', () => {
+		const start = Date.now();
+		expect(trimLink(`https://x.test/${')'.repeat(200_000)}`)).toBe('https://x.test/');
+		expect(trimLink(`https://x.test/${'('.repeat(100_000)}${')'.repeat(100_001)}.`)).toHaveLength(15 + 200_000);
+		expect(Date.now() - start).toBeLessThan(1000);
+	});
+});
+
 describe('sharedImport', () => {
 	it('takes the url field when the app fills it', () => {
 		expect(sharedImport({ url: 'https://example.com/lasagne', title: 'Lasagne' })).toEqual({ url: 'https://example.com/lasagne' });

@@ -47,6 +47,12 @@ export function reachOf(user: { isAdmin: boolean; householdId: string }): Reach 
 	return unowned && households.length === every.length ? null : { households, unowned };
 }
 
+/**
+ * Whether someone may change the food, unit and aisle records. Every household uses the same ones, so once one keeps
+ * a separate library, that's for admins.
+ */
+export const mayEditRecords = (user: { isAdmin: boolean; householdId: string; can: { manage: boolean } }) => user.can.manage && reachOf(user) === null;
+
 /** SQL for rows whose household column `col` is within reach. */
 export const within = (reach: Reach, col: string): { sql: string; params: (string | number)[] } =>
 	reach

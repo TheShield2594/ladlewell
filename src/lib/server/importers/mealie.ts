@@ -241,14 +241,16 @@ function journalFromTimeline(e: O) {
 export interface MealieApiOptions {
 	baseUrl: string;
 	token: string;
+	/** Let it be on this very machine */
+	loopback?: boolean;
 	/** For tests; otherwise requests go through the outbound guard. */
 	fetchImpl?: Get;
 }
 type Get = (url: string, init: { headers: Record<string, string> }) => Promise<Response>;
 
-/** fetch() through the outbound guard. Mealie often runs on the same machine, so localhost is allowed. */
-const guarded: Get = async (url, { headers }) => {
-	const { status, body } = await download(url, { headers, timeoutMs: 60_000, maxBytes: 100 * 1024 * 1024, loopback: true });
+/** fetch() through the outbound guard. Mealie often runs on the same machine, so localhost is allowed for admins. */
+const guarded = (loopback: boolean): Get => async (url, { headers }) => {
+	const { status, body } = await download(url, { headers, timeoutMs: 60_000, maxBytes: 100 * 1024 * 1024, loopback });
 	return new Response([204, 205, 304].includes(status) ? null : new Uint8Array(body), { status });
 };
 
@@ -256,18 +258,27 @@ export async function mealieApi(opts: MealieApiOptions): Promise<ImportBundle> {
 	const typed = opts.baseUrl.trim();
 	const base = typed.slice(0, 2000).replace(/\/+$/, '').replace(/\/api$/, '');
 	if (typed.length > 2000 || !/^https?:\/\//i.test(base)) throw new Error('Mealie URL must start with http:// or https://');
-	const f = opts.fetchImpl ?? guarded;
+	// Either would turn the paths below into part of itself, and the request into one for any page there.
+	if (/[?#]/.test(base)) throw new Error('Mealie URL must be the address of its front page');
+	const f = opts.fetchImpl ?? guarded(!!opts.loopback);
 	const headers = { Authorization: `Bearer ${opts.token.trim()}`, Accept: 'application/json' };
 	const warnings: string[] = [];
 
-	async function getJson(path: string): Promise<any> {
+	/** All the lists are held at once: far more than any library, but not without end. */
+	const room = { bytes: 500 * 1024 * 1024, items: 500_000 };
+
+	async function getJson(path: string, held = false): Promise<any> {
 		const res = await f(`${base}/api${path}`, { headers });
 		if (res.status === 401 || res.status === 403) throw new Error('Mealie rejected the API token (401/403). Create one under Profile → API Tokens.');
 		if (!res.ok) throw new Error(`Mealie ${path} answered ${res.status}`);
 		// An address the server doesn't know gets Mealie's own web page, with a 200.
-		return res.json().catch(() => {
+		const text = await res.text();
+		if (held && (room.bytes -= text.length) < 0) throw new Error('That Mealie sends more than Ladlewell can take in');
+		try {
+			return JSON.parse(text);
+		} catch {
 			throw new Error(`Mealie ${path} didn’t answer with data`);
-		});
+		}
 	}
 
 	/** Plans and lists belong to households since Mealie 2; before that, to groups. */
@@ -285,9 +296,10 @@ export async function mealieApi(opts: MealieApiOptions): Promise<ImportBundle> {
 		const out: O[] = [];
 		const sep = path.includes('?') ? '&' : '?';
 		for (let page = 1; page < 10000; page++) {
-			const data = await getJson(`${path}${sep}page=${page}&perPage=200`);
+			const data = await getJson(`${path}${sep}page=${page}&perPage=200`, true);
 			const items = Array.isArray(data) ? data : (data.items ?? []);
-			out.push(...items);
+			if ((room.items -= items.length) < 0) throw new Error('That Mealie sends more than Ladlewell can take in');
+			for (const i of items) out.push(i);
 			const totalPages = data.total_pages ?? data.totalPages ?? 1;
 			if (Array.isArray(data) || page >= totalPages || items.length === 0) break;
 		}

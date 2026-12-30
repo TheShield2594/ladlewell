@@ -6,6 +6,16 @@ describe('isBlockedAddress', () => {
 		for (const ip of ['127.0.0.1', '127.8.9.10', '0.0.0.0', '169.254.169.254', '224.0.0.1', '255.255.255.255', '::1', '::', 'fe80::1', 'ff02::1', '::ffff:127.0.0.1', '::ffff:169.254.169.254', 'fd00:ec2::254', 'not-an-ip'])
 			expect(isBlockedAddress(ip, false), ip).toBe(true);
 	});
+	it('judges addresses that stand for an IPv4 one by that', () => {
+		for (const ip of ['64:ff9b::7f00:1', '64:ff9b::169.254.169.254', '2002:7f00:1::', '2002:a9fe:a9fe::1', '64:ff9b:1::a00:1', '2001:0:4136:e378:8000:63bf:3fff:fdd2']) expect(isBlockedAddress(ip, false), ip).toBe(true);
+		expect(isBlockedAddress('64:ff9b::7f00:1', false, true)).toBe(true);
+		for (const ip of ['64:ff9b::a00:1', '2002:c0a8:1::']) expect([isBlockedAddress(ip, false), isBlockedAddress(ip, true)], ip).toEqual([false, true]);
+		expect(isBlockedAddress('64:ff9b::93.184.216.34', true)).toBe(false);
+	});
+	it('refuses home networks where only public addresses will do', () => {
+		expect(checkOutboundUrl('http://192.168.1.20/').href).toBe('http://192.168.1.20/');
+		expect(() => checkOutboundUrl('http://192.168.1.20/', false, true)).toThrow('won’t send');
+	});
 	it('allows public and home-network addresses by default', () => {
 		for (const ip of ['93.184.216.34', '192.168.1.20', '10.0.0.5', '172.16.0.1', '2606:4700::1111', 'fd12:3456::1', '::ffff:192.168.1.2'])
 			expect(isBlockedAddress(ip, false), ip).toBe(false);

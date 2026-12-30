@@ -8,6 +8,7 @@ const dir = mkdtempSync(join(tmpdir(), 'ladlewell-test-'));
 process.env.LADLEWELL_DATA = dir;
 process.env.LADLEWELL_DB = join(dir, 'test.db');
 const { createUser } = await import('./auth');
+const { run } = await import('./db');
 const recipes = await import('./recipes');
 const shopping = await import('./shopping');
 const pantry = await import('./pantry');
@@ -119,6 +120,9 @@ describe('recipes in recipes', () => {
 		const away = addHousehold('Away');
 		setHouseholdPreferences(away, { ...householdPreferences(away), separateLibrary: true });
 		const list = shopping.createList(away, 'Theirs');
+		shopping.addRecipeToList(list, pasta.id);
+		expect(shopping.listItems(list)).toEqual([]);
+		run('UPDATE recipes SET household_id = ? WHERE id = ?', away, pasta.id);
 		shopping.addRecipeToList(list, pasta.id);
 		expect(shopping.listItems(list).map((i) => i.food)).toEqual(['pasta', 'Pesto']);
 	});

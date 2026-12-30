@@ -1,3 +1,5 @@
+import { limiter } from './limiter';
+import { translate } from '$lib/i18n/core';
 import type { RecipeDraft } from '$lib/types';
 import { getSetting, setSetting } from './settings';
 import { all, get, run, uid } from './db';
@@ -202,13 +204,33 @@ export async function chatWith(p: AiProvider, messages: { role: 'system' | 'user
 		body: JSON.stringify({ model: p.model, messages, temperature: 0.2, ...(opts.json ? { response_format: { type: 'json_object' } } : {}), ...p.params }),
 		signal: AbortSignal.timeout(p.timeoutSeconds * 1000)
 	}).catch((e: Error) => {
-		throw new Error(e.name === 'TimeoutError' ? `${p.name} didn’t answer within ${p.timeoutSeconds} seconds.` : `Couldn’t reach ${p.name}: ${e.message}`);
+		throw new ProviderError(e.name === 'TimeoutError' ? `${p.name} didn’t answer within ${p.timeoutSeconds} seconds.` : `Couldn’t reach ${p.name}: ${e.message}`);
 	});
-	if (!res.ok) throw new Error(`${p.name} said ${res.status}: ${(await res.text()).slice(0, 200)}`);
+	if (!res.ok) throw new ProviderError(`${p.name} said ${res.status}: ${(await res.text()).slice(0, 200)}`);
 	const data = await res.json().catch(() => {
-		throw new Error(`${p.name} didn’t answer in the format expected. Check its address in Settings → AI.`);
+		throw new ProviderError(`${p.name} didn’t answer in the format expected. Check its address in Settings → AI.`);
 	});
 	return String(data.choices?.[0]?.message?.content ?? '');
+}
+
+/** What went wrong at the provider: its name, address and answers, which are for admins to read. */
+export class ProviderError extends Error {}
+/** Someone asked too much for now. */
+export class AskedTooMuch extends Error {}
+
+/** The provider is often paid for: plenty for an evening's cooking, not for a script. */
+const asked = limiter(100, 60);
+
+/** Run an AI task for someone: counted, and with an error that says no more about the provider than they may know. */
+export async function forPerson<T>(userId: string, locale: string | null | undefined, task: () => Promise<T>): Promise<T> {
+	if (!asked.take(userId)) throw new AskedTooMuch(translate(locale, 'Too many tries. Try again later.'));
+	try {
+		return await task();
+	} catch (e) {
+		if (!(e instanceof ProviderError) || get<{ a: number }>('SELECT is_admin AS a FROM users WHERE id = ?', userId)?.a) throw e;
+		console.warn(`AI: ${e.message}`);
+		throw new Error(translate(locale, 'The AI service didn’t answer. Try again later.'));
+	}
 }
 
 export async function chat(task: AiTask, messages: { role: 'system' | 'user' | 'assistant'; content: string | Part[] }[], opts: { json?: boolean } = {}) {
@@ -278,7 +300,7 @@ export async function recipeFromPrompt(request: string): Promise<RecipeDraft> {
 		'import',
 		[
 			{ role: 'system', content: prompt('create-system') },
-			{ role: 'user', content: fill(prompt('create'), { request: request.trim(), schema: prompt('recipe-schema') }) }
+			{ role: 'user', content: fill(prompt('create'), { request: request.trim().slice(0, 4000), schema: prompt('recipe-schema') }) }
 		],
 		{ json: true }
 	);
@@ -296,7 +318,7 @@ export async function parseIngredientsAi(lines: string[]): Promise<{ quantity: n
 		'parse',
 		[
 			{ role: 'system', content: prompt('parse-ingredients') },
-			{ role: 'user', content: lines.map((l, i) => `${i + 1}. ${l}`).join('\n') }
+			{ role: 'user', content: lines.map((l, i) => `${i + 1}. ${l.slice(0, 500)}`).join('\n') }
 		],
 		{ json: true }
 	);

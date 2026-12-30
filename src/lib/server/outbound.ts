@@ -72,13 +72,19 @@ export function isBlockedAddress(ip: string, strict = blockPrivate(), loopback =
 	if ((g[0] & 0xff00) === 0xff00) return true; // multicast
 	if (g[0] === 0xfd00 && g[1] === 0x0ec2) return true; // AWS metadata (fd00:ec2::254)
 	if (strict && (g[0] & 0xfe00) === 0xfc00) return true; // unique local
+	// Addresses that stand for an IPv4 one a gateway goes on to: judged by that. This machine is never meant.
+	if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return blockedV4([g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255], strict, false); // NAT64
+	if (g[0] === 0x2002) return blockedV4([g[1] >> 8, g[1] & 255, g[2] >> 8, g[2] & 255], strict, false); // 6to4
+	if (g[0] === 0x64 && g[1] === 0xff9b) return true; // a network's own NAT64, where the IPv4 address can be anywhere
+	if (g[0] === 0x2001 && g[1] === 0) return true; // Teredo
 	return false;
 }
 
 export class BlockedAddressError extends Error {}
 
 /** A URL people may point Ladlewell at: http(s) only, no credentials, and not an address it refuses. */
-export function checkOutboundUrl(raw: string, loopback = false): URL {
+export function checkOutboundUrl(raw: string, loopback = false, publicOnly = false): URL {
+	const strict = publicOnly || undefined;
 	let url: URL;
 	try {
 		url = new URL(raw);
@@ -88,17 +94,17 @@ export function checkOutboundUrl(raw: string, loopback = false): URL {
 	if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new BlockedAddressError('Only http:// and https:// addresses can be used');
 	if (url.username || url.password) throw new BlockedAddressError('Addresses can’t contain a user name or password');
 	const host = url.hostname.replace(/^\[|\]$/g, '');
-	if ((host === 'localhost' || host.endsWith('.localhost')) && isBlockedAddress('127.0.0.1', undefined, loopback)) throw new BlockedAddressError('Ladlewell won’t send requests to itself');
-	if (isIP(host) && isBlockedAddress(host, undefined, loopback)) throw new BlockedAddressError(`Ladlewell won’t send requests to ${host}`);
+	if ((host === 'localhost' || host.endsWith('.localhost')) && isBlockedAddress('127.0.0.1', strict, loopback)) throw new BlockedAddressError('Ladlewell won’t send requests to itself');
+	if (isIP(host) && isBlockedAddress(host, strict, loopback)) throw new BlockedAddressError(`Ladlewell won’t send requests to ${host}`);
 	return url;
 }
 
 /** DNS lookup that refuses names resolving to a blocked address (checked for every address returned). */
-const guardedLookup = (loopback: boolean) => (hostname: string, options: object, cb: (...args: any[]) => void) => {
+const guardedLookup = (loopback: boolean, publicOnly: boolean) => (hostname: string, options: object, cb: (...args: any[]) => void) => {
 	dnsLookup(hostname, { ...options, all: true }, (err, addresses) => {
 		if (err) return cb(err);
 		const list = addresses as LookupAddress[];
-		const bad = list.find((a) => isBlockedAddress(a.address, undefined, loopback));
+		const bad = list.find((a) => isBlockedAddress(a.address, publicOnly || undefined, loopback));
 		if (bad || !list.length) return cb(new BlockedAddressError(`${hostname} points to an address Ladlewell won’t send requests to`));
 		if ((options as { all?: boolean }).all) cb(null, list);
 		else cb(null, list[0].address, list[0].family);
@@ -113,7 +119,7 @@ type Answer = { status: number; headers: IncomingHttpHeaders; body: Buffer };
  */
 function exchange(
 	url: URL,
-	options: { method: string; headers: Record<string, string | number>; timeoutMs: number; payload?: Buffer; loopback?: boolean; read: (res: IncomingMessage) => 'skip' | { keep: number; strict: boolean } }
+	options: { method: string; headers: Record<string, string | number>; timeoutMs: number; payload?: Buffer; loopback?: boolean; publicOnly?: boolean; read: (res: IncomingMessage) => 'skip' | { keep: number; strict: boolean } }
 ): Promise<Answer> {
 	const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
 	const { method, headers, timeoutMs, payload } = options;
@@ -130,7 +136,7 @@ function exchange(
 			finish(() => reject(new Error('Timed out')));
 			req.destroy();
 		}, timeoutMs);
-		const req = send(url, { method, headers, lookup: guardedLookup(!!options.loopback) as RequestOptions['lookup'], timeout: timeoutMs }, (res) => {
+		const req = send(url, { method, headers, lookup: guardedLookup(!!options.loopback, !!options.publicOnly) as RequestOptions['lookup'], timeout: timeoutMs }, (res) => {
 			const answer = (body: Buffer) => finish(() => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
 			const want = options.read(res);
 			if (want === 'skip') {
@@ -203,14 +209,15 @@ const redirects = (status: number | undefined, headers: IncomingHttpHeaders) => 
 /**
  * GET a URL through the guard, following up to `maxRedirects` redirects (each checked like the first).
  * Stops with an error past `maxBytes` or `timeoutMs` for the whole exchange. Throws on a blocked address.
+ * With `publicOnly`, home-network addresses are refused whatever the server's setting.
  * An `authorization` header goes no further than the server it was meant for.
  */
 export async function download(
 	raw: string,
-	opts: { headers?: Record<string, string>; timeoutMs?: number; maxBytes?: number; maxRedirects?: number; loopback?: boolean } = {}
+	opts: { headers?: Record<string, string>; timeoutMs?: number; maxBytes?: number; maxRedirects?: number; loopback?: boolean; publicOnly?: boolean } = {}
 ): Promise<Download> {
 	const end = Date.now() + (opts.timeoutMs ?? 20_000);
-	let url = checkOutboundUrl(raw, opts.loopback);
+	let url = checkOutboundUrl(raw, opts.loopback, opts.publicOnly);
 	let sent = opts.headers;
 	for (let hops = 0; ; hops++) {
 		// Bodies are read as sent, so ask for them uncompressed.
@@ -219,11 +226,12 @@ export async function download(
 			headers: { 'accept-encoding': 'identity', ...sent },
 			timeoutMs: Math.max(1, end - Date.now()),
 			loopback: opts.loopback,
+			publicOnly: opts.publicOnly,
 			read: (res) => (redirects(res.statusCode, res.headers) ? 'skip' : { keep: opts.maxBytes ?? 10 * 1024 * 1024, strict: true })
 		});
 		if (redirects(status, headers)) {
 			if (hops >= (opts.maxRedirects ?? 5)) throw new Error('Too many redirects');
-			const next = checkOutboundUrl(new URL(headers.location!, url).href, opts.loopback);
+			const next = checkOutboundUrl(new URL(headers.location!, url).href, opts.loopback, opts.publicOnly);
 			if (next.origin !== url.origin && sent) sent = Object.fromEntries(Object.entries(sent).filter(([k]) => k.toLowerCase() !== 'authorization'));
 			url = next;
 			continue;

@@ -64,7 +64,7 @@ describe('scraper debug', () => {
 	it('doesn’t open addresses on this machine or cloud metadata', async () => {
 		const { load } = await import('./routes/(app)/r/new/debug/+page.server');
 		for (const url of ['http://127.0.0.1:9/', 'http://localhost:9/', 'http://169.254.169.254/latest/meta-data/'])
-			expect(await load({ url: new URL(`http://x.test/?url=${encodeURIComponent(url)}`), locals: { locale: 'en' } } as never), url)
+			expect(await load({ url: new URL(`http://x.test/?url=${encodeURIComponent(url)}`), request: new Request('http://x.test/'), locals: { locale: 'en' } } as never), url)
 				.toMatchObject({ result: null, error: expect.stringContaining('won’t send requests') });
 	});
 });

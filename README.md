@@ -79,12 +79,12 @@ npm run check      # type-check
 | `ORIGIN` | | Public URL, needed behind a proxy or on another host/port, and for “Forgot password?” emails: without it none are sent, as the link’s address would be the visitor’s word |
 | `PORT` | `3000` | |
 | `TZ` | `UTC` in Docker | Your time zone, e.g. `America/New_York`: when "today" starts on the home page and the plan, and what time daily webhooks go out |
-| `BODY_SIZE_LIMIT` | `Infinity` in Docker | Max upload size for signed-in people, which large Mealie backups need. Other requests are capped at 250 MB, and at 1 MB for anyone not signed in |
+| `BODY_SIZE_LIMIT` | `Infinity` in Docker | Max upload size for signed-in people, which large Mealie backups need. Import takes up to 4 GB; other requests are capped at 250 MB, and at 1 MB for anyone not signed in |
 | `FRAME_ANCESTORS` | `'self'` | Other sites that may show Ladlewell in a frame, such as a dashboard: `'self' https://home.example.com` |
 | `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_VISION_MODEL` | | Optional AI provider, listed first in Settings → AI (more can be added there, each with its own headers, parameters and timeout) |
 | `YOUTUBE_API_KEY` | | Optional YouTube Data API key, for video imports when YouTube won't show its pages to your server |
 | `USDA_API_KEY` | `DEMO_KEY` | Key for **Look up nutrition** in Organize → Foods (free from api.data.gov; the demo key allows only a few lookups an hour) |
-| `LADLEWELL_BLOCK_PRIVATE_NETWORKS` | | Set to `true` to stop webhooks, recipe actions and downloads (web recipes, photos, the Mealie import) reaching home-network addresses (10.x, 192.168.x…). Localhost and loopback, link-local and cloud-metadata addresses are always refused (the server's own LAN address is a home-network address), except that the Mealie import may use localhost while this is off |
+| `LADLEWELL_BLOCK_PRIVATE_NETWORKS` | | Set to `true` to stop webhooks, recipe actions and downloads (web recipes, photos, the Mealie import) reaching home-network addresses (10.x, 192.168.x…). Localhost and loopback, link-local and cloud-metadata addresses are always refused (the server's own LAN address is a home-network address), except that an admin's Mealie import may use localhost while this is off. The scraper debug page (for members) and links in video descriptions never reach home-network addresses |
 | `LADLEWELL_NO_SCHEDULER` | | Set to turn off scheduled backups, daily webhooks and the clearing of old trash, sign-ins and recipe versions (e.g. on a second instance) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY` (`starttls`, `tls` or `none`), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | | Outgoing email; overrides Settings → Site → Email |
 

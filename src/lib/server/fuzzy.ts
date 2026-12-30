@@ -1,4 +1,4 @@
-import { all } from './db';
+import { all, get } from './db';
 import type { RecipeWhere } from './recipe-filter';
 
 /**
@@ -48,8 +48,23 @@ export function spellings(typed: string, vocabulary: Map<string, Set<string>>): 
 	return [...new Set(found)].slice(0, 12);
 }
 
+/** The last few vocabularies, until anything in the database changes. */
+const recent = new Map<string, Map<string, Set<string>>>();
+let recentAt = -1;
+
 /** The words of the recipes that match `where`: everything the search itself looks through. */
-function vocabularyOf({ sql, params }: RecipeWhere): Map<string, Set<string>> {
+function vocabularyOf(where: RecipeWhere): Map<string, Set<string>> {
+	const at = get<{ n: number }>('SELECT total_changes() AS n')!.n;
+	if (at !== recentAt) recent.clear();
+	recentAt = at;
+	const key = JSON.stringify([where.sql, where.params]);
+	const kept = recent.get(key) ?? readVocabulary(where);
+	if (recent.size >= 5) recent.delete(recent.keys().next().value!);
+	recent.set(key, kept);
+	return kept;
+}
+
+function readVocabulary({ sql, params }: RecipeWhere): Map<string, Set<string>> {
 	const texts = all<{ t: string }>(
 		`WITH seen AS (SELECT r.id, r.name, r.description FROM recipes r WHERE ${sql})
 		 SELECT name AS t FROM seen

@@ -16,6 +16,8 @@ export interface TimelineEntry {
 	image: string | null;
 	who: string | null;
 	avatar: string | null;
+	/** Who brought it here in an import, when it's by someone without an account: the name it gives is only that file's word. */
+	importedBy: string | null;
 	userId: string | null;
 	recipe: { slug: string; name: string; image: string | null };
 	canChange: boolean;
@@ -58,7 +60,7 @@ export function addEntry(recipeId: string, userId: string, kind: JournalKind, su
 	const id = uid();
 	run(
 		"INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, image, at) VALUES (?,?,?,?,?,?,?, coalesce(?, datetime('now')))",
-		id, recipeId, userId, kind, subject, body, opts.image ?? null, journalTime(opts.day, opts.tz)
+		id, recipeId, userId, kind, subject, body.slice(0, 4000), opts.image ?? null, journalTime(opts.day, opts.tz)
 	);
 	return id;
 }
@@ -112,16 +114,19 @@ export interface RecipeJournalEntry {
 	image: string | null;
 	who: string | null;
 	avatar: string | null;
+	/** As in the timeline */
+	importedBy: string | null;
 	canChange: boolean;
 }
 
 /** An entry as the API answers it. */
-export const journalJson = ({ id, kind, subject, body, at, who, canChange }: RecipeJournalEntry) => ({ id, kind, subject, body, at: at.replace(' ', 'T') + 'Z', who, canChange });
+export const journalJson = ({ id, kind, subject, body, at, who, importedBy, canChange }: RecipeJournalEntry) => ({ id, kind, subject, body, at: at.replace(' ', 'T') + 'Z', who, importedBy, canChange });
 
 /** A recipe's latest 50 entries, newest first; with `madeOnly` (comments turned off), only "I made this". */
 export function recipeJournal(recipeId: string, user: Who, opts: { madeOnly?: boolean } = {}): RecipeJournalEntry[] {
 	return all<Omit<RecipeJournalEntry, 'canChange'> & { user_id: string | null }>(
-		`SELECT j.id, j.kind, j.subject, j.body, j.at, j.image, j.user_id, u.name AS who, u.avatar FROM journal j LEFT JOIN users u ON u.id = j.user_id
+		`SELECT j.id, j.kind, j.subject, j.body, j.at, j.image, j.user_id, u.name AS who, u.avatar, CASE WHEN j.user_id IS NULL THEN b.name END AS importedBy FROM journal j LEFT JOIN users u ON u.id = j.user_id
+		 LEFT JOIN users b ON b.id = j.imported_by
 		 WHERE j.recipe_id = ? ${opts.madeOnly ? "AND j.kind = 'made'" : ''} ORDER BY j.at DESC LIMIT 50`, recipeId
 	).map(({ user_id, ...j }) => ({ ...j, canChange: canChangeEntry({ user_id }, user) }));
 }
@@ -137,7 +142,7 @@ export interface TimelineQuery {
 }
 
 /** A timeline row: a journal entry with who wrote it and the recipe it's on (journal rows cascade with their recipe, so the recipe is always there). */
-type TimelineRow = { id: string; kind: JournalKind; subject: string; body: string; at: string; image: string | null; user_id: string | null; who: string | null; avatar: string | null; slug: string; name: string; recipe_image: string | null };
+type TimelineRow = { id: string; kind: JournalKind; subject: string; body: string; at: string; image: string | null; user_id: string | null; who: string | null; avatar: string | null; importedBy: string | null; slug: string; name: string; recipe_image: string | null };
 
 /**
  * Everything the household logged, newest first: entries by its members, and entries with no author
@@ -165,15 +170,18 @@ export function householdTimeline(householdId: string, user: Who, query: Timelin
 		where.push('j.at <= ?');
 		params.push(`${query.to} 23:59:59`);
 	}
-	const from = `FROM journal j JOIN recipes r ON r.id = j.recipe_id LEFT JOIN users u ON u.id = j.user_id WHERE r.deleted_at IS NULL AND ${where.join(' AND ')}`;
+	const v = recipeWhere({ visibleTo: householdId });
+	where.push(v.sql);
+	params.push(...v.params);
+	const from = `FROM journal j JOIN recipes r ON r.id = j.recipe_id LEFT JOIN users u ON u.id = j.user_id LEFT JOIN users b ON b.id = j.imported_by WHERE ${where.join(' AND ')}`;
 	const total = get<{ n: number }>(`SELECT count(*) AS n ${from}`, ...params)?.n ?? 0;
 	const rows = all<TimelineRow>(
-		`SELECT j.id, j.kind, j.subject, j.body, j.at, j.image, j.user_id, u.name AS who, u.avatar, r.slug, r.name, r.image AS recipe_image
+		`SELECT j.id, j.kind, j.subject, j.body, j.at, j.image, j.user_id, u.name AS who, u.avatar, CASE WHEN j.user_id IS NULL THEN b.name END AS importedBy, r.slug, r.name, r.image AS recipe_image
 		 ${from} ORDER BY j.at DESC, j.rowid DESC LIMIT ? OFFSET ?`,
 		...params, Math.min(query.limit ?? 50, 200), query.offset ?? 0
 	);
 	const items: TimelineEntry[] = rows.map((r) => ({
-		id: r.id, kind: r.kind, subject: r.subject, body: r.body, at: r.at, image: r.image, who: r.who, avatar: r.avatar ?? null, userId: r.user_id,
+		id: r.id, kind: r.kind, subject: r.subject, body: r.body, at: r.at, image: r.image, who: r.who, avatar: r.avatar ?? null, importedBy: r.importedBy, userId: r.user_id,
 		recipe: { slug: r.slug, name: r.name, image: r.recipe_image },
 		canChange: canChangeEntry(r, user)
 	}));

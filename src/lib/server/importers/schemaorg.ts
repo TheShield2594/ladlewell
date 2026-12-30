@@ -218,19 +218,20 @@ function extrasOf(v: unknown): { extras?: Record<string, string> } {
 	return Object.keys(extras).length ? { extras } : {};
 }
 
-/** Fetch a recipe page through the outbound guard. */
-export const fetchPage = (url: string) =>
+/** Fetch a recipe page through the outbound guard; with `publicOnly`, none on a home network. */
+export const fetchPage = (url: string, opts: { publicOnly?: boolean } = {}) =>
 	download(url, {
 		headers: {
 			'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36',
 			accept: 'text/html,application/xhtml+xml'
 		},
-		maxBytes: 5 * 1024 * 1024
+		maxBytes: 5 * 1024 * 1024,
+		publicOnly: opts.publicOnly
 	});
 
 /** Fetch a recipe page and read the recipe from it. */
-export async function scrapeUrl(url: string): Promise<{ draft: RecipeDraft; imageUrl: string | null }> {
-	const res = await fetchPage(url);
+export async function scrapeUrl(url: string, opts: { publicOnly?: boolean } = {}): Promise<{ draft: RecipeDraft; imageUrl: string | null }> {
+	const res = await fetchPage(url, opts);
 	if (!res.ok) throw new Error(`The site answered ${res.status}`);
 	return extractFromHtml(res.body.toString('utf8'), res.url);
 }

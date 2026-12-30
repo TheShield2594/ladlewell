@@ -5,7 +5,7 @@ import { currency } from '$lib/server/costing';
 import { LookupError, lookupNutrition } from '$lib/server/nutrition-lookup';
 import { builtinAisles, deleteFoodRecord, foodRecord, deleteLabel, deleteUnitRecord, labels, renameLabel, saveFood, saveLabel, saveUnit } from '$lib/server/foods';
 import { SEED_LANGUAGES, seedDefaults } from '$lib/server/seed';
-import { reachOf } from '$lib/server/households';
+import { mayEditRecords, reachOf } from '$lib/server/households';
 import { localT } from '$lib/i18n/core';
 import { form } from '$lib/server/form';
 
@@ -13,7 +13,7 @@ import type { Permission } from '$lib/server/auth';
 import { refused } from '$lib/server/guards';
 
 /** Categories, tags and tools need "organize"; foods, units and aisles need "manage" (data management). */
-const denied = (locals: App.Locals, need: Permission) => (locals.user!.can[need] ? null : refused(locals));
+const denied = (locals: App.Locals, need: Permission) => ((need === 'manage' ? mayEditRecords(locals.user!) : locals.user!.can[need]) ? null : refused(locals));
 
 const TABS = ['categories', 'tags', 'tools', 'foods', 'units', 'aisles'] as const;
 const KIND: Record<string, TermKind> = { categories: 'category', tags: 'tag', tools: 'tool' };
@@ -34,7 +34,7 @@ export const load = ({ url, locals }) => {
 		labels: labels(),
 		aisles: [...new Set([...builtinAisles(), ...aisleNames(reach)])],
 		seedLanguages: SEED_LANGUAGES,
-		allowed: KIND[tab] ? locals.user!.can.organize : locals.user!.can.manage,
+		allowed: KIND[tab] ? locals.user!.can.organize : mayEditRecords(locals.user!),
 		locale: locals.locale ?? 'en',
 		currency: currency()
 	};

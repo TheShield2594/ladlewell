@@ -44,3 +44,30 @@ export async function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<
 		if (waiting.get(key) === mine) waiting.delete(key);
 	}
 }
+
+/**
+ * Room for a few large jobs at a time, and one for each person. `start` gives null when there's none; otherwise what
+ * to call once the work is done, and once the person has all of it (then they may start another).
+ */
+export function slots(total: number) {
+	let working = 0;
+	const people = new Map<string, object>();
+	return {
+		start(person: string): { worked: () => void; finished: () => void } | null {
+			if (working >= total || people.has(person)) return null;
+			const mine = {};
+			people.set(person, mine);
+			working++;
+			let busy = true;
+			const worked = () => {
+				if (busy) working--;
+				busy = false;
+			};
+			const finished = () => {
+				worked();
+				if (people.get(person) === mine) people.delete(person);
+			};
+			return { worked, finished };
+		}
+	};
+}

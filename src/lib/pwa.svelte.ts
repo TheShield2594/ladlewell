@@ -181,6 +181,23 @@ export async function clearOffline(): Promise<boolean> {
 	}
 }
 
+/**
+ * What this device keeps of the person signing out, beside the offline copies: their cook timers and which list
+ * changes were sent. Changes that never reached the server stay, for them to send when they're back; they're the
+ * only copy. `except` is the person now signed in.
+ */
+export function forgetPerson(except?: string) {
+	try {
+		for (const k of Object.keys(localStorage)) {
+			const timers = k.startsWith('ladlewell:timers:') && !(except && k.startsWith(`ladlewell:timers:${except}:`));
+			const sent = k.startsWith('ladlewell:sent:') && !(except && k.endsWith(`:${except}`));
+			if (timers || sent) localStorage.removeItem(k);
+		}
+	} catch {
+		/* no storage, so nothing was saved */
+	}
+}
+
 const LAST_USER = 'ladlewell:offline-user';
 /**
  * A sign-in proxy can switch who is signed in without the sign-in page ever showing, so the offline copies
@@ -190,7 +207,10 @@ export function forgetOtherAccount(userId: string | null | undefined) {
 	if (!userId) return;
 	try {
 		const last = localStorage.getItem(LAST_USER);
-		if (last && last !== userId) void clearOffline();
+		if (last && last !== userId) {
+			void clearOffline();
+			forgetPerson(userId);
+		}
 		localStorage.setItem(LAST_USER, userId);
 	} catch {
 		/* no storage, so nothing was saved for anyone */

@@ -119,7 +119,7 @@ describe('review follow-ups', () => {
 		const scrape = vi.fn(async () => ({ draft: { name: 'B', ingredients: [{ food: 'x' }], steps: [] }, imageUrl: 'https://blog/img.jpg' }));
 		const r = await recipeFromVideo(url, { title: 'T', description: 'Recipe (https://blog.example/r_(1))', thumbnail: 'https://i/t.jpg' }, { scrape, ai: null });
 		expect(r.imageUrl).toBe('https://i/t.jpg');
-		expect(scrape).toHaveBeenCalledWith('https://blog.example/r_(1)');
+		expect(scrape).toHaveBeenCalledWith('https://blog.example/r_(1)', { publicOnly: true });
 	});
 	it('reads captions only when AI needs them, and refuses an empty AI answer', async () => {
 		const loadTranscript = vi.fn(async () => 'whisk three eggs');

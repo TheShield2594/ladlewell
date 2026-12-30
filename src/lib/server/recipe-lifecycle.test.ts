@@ -251,7 +251,8 @@ describe('publicRecipe', () => {
 		);
 		const p = publicRecipe(recipes.getRecipe(id, owner)!);
 		expect(p.nutrition).toBeNull();
-		expect(p.ingredients[0]).toMatchObject({ food: 'Secret sauce' });
+		expect(p.ingredients[0]).toMatchObject({ food: null, note: 'a spoonful' });
+		expect(JSON.stringify(p)).not.toContain('Secret');
 		expect(p.ingredients[0].refSlug).toBeUndefined();
 		expect(p).not.toHaveProperty('createdBy');
 		expect(p).not.toHaveProperty('settings');
@@ -269,12 +270,12 @@ describe('markMade', () => {
 });
 
 describe('attachments', () => {
-	it('are added, found by the recipe’s slug or id, and removed with their file', async () => {
+	it('are added, found by the recipe’s id, and removed with their file', async () => {
 		const { addRecipeAsset, recipeAssets, recipeAssetFile, removeRecipeAsset } = await import('./assets');
-		const { id, slug } = recipes.saveRecipe({ name: 'Scanned card', ingredients: [], steps: [] }, { userId: owner });
+		const { id } = recipes.saveRecipe({ name: 'Scanned card', ingredients: [], steps: [] }, { userId: owner });
 		const a = addRecipeAsset(id, new Uint8Array([1, 2, 3]), 'Card.pdf', 'application/pdf')!;
 		expect(recipeAssets(id)).toEqual([{ id: a, name: 'Card.pdf', mime: 'application/pdf', size: 3 }]);
-		const file = recipeAssetFile(slug, a)!;
+		const file = recipeAssetFile(id, a)!;
 		expect(file).toMatchObject({ name: 'Card.pdf', mime: 'application/pdf' });
 		expect(recipeAssetFile('another-recipe', a)).toBeNull();
 		expect(removeRecipeAsset('another-id', a)).toBe(false);

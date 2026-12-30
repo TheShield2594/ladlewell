@@ -6,7 +6,7 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import { DATA_DIR, IMAGE_DIR, all, get } from './db';
 import { ASSET_DIR } from './assets';
 import { cookbooks } from './cookbooks';
-import { recipeWhere } from './recipe-filter';
+import { recipeWhere, VISIBLE_TO } from './recipe-filter';
 import { getRecipe } from './recipes';
 import { labelOrder, listItems, lists } from './shopping';
 import { staleFiles, writeZip, type ZipSource } from './zip-stream';
@@ -14,9 +14,9 @@ import { staleFiles, writeZip, type ZipSource } from './zip-stream';
 /**
  * Recipes with their photos and attachments as a zip Ladlewell can import again, and with every recipe also their
  * journals and the household's plan, shopping lists, pantry and cookbooks. It's written to a temporary file a recipe at a time, so other requests are answered in between and
- * no library is too large; the file goes once it has been sent.
+ * no library is too large; the file goes once it has been sent, which `onSent` hears of.
  */
-export async function exportAll(userId: string | null, ids?: string[], householdId = 'home'): Promise<{ stream: ReadableStream<Uint8Array>; size: number }> {
+export async function exportAll(userId: string | null, ids?: string[], householdId = 'home', onSent = () => {}): Promise<{ stream: ReadableStream<Uint8Array>; size: number }> {
 	const left = readdirSync(DATA_DIR).filter((f) => /^\.export-.*\.zip$/.test(f)).map((f) => join(DATA_DIR, f));
 	await Promise.all((await staleFiles(left)).map((f) => rm(f, { force: true })));
 	const path = join(DATA_DIR, `.export-${crypto.randomUUID()}.zip`);
@@ -24,7 +24,10 @@ export async function exportAll(userId: string | null, ids?: string[], household
 		await writeZip(path, contents(userId, ids, householdId));
 		const { size } = await stat(path);
 		const file = createReadStream(path);
-		file.once('close', () => void rm(path, { force: true }).catch(() => {}));
+		file.once('close', () => {
+			onSent();
+			void rm(path, { force: true }).catch(() => {});
+		});
 		return { stream: Readable.toWeb(file) as ReadableStream<Uint8Array>, size };
 	} catch (e) {
 		await rm(path, { force: true });
@@ -55,8 +58,8 @@ async function* json(userId: string | null, ids: string[] | undefined, household
 	const v = recipeWhere({ ids, visibleTo: householdId });
 	const list = all<{ id: string }>(`SELECT r.id FROM recipes r WHERE ${v.sql} ORDER BY r.created_at`, ...v.params);
 	const mealPlan = ids ? [] : all(
-		`SELECT m.date, m.meal, m.recipe_id AS recipeId, m.title, m.note, m.scale, m.series_id AS series FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id
-		 WHERE m.household_id = ? AND r.deleted_at IS NULL ORDER BY m.date, m.rowid`, householdId
+		`SELECT m.date, m.meal, m.recipe_id AS recipeId, m.title, m.note, m.scale, m.series_id AS series FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id AND ${VISIBLE_TO('m.household_id')}
+		 WHERE m.household_id = ? AND (m.recipe_id IS NULL OR r.id IS NOT NULL) AND r.deleted_at IS NULL ORDER BY m.date, m.rowid`, householdId
 	);
 	const pantry = ids ? [] : all('SELECT food, quantity, unit, minimum_quantity AS minimumQuantity, location, expires_on AS expiresOn, note FROM pantry_items WHERE household_id = ?', householdId);
 	const shoppingLists = ids ? [] : lists(householdId).map((l) => ({

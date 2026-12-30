@@ -1,3 +1,5 @@
+import { VISIBLE_TO } from './recipe-filter';
+import { libraryVisible } from './households';
 import type { Reach } from './households';
 import { createHash } from 'node:crypto';
 import { all, get, run, tx, uid } from './db';
@@ -137,13 +139,14 @@ export const addRecipeToList = (listId: string, recipeId: string, scale = 1, opt
  */
 function addRecipe(listId: string, recipeId: string, scale: number, householdId: string | null, readyMade: ReadonlySet<string>, needed: StillNeeded = (_food, quantity) => quantity): number | null {
 	const r = getRecipe(recipeId);
-	if (!r) return null;
+	if (!r || !libraryVisible(r.householdId, householdId)) return null;
 	let added = 0;
 	tx(() => {
 		let pos = (get<{ p: number }>('SELECT coalesce(max(position), 0) AS p FROM shopping_items WHERE list_id = ?', listId)?.p ?? 0) + 1;
 		const open = all<{ id: string; food: string | null; unit: string | null; quantity: number | null }>(
 			'SELECT id, food, unit, quantity FROM shopping_items WHERE list_id = ? AND checked = 0', listId
 		);
+		const byFood = Map.groupBy(open.filter((o) => o.food), (o) => foodKey(o.food));
 		const contributed = (itemId: string, qty: number | null) =>
 			run('INSERT INTO shopping_item_sources (item_id, recipe_id, quantity) VALUES (?,?,?) ON CONFLICT(item_id, recipe_id) DO UPDATE SET quantity = CASE WHEN excluded.quantity IS NULL THEN quantity ELSE coalesce(quantity, 0) + excluded.quantity END',
 				itemId, r.id, qty);
@@ -155,7 +158,7 @@ function addRecipe(listId: string, recipeId: string, scale: number, householdId:
 			const qty = food ? needed(food, wanted, i.unit ?? null) : wanted;
 			if (qty === 0) return;
 			if (food) {
-				const rows = open.filter((o) => o.food && foodKey(o.food) === foodKey(food));
+				const rows = byFood.get(foodKey(food)) ?? [];
 				const same = rows.find((o) => unitKey(o.unit) === unitKey(i.unit)) ?? rows.find((o) => o.quantity != null && qty != null && unitFactor(i.unit, o.unit) != null);
 				if (same) {
 					let more = qty == null ? null : qty * unitFactor(i.unit, same.unit)!;
@@ -177,7 +180,7 @@ function addRecipe(listId: string, recipeId: string, scale: number, householdId:
 			run('INSERT INTO shopping_items (id, list_id, position, quantity, unit, food, note, aisle, recipe_id, from_recipe) VALUES (?,?,?,?,?,?,?,?,?,1)',
 				id, listId, pos++, food ? qty : null, food ? i.unit : null, text, food ? i.note : null, guessAisle(text), r.id);
 			contributed(id, food ? qty : null);
-			if (food) open.push({ id, food, unit: i.unit ?? null, quantity: qty });
+			if (food) byFood.set(foodKey(food), [...(byFood.get(foodKey(food)) ?? []), { id, food, unit: i.unit ?? null, quantity: qty }]);
 			added++;
 		};
 		eachLine(r.id, householdId, scale, addLine, (l, scale) => {
@@ -211,7 +214,7 @@ function pruneRecipeRefs(listId: string) {
 export function listRecipeRefs(listId: string) {
 	pruneRecipeRefs(listId);
 	return all<{ id: string; slug: string; name: string; image: string | null; scale: number }>(
-		'SELECT r.id, r.slug, r.name, r.image, l.scale FROM shopping_list_recipes l JOIN recipes r ON r.id = l.recipe_id WHERE l.list_id = ? AND r.deleted_at IS NULL ORDER BY l.id',
+		`SELECT r.id, r.slug, r.name, r.image, l.scale FROM shopping_list_recipes l JOIN shopping_lists s ON s.id = l.list_id JOIN recipes r ON r.id = l.recipe_id AND ${VISIBLE_TO('s.household_id')} WHERE l.list_id = ? AND r.deleted_at IS NULL ORDER BY l.id`,
 		listId
 	);
 }
@@ -301,7 +304,8 @@ export interface ListItem {
 /** A list's items: open ones first, by aisle, then in the order they were put on. */
 export const listItems = (listId: string): ListItem[] =>
 	all<ListItem>(
-		`SELECT i.*, r.name AS recipe_name, r.slug AS recipe_slug FROM shopping_items i LEFT JOIN recipes r ON r.id = i.recipe_id AND r.deleted_at IS NULL
+		`SELECT i.*, r.name AS recipe_name, r.slug AS recipe_slug FROM shopping_items i JOIN shopping_lists s ON s.id = i.list_id
+		 LEFT JOIN recipes r ON r.id = i.recipe_id AND r.deleted_at IS NULL AND ${VISIBLE_TO('s.household_id')}
 		 WHERE i.list_id = ? ORDER BY i.checked, coalesce(i.aisle, 'zzz'), i.position`, listId
 	).map((i) => ({ ...i, meta: metaFor(i.food, i.unit) }));
 
@@ -310,8 +314,8 @@ export function listVersion(listId: string): string {
 	const seen = [
 		get('SELECT name, label_order FROM shopping_lists WHERE id = ?', listId),
 		all(`SELECT i.id, i.position, i.checked, i.quantity, i.unit, i.food, i.note, i.aisle, r.name, r.slug FROM shopping_items i
-			LEFT JOIN recipes r ON r.id = i.recipe_id AND r.deleted_at IS NULL WHERE i.list_id = ? ORDER BY i.id`, listId),
-		all(`SELECT r.name, r.slug, r.image, l.scale FROM shopping_list_recipes l JOIN recipes r ON r.id = l.recipe_id
+			JOIN shopping_lists s ON s.id = i.list_id LEFT JOIN recipes r ON r.id = i.recipe_id AND r.deleted_at IS NULL AND ${VISIBLE_TO('s.household_id')} WHERE i.list_id = ? ORDER BY i.id`, listId),
+		all(`SELECT r.name, r.slug, r.image, l.scale FROM shopping_list_recipes l JOIN shopping_lists s ON s.id = l.list_id JOIN recipes r ON r.id = l.recipe_id AND ${VISIBLE_TO('s.household_id')}
 			WHERE l.list_id = ? AND r.deleted_at IS NULL ORDER BY r.id`, listId)
 	];
 	return createHash('sha256').update(JSON.stringify(seen)).digest('base64url').slice(0, 16);

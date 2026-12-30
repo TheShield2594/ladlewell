@@ -1,5 +1,6 @@
 /** The meal plan as a private iCalendar feed: each person can turn on a secret link that calendar apps subscribe to. */
 import { all, get, run } from './db';
+import { VISIBLE_TO } from './recipe-filter';
 import { randomToken, siteSettings } from './settings';
 import { translate } from '$lib/i18n/core';
 
@@ -19,7 +20,8 @@ export const clearIcalToken = (userId: string) => run('UPDATE users SET ical_tok
 export const icalOwner = (token: string) =>
 	(token && get<{ householdId: string; locale: string | null }>('SELECT household_id AS householdId, locale FROM users WHERE ical_token = ?', token)) || null;
 
-const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+/** Text for a line. A control character would end the line there for some readers, and start one of its own. */
+const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|[\r\n\u2028\u2029]/g, '\\n').replace(/\p{Cc}/gu, '');
 /** A line in pieces of at most 75 bytes, as the format asks, never cut inside a character. */
 function fold(line: string): string {
 	let out = '';
@@ -43,7 +45,7 @@ export function mealPlanFeed(householdId: string, origin: string, locale: string
 	const meals: Record<string, string> = { breakfast: t('Breakfast'), lunch: t('Lunch'), dinner: t('Dinner'), side: t('Side'), dessert: t('Dessert'), snack: t('Snack'), drink: t('Drink') };
 	const rows = all<{ id: string; date: string; meal: string; title: string; note: string; name: string | null; slug: string | null; minutes: number | null }>(
 		`SELECT m.id, m.date, m.meal, m.title, m.note, r.name, r.slug, coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes) AS minutes
-		 FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.household_id = ? AND m.date >= date('now', '-60 days') AND (m.recipe_id IS NULL OR r.deleted_at IS NULL) ORDER BY m.date`,
+		 FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id AND ${VISIBLE_TO('m.household_id')} WHERE m.household_id = ? AND m.date >= date('now', '-60 days') AND (m.recipe_id IS NULL OR (r.id IS NOT NULL AND r.deleted_at IS NULL)) ORDER BY m.date`,
 		householdId
 	);
 	const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
