@@ -57,6 +57,7 @@ beforeEach(() => {
 	directory.asked = 0;
 	for (const k of ['LDAP_AUTH_ENABLED', 'LDAP_SERVER_URL', 'LDAP_BASE_DN', 'OIDC_CONFIGURATION_URL', 'OIDC_CLIENT_ID']) delete process.env[k];
 	setSetting('lockoutAttempts', 5);
+	for (const n of ['ann@x.test', 'sso@x.test', 'eve', 'dan']) auth.forgetNameFailures(n);
 });
 const withDirectory = () => Object.assign(process.env, { LDAP_AUTH_ENABLED: 'true', LDAP_SERVER_URL: 'ldap://x', LDAP_BASE_DN: 'dc=x' });
 
@@ -71,6 +72,46 @@ describe('the sign-in form', () => {
 		// Guesses from there are limited too.
 		for (let i = 0; i < 5; i++) await signIn('ann@x.test', 'guess', home);
 		expect(await signIn('ann@x.test', 'password1', home)).toBe(429);
+	});
+
+	it('doesn’t tell which email and user name go together, or that there’s an account', async () => {
+		auth.createUser('ann@x.test', 'Ann', 'password1', false, 'home', undefined, 'annie');
+		const answers = async (names: string[], password = 'guess') => {
+			const seen = [];
+			for (const n of names) seen.push(await signIn(n, password));
+			return seen;
+		};
+		// The same for an account as for one that isn't there.
+		const [there, not] = [await answers(Array(6).fill('ann@x.test')), await answers(Array(6).fill('bob@x.test'))];
+		expect(there).toEqual([400, 400, 400, 400, 429, 429]);
+		expect(not).toEqual(there);
+		// Nor do guesses under one name buy more under the other: the right password isn't either, for now.
+		expect(await answers(['annie', 'bob'])).toEqual([400, 400]);
+		expect(await signIn('annie', 'password1')).toBe(400);
+		expect(await answers(Array(4).fill('annie'))).toEqual([400, 400, 429, 429]);
+		// An admin's unlock is for all of its names.
+		const { actions } = await import('./(app)/settings/household/+page.server');
+		const boss = auth.userFromSession(auth.startSession(auth.createUser('boss@x.test', 'Boss', 'password1', true), browser() as never, false));
+		await actions.unlock(post({ id: get<{ id: string }>("SELECT id FROM users WHERE username = 'annie'")!.id }, undefined, boss));
+		expect(await signIn('ann@x.test', 'password1')).toBe(303);
+		expect(await signIn('annie', 'password1')).toBe(303);
+	});
+
+	it('doesn’t count last week’s typos with today’s', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		auth.createUser('tim@x.test', 'Tim', 'password1');
+		for (let i = 0; i < 4; i++) await signIn('tim@x.test', 'typo');
+		vi.advanceTimersByTime(7 * 86400_000);
+		expect(await signIn('tim@x.test', 'typo')).toBe(400);
+		expect(await signIn('tim@x.test', 'password1')).toBe(303);
+		vi.useRealTimers();
+	});
+
+	it('lets someone in with a new password after a reset, however many guesses there were', async () => {
+		const id = auth.createUser('ria@x.test', 'Ria', 'password1');
+		for (let i = 0; i < 5; i++) await signIn('ria@x.test', 'guess');
+		accounts.completeReset(auth.createReset(id), 'password2');
+		expect(await signIn('ria@x.test', 'password2')).toBe(303);
 	});
 
 	it('counts guesses sent all at once', async () => {

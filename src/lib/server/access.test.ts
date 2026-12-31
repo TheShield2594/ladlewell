@@ -86,11 +86,11 @@ describe('sign-in lockout', () => {
 
 	it('locks names without an account the same way, so a lock doesn’t reveal accounts', () => {
 		const t0 = 7_000_000;
-		expect(auth.recordUnknownFailure('Nobody@x.test', policy, t0)).toBeNull();
-		expect(auth.recordUnknownFailure('nobody@x.test', policy, t0)).toBeNull();
-		expect(auth.recordUnknownFailure('nobody@x.test', policy, t0)).toBe(t0 + 15 * 60_000);
-		expect(auth.unknownLockedUntil('NOBODY@x.test', t0 + 1)).toBe(t0 + 15 * 60_000);
-		expect(auth.unknownLockedUntil('nobody@x.test', t0 + 16 * 60_000)).toBeNull();
+		expect(auth.recordNameFailure('Nobody@x.test', policy, t0)).toBeNull();
+		expect(auth.recordNameFailure('nobody@x.test', policy, t0)).toBeNull();
+		expect(auth.recordNameFailure('nobody@x.test', policy, t0)).toBe(t0 + 15 * 60_000);
+		expect(auth.nameLockedUntil('NOBODY@x.test', t0 + 1)).toBe(t0 + 15 * 60_000);
+		expect(auth.nameLockedUntil('nobody@x.test', t0 + 16 * 60_000)).toBeNull();
 	});
 
 	it('is cleared by an unlock (a good sign-in, a reset or an admin) and can be turned off', () => {

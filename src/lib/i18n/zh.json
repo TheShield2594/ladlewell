@@ -1244,6 +1244,7 @@
 	"That PDF is a picture of a page, with no text in it. Take a screenshot and use “From a photo” instead.": "该 PDF 是页面图片，不含文字。请截图后改用“从照片导入”。",
 	"That PDF is too long to be one recipe.": "该 PDF 太长，不像是一份食谱。",
 	"That’s too long to be one recipe.": "内容太长，不像是一份食谱。",
+	"Only an admin can connect a Mealie on your home network. You can also import a file exported from it, below.": "只有管理员可以连接家庭网络中的 Mealie。你也可以在下方导入从中导出的文件。",
 	"That isn’t the setup code. The newest one is in the server’s log.": "这不是设置码。最新的设置码在服务器日志中。",
 	"In the server’s log, to show the server is yours. With Docker:": "在服务器日志中，用来证明服务器属于你。使用 Docker 时：",
 	"Setup code": "设置码",

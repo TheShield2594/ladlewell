@@ -63,6 +63,18 @@ describe('imports', () => {
 		expect(await ask(bo)).toBe('Couldn’t connect to Mealie with that address and token.');
 		expect(await ask(ann)).toContain('ECONNREFUSED');
 	});
+
+	it('from a Mealie on the home network are for admins', async () => {
+		const { mealieApi } = await import('$lib/server/importers');
+		const { actions } = await import('./(app)/import/+page.server');
+		await expect(mealieApi({ baseUrl: 'http://192.168.1.20', token: 't', publicOnly: true })).rejects.toThrow('won’t send requests');
+		const outbound = await import('$lib/server/outbound');
+		const asked: unknown[] = [];
+		const spy = vi.spyOn(outbound, 'download').mockImplementation(async (_, o) => { asked.push([o?.loopback, o?.publicOnly]); throw new Error('no'); });
+		for (const id of [bo, ann]) await actions.mealie(post(id, { url: 'http://mealie.home', token: 't' }));
+		expect([asked[0], asked.at(-1)]).toEqual([[false, true], [true, false]]);
+		spy.mockRestore();
+	});
 });
 
 describe('downloads', () => {

@@ -19,6 +19,8 @@ function deviceOf(cookies: Cookies, userId: string): string | null {
 	return (token && get<{ id: string }>('SELECT id FROM known_devices WHERE id = ? AND user_id = ?', hash(token), userId)?.id) || null;
 }
 
+export const isKnownDevice = (cookies: Cookies, userId: string) => deviceOf(cookies, userId) !== null;
+
 /** When this browser may try the account again (ms since epoch), or null when it may now. */
 export function signInLockedUntil(cookies: Cookies, userId: string, now = Date.now()): number | null {
 	const id = deviceOf(cookies, userId);

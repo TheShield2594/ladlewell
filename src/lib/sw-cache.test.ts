@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cacheWrites, coversRequest, dataKey, dataSaver, isLegacyDataKey, isWholeData, latestWins, pagePath, putIfCurrent, savedAddress, servesPlainLink } from './sw-cache';
+import { accountWatch, cacheWrites, coversRequest, dataKey, dataSaver, isLegacyDataKey, isWholeData, latestWins, pagePath, putIfCurrent, savedAddress, servesPlainLink } from './sw-cache';
 
 const u = (s: string) => new URL(s, 'https://cook.example');
 
@@ -234,5 +234,36 @@ describe('dataSaver', () => {
 		await saver.begin(new URL(WHOLE))(cache, new Response('whole A'));
 		await saver.begin(new URL(WHOLE))(cache, new Response('{"type":"redirect","location":"/login"}'));
 		expect(store.get(WHOLE)).toBe('whole A');
+	});
+});
+
+describe('accountWatch', () => {
+	const watch = (kept: string | null = null) => {
+		const log: string[] = [];
+		const store = { kept };
+		return { store, log, w: accountWatch({ read: async () => store.kept, write: async (a) => void (store.kept = a, log.push(`keep ${a}`)), clear: async () => void log.push('clear') }) };
+	};
+	it('clears the saved copies before an answer for someone else is shown', async () => {
+		const { store, log, w } = watch('ann');
+		expect(await w.changes()).toBe(true);
+		await w.seen('ann');
+		expect(log).toEqual([]);
+		await Promise.all([w.seen('bea'), w.seen('bea')]);
+		expect(log).toEqual(['clear', 'keep bea']);
+		expect(store.kept).toBe('bea');
+	});
+	it('does nothing without a sign-in proxy, or once it’s gone', async () => {
+		const none = watch();
+		await none.w.seen(null);
+		expect([await none.w.changes(), none.log]).toEqual([false, []]);
+		const gone = watch('ann');
+		await gone.w.seen(null);
+		expect([await gone.w.changes(), gone.log]).toEqual([false, ['keep null']]);
+	});
+	it('works on when the browser keeps nothing', async () => {
+		const w = accountWatch({ read: async () => { throw new Error('no'); }, write: async () => { throw new Error('no'); }, clear: async () => {} });
+		expect(await w.changes()).toBe(false);
+		await w.seen('ann');
+		expect(await w.changes()).toBe(true);
 	});
 });

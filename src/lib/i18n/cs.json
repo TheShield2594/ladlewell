@@ -1244,6 +1244,7 @@
 	"That PDF is a picture of a page, with no text in it. Take a screenshot and use “From a photo” instead.": "Toto PDF je obrázek stránky bez textu. Pořiďte snímek obrazovky a použijte „Z fotky“.",
 	"That PDF is too long to be one recipe.": "Toto PDF je na jeden recept příliš dlouhé.",
 	"That’s too long to be one recipe.": "To je na jeden recept příliš dlouhé.",
+	"Only an admin can connect a Mealie on your home network. You can also import a file exported from it, below.": "Mealie v domácí síti může připojit jen správce. Můžeš také níže importovat soubor, který z něj exportuješ.",
 	"That isn’t the setup code. The newest one is in the server’s log.": "To není kód pro nastavení. Nejnovější je v logu serveru.",
 	"In the server’s log, to show the server is yours. With Docker:": "Je v logu serveru, aby bylo jasné, že server je tvůj. S Dockerem:",
 	"Setup code": "Kód pro nastavení",

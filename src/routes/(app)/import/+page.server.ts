@@ -25,7 +25,7 @@ export const actions = {
 		// Check the connection before going to the background, so typos surface right here.
 		let bundle;
 		try {
-			bundle = await mealieApi({ baseUrl, token, loopback: locals.user!.isAdmin });
+			bundle = await mealieApi({ baseUrl, token, loopback: locals.user!.isAdmin, publicOnly: !locals.user!.isAdmin });
 		} catch (e) {
 			// How an address answered tells what's there: only admins may look around the server's network.
 			const why = locals.user!.isAdmin ? (e as Error).message : translate(locals.locale, 'Couldn’t connect to Mealie with that address and token.');

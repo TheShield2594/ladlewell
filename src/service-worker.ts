@@ -3,7 +3,7 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 import { build, files, version } from '$service-worker';
-import { cacheWrites, coversRequest, dataKey, dataSaver, isLegacyDataKey, isDataPath, isWholeData, pagePath, savedAddress, OFFLINE_PAGE, CACHES } from '$lib/sw-cache';
+import { ACCOUNT_HEADER, accountWatch, cacheWrites, coversRequest, dataKey, dataSaver, isLegacyDataKey, isDataPath, isWholeData, pagePath, savedAddress, OFFLINE_PAGE, CACHES } from '$lib/sw-cache';
 
 const currentGeneration = () => generation;
 /** Writes that a sign-out made stale are waited out before any saved copy is read. */
@@ -19,6 +19,16 @@ const LIMITS: Record<string, number> = { [PAGES]: 600, [IMAGES]: 500 };
  * clear is never written after it, so an answer meant for the last person can't come back.
  */
 let generation = 0;
+/** Kept in a cache, as a worker doesn't live long. */
+const ACCOUNT = 'account';
+const account = accountWatch({
+	read: async () => (await (await caches.open(ACCOUNT)).match('/'))?.text() ?? null,
+	write: async (who) => {
+		if (who === null) await caches.delete(ACCOUNT);
+		else await (await caches.open(ACCOUNT)).put('/', new Response(who));
+	},
+	clear: clearCopies
+});
 /** On a weak signal, how long a page waits for the server before the saved copy is shown instead. */
 const SLOW_MS = 4000;
 
@@ -47,7 +57,7 @@ sw.addEventListener('activate', (e) => {
 		(async () => {
 			// Starts the page request while the worker boots, instead of after.
 			await sw.registration.navigationPreload?.enable().catch(() => {});
-			const keep = new Set([SHELL, PAGES, IMAGES]);
+			const keep = new Set([SHELL, PAGES, IMAGES, ACCOUNT]);
 			await Promise.all((await caches.keys()).filter((k) => !keep.has(k)).map((k) => caches.delete(k)));
 			// Data saved by an older worker under an unsorted address would never be replaced by a newer save.
 			const pages = await caches.open(PAGES);
@@ -124,6 +134,7 @@ async function networkFirst(e: FetchEvent, req: Request, url: URL): Promise<Resp
 	const network = (async () => {
 		const preloaded = req.mode === 'navigate' ? ((await e.preloadResponse) as Response | undefined) : undefined;
 		const res = preloaded ?? (await fetch(req));
+		if (res.ok) await account.seen(res.headers.get(ACCOUNT_HEADER));
 		if (keepable(res, data)) e.waitUntil(saveData ? saveData(cache, res.clone()).then(() => trim(PAGES)) : savePage(cache, savedAddress(url).href, res.clone(), gen));
 		if (req.mode === 'navigate' && res.ok) e.waitUntil(refreshOfflinePage());
 		return res;
@@ -135,7 +146,9 @@ async function networkFirst(e: FetchEvent, req: Request, url: URL): Promise<Resp
 	// A slow answer with a saved copy at hand shows the copy; the answer still updates it for next time. Not when an
 	// open shopping list refreshes itself (asking for every part from its own address): it already shows something newer.
 	const refresh = /^\/lists\/./.test(url.pathname) && isWholeData(url) && !!req.referrer && new URL(req.referrer).pathname === pagePath(url);
-	const slow = refresh ? network : new Promise<Response | undefined>((ok) => setTimeout(async () => ok(await saved()), SLOW_MS));
+	// Nor a whole page behind a sign-in proxy: the server is there, and may be about to say that someone else is signed in.
+	const wait = refresh || (req.mode === 'navigate' && (await account.changes()));
+	const slow = wait ? network : new Promise<Response | undefined>((ok) => setTimeout(async () => ok(await saved()), SLOW_MS));
 	e.waitUntil(network.then(() => {}, () => {}));
 	try {
 		return (await Promise.race([network, slow.then((hit) => hit ?? network)])) as Response;
@@ -225,11 +238,14 @@ async function trim(name: string) {
 sw.addEventListener('message', (e) => {
 	// Sent on sign-out (and on the sign-in page) so the next person on this device doesn't see cached pages
 	// The offline page goes too: it was rendered for whoever was signed in. The next page visit fetches a new one.
-	if (e.data !== 'clear') return;
+	if (e.data === 'clear') e.waitUntil(clearCopies());
+});
+
+function clearCopies() {
 	offlineRefreshed = 0;
 	generation++;
-	e.waitUntil(Promise.all([caches.delete(PAGES), caches.delete(IMAGES), caches.open(SHELL).then((c) => c.delete(OFFLINE_PAGE))]));
-});
+	return Promise.all([caches.delete(PAGES), caches.delete(IMAGES), caches.open(SHELL).then((c) => c.delete(OFFLINE_PAGE))]);
+}
 
 // A cook-mode timer notification brings the cooking tab back to the front.
 sw.addEventListener('notificationclick', (e) => {

@@ -194,3 +194,30 @@ export function dataSaver(deps: {
 		}
 	};
 }
+
+/** Behind a sign-in proxy, each answer says whose it is. */
+export const ACCOUNT_HEADER = 'x-ladlewell-account';
+
+/**
+ * Behind a sign-in proxy the person can change without a sign-in or sign-out here. `seen` is told whose each answer is
+ * and clears the saved copies when that's someone new, before the answer is shown. `changes` says whether there is
+ * such a proxy, so that a saved copy may be another person's until the server has answered.
+ */
+export function accountWatch(o: { read: () => Promise<string | null>; write: (account: string | null) => Promise<void>; clear: () => Promise<unknown> }) {
+	let last: Promise<string | null> | null = null;
+	const current = () => (last ??= o.read().catch(() => null));
+	return {
+		changes: async () => (await current()) !== null,
+		/** `account` is the header: null when there's no such proxy. */
+		seen(account: string | null): Promise<string | null> {
+			const before = current();
+			// One after another, so answers that arrive together clear once.
+			return (last = before.then(async (was) => {
+				if (was === account) return was;
+				if (account !== null) await o.clear();
+				await o.write(account).catch(() => {});
+				return account;
+			}));
+		}
+	};
+}

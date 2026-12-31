@@ -1,8 +1,8 @@
 import { safeNext } from '$lib/server/next';
 import { fail, redirect, type Cookies } from '@sveltejs/kit';
 import { randomUUID } from 'node:crypto';
-import { findLogin, forgetUnknownFailures, hashPassword, recordUnknownFailure, startSession, unknownLockedUntil, unlockUser, userCount, verifyPassword } from '$lib/server/auth';
-import { recordSignInFailure, rememberDevice, signInLockedUntil } from '$lib/server/known-devices';
+import { findLogin, forgetNameFailures, hashPassword, recordNameFailure, startSession, nameLockedUntil, unlockUser, userCount, verifyPassword } from '$lib/server/auth';
+import { isKnownDevice, recordSignInFailure, rememberDevice, signInLockedUntil } from '$lib/server/known-devices';
 import { oneAtATime } from '$lib/server/limiter';
 import { takeSignInError } from '$lib/server/sign-in-error';
 import { localPasswordAllowed } from '$lib/server/sign-in-ways';
@@ -69,26 +69,31 @@ async function firstStep({ email, password, cookies, url, locals }: { email: str
 	const here = local && localPasswordAllowed(local) ? local : null;
 	// Accounts this form can't open count like names without an account.
 	const tracked = here || (local?.auth_provider === 'ldap' ? local : null);
-	// With a directory the name itself counts too: anyone here may have picked another person's name in it.
-	const countsName = !tracked || !!ldap;
-	// A locked account isn't even tried, so guessing gets nowhere. OIDC sign-in doesn't come through here.
-	// Names without an account lock the same way, so a lock doesn't tell whether an account exists.
-	const lock = attempts <= 0 ? null : ((tracked && signInLockedUntil(cookies, tracked.id)) ?? (countsName ? unknownLockedUntil(email) : null));
+	// A browser the person used before has a count of its own, and may know of it. Everyone else is told only of the
+	// name they typed, which counts the same with an account or without. With a directory the name counts for all:
+	// anyone here may have picked another person's name in it.
+	const known = !!tracked && isKnownDevice(cookies, tracked.id);
+	const countsName = !known || !!ldap;
+	const accountLock = attempts > 0 && tracked ? signInLockedUntil(cookies, tracked.id) : null;
+	// A locked name isn't even tried, so guessing gets nowhere. OIDC sign-in doesn't come through here.
+	const lock = attempts <= 0 ? null : ((known ? accountLock : null) ?? (countsName ? nameLockedUntil(email) : null));
 	if (lock) return locked(lock);
+	// Locked by guesses under its other name: no password is right now, and saying why would tell the two belong together.
+	const refused = !known && !!accountLock;
 	const miss = () => {
 		const until = tracked ? recordSignInFailure(cookies, tracked.id, policy) : null;
-		return (countsName ? recordUnknownFailure(email, policy) : null) ?? until;
+		return (countsName ? recordNameFailure(email, policy) : null) ?? (known ? until : null);
 	};
 	const hash = here && here.password_hash !== '!' ? here.password_hash : '';
 	const right = verifyPassword(password, hash || (noAccount ||= hashPassword(randomUUID())));
-	let userId = hash && right ? here!.id : null;
+	let userId = hash && right && !refused ? here!.id : null;
 	if (!userId && ldap) {
 		try {
 			const who = await ldapSignIn(ldap, email, password);
 			// LDAP accounts are made on first sign-in, as in Mealie.
-			if (who) {
+			if (who && !refused) {
 				userId = accountFor(who, true);
-				forgetUnknownFailures(email);
+				forgetNameFailures(email);
 			}
 		} catch (e) {
 			if (e instanceof SignInRefused) return fail(400, { email, error: e.message });
@@ -111,6 +116,7 @@ async function firstStep({ email, password, cookies, url, locals }: { email: str
 		return { codeStep: true };
 	}
 	unlockUser(userId);
+	if (!known && !ldap) forgetNameFailures(email);
 	rememberDevice(cookies, userId, url.protocol === 'https:');
 	startSession(userId, cookies, url.protocol === 'https:');
 	throw redirect(303, safeNext(next));

@@ -1244,6 +1244,7 @@
 	"That PDF is a picture of a page, with no text in it. Take a screenshot and use “From a photo” instead.": "Ez a PDF egy oldal képe, szöveg nélkül. Készíts képernyőképet, és használd a „Fotóról” lehetőséget.",
 	"That PDF is too long to be one recipe.": "Ez a PDF túl hosszú egyetlen recepthez.",
 	"That’s too long to be one recipe.": "Ez túl hosszú egyetlen recepthez.",
+	"Only an admin can connect a Mealie on your home network. You can also import a file exported from it, below.": "Az otthoni hálózaton lévő Mealie-t csak rendszergazda csatlakoztathatja. Lent importálhatsz egy belőle exportált fájlt is.",
 	"That isn’t the setup code. The newest one is in the server’s log.": "Ez nem a beállítási kód. A legújabb a szerver naplójában van.",
 	"In the server’s log, to show the server is yours. With Docker:": "A szerver naplójában találod; ez igazolja, hogy a szerver a tiéd. Dockerrel:",
 	"Setup code": "Beállítási kód",

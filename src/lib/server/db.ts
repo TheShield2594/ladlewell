@@ -472,6 +472,10 @@ export const MIGRATIONS: Migration[] = [
 	/* 31: when someone last signed in through OpenID Connect; their API tokens work for so long after. Those here now start today */ `
 	ALTER TABLE users ADD COLUMN provider_seen_at INTEGER;
 	UPDATE users SET provider_seen_at = unixepoch() * 1000 WHERE auth_provider = 'oidc';
+	`,
+	/* 32: when the last wrong password or code was, so an old one isn't counted along with today's */ `
+	ALTER TABLE users ADD COLUMN failed_at INTEGER;
+	ALTER TABLE known_devices ADD COLUMN failed_at INTEGER;
 	`
 ];
 

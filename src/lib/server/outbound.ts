@@ -7,8 +7,9 @@
  * downloads follow a few, each checked like the first address. Every address a
  * name resolves to is checked at connect time, so a name can't pass the check and then point elsewhere.
  * Home networks (192.168.x.x, 10.x.x.x…) stay reachable for things like Home Assistant, unless
- * LADLEWELL_BLOCK_PRIVATE_NETWORKS=true. The Mealie import may also reach this machine (`loopback`),
- * where a Mealie often runs, unless that setting is on; the rest of the guard holds for it too.
+ * LADLEWELL_BLOCK_PRIVATE_NETWORKS=true. An admin's Mealie import may also reach this machine
+ * (`loopback`), where a Mealie often runs, unless that setting is on; the rest of the guard holds for it too. Members'
+ * reaches public addresses only (`publicOnly`).
  */
 import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type RequestOptions } from 'node:http';
 import { request as httpsRequest } from 'node:https';

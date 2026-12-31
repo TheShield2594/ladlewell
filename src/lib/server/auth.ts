@@ -196,51 +196,58 @@ export function lockedUntil(userId: string, now = Date.now()): number | null {
 /** Count a wrong password for an account, or for one of its known devices. Returns when it's now locked until, or null. */
 export function recordFailedSignIn(id: string, policy: LockoutSettings, now = Date.now(), table: 'users' | 'known_devices' = 'users'): number | null {
 	if (policy.attempts <= 0) return null;
-	const r = get<{ login_attempts: number; locked_until: number | null }>(`SELECT login_attempts, locked_until FROM ${table} WHERE id = ?`, id);
+	const r = get<{ login_attempts: number; locked_until: number | null; failed_at: number | null }>(`SELECT login_attempts, locked_until, failed_at FROM ${table} WHERE id = ?`, id);
 	if (!r) return null;
 	// A lock still running stays as it is (two attempts can be checked before either finishes).
 	if (r.locked_until && r.locked_until > now) return r.locked_until;
-	// A lock that has run out starts the count again.
-	const attempts = (r.locked_until ? 0 : r.login_attempts) + 1;
+	// A lock that has run out starts the count again, and so does as long without a wrong one.
+	const old = r.failed_at !== null && now - r.failed_at >= Math.max(1, policy.minutes) * 60_000;
+	const attempts = (r.locked_until || old ? 0 : r.login_attempts) + 1;
 	if (attempts >= policy.attempts) {
 		const until = now + Math.max(1, policy.minutes) * 60_000;
-		run(`UPDATE ${table} SET login_attempts = 0, locked_until = ? WHERE id = ?`, until, id);
+		run(`UPDATE ${table} SET login_attempts = 0, locked_until = ?, failed_at = ? WHERE id = ?`, until, now, id);
 		return until;
 	}
-	run(`UPDATE ${table} SET login_attempts = ?, locked_until = NULL WHERE id = ?`, attempts, id);
+	run(`UPDATE ${table} SET login_attempts = ?, locked_until = NULL, failed_at = ? WHERE id = ?`, attempts, now, id);
 	return null;
 }
 
 /**
- * Names that match no account count and lock the same way, in memory, so the answer to a wrong password
- * never tells whether an account exists. With a directory, every name asked about there counts this way too. A count
- * nobody added to for as long as a lock lasts is forgotten.
+ * Names typed at sign-in count and lock the same way, in memory, whether or not there's an account, and only this lock
+ * is told to strangers: so the answer never says whether an account exists, or which email and user name go together.
+ * A count nobody added to for as long as a lock lasts is forgotten.
  */
-const unknown = new Map<string, { attempts: number; until: number | null; at: number }>();
+const names = new Map<string, { attempts: number; until: number | null; at: number }>();
 /** A name as a directory compares it: without regard to case, accents, width or extra spaces. Hashed, as it may be of any length. */
-const unknownKey = (login: string) => sha256(login.normalize('NFKD').replace(/\p{M}/gu, '').trim().replace(/\s+/g, ' ').toLowerCase());
+const nameKey = (login: string) => sha256(login.normalize('NFKD').replace(/\p{M}/gu, '').trim().replace(/\s+/g, ' ').toLowerCase());
 
-export function unknownLockedUntil(login: string, now = Date.now()): number | null {
-	const u = unknown.get(unknownKey(login));
+export function nameLockedUntil(login: string, now = Date.now()): number | null {
+	const u = names.get(nameKey(login));
 	return u?.until && u.until > now ? u.until : null;
 }
 
-export function recordUnknownFailure(login: string, policy: LockoutSettings, now = Date.now()): number | null {
+export function recordNameFailure(login: string, policy: LockoutSettings, now = Date.now()): number | null {
 	if (policy.attempts <= 0) return null;
-	const k = unknownKey(login);
-	const u = unknown.get(k);
+	const k = nameKey(login);
+	const u = names.get(k);
 	if (u?.until && u.until > now) return u.until;
 	const attempts = (u && !u.until && now - u.at < Math.max(1, policy.minutes) * 60_000 ? u.attempts : 0) + 1;
-	if (unknown.size >= 10_000 && !u) {
+	if (names.size >= 10_000 && !u) {
 		// Forget the oldest names rather than grow without bound.
-		for (const key of [...unknown.keys()].slice(0, 1000)) unknown.delete(key);
+		for (const key of [...names.keys()].slice(0, 1000)) names.delete(key);
 	}
 	const until = attempts >= policy.attempts ? now + Math.max(1, policy.minutes) * 60_000 : null;
-	unknown.set(k, { attempts: until ? 0 : attempts, until, at: now });
+	names.set(k, { attempts: until ? 0 : attempts, until, at: now });
 	return until;
 }
 
-export const forgetUnknownFailures = (login: string) => void unknown.delete(unknownKey(login));
+export const forgetNameFailures = (login: string) => void names.delete(nameKey(login));
+
+/** Forget the counts for an account's own names, when an admin unlocks it or its password was reset. */
+export function unlockNames(userId: string) {
+	const u = get<{ email: string; username: string | null; auth_provider: string | null; auth_subject: string | null }>('SELECT email, username, auth_provider, auth_subject FROM users WHERE id = ?', userId);
+	for (const name of [u?.email, u?.username, u?.auth_provider === 'ldap' ? u.auth_subject : null]) if (name) forgetNameFailures(name);
+}
 
 /** A good sign-in, an admin's unlock, or a password reset without two-step sign-in clears the count and any lock. */
 export function unlockUser(userId: string) {

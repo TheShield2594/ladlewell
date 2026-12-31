@@ -1,3 +1,4 @@
+import { ACCOUNT_HEADER } from '$lib/sw-cache';
 import { env } from '$lib/server/json';
 import { redirect, type Handle } from '@sveltejs/kit';
 import { bearerOf, currentUser, endSession, mayOpenSettings, SESSION_COOKIE, startSession, userCount, userFromSession } from '$lib/server/auth';
@@ -76,6 +77,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const res = await resolve(event, { transformPageChunk: ({ html }) => html.replace('<html lang="en">', `<html lang="${lang}">`) });
 	res.headers.set('x-content-type-options', 'nosniff');
 	res.headers.set('referrer-policy', 'same-origin');
+	// A sign-in proxy can change who is here without this browser hearing of it: this tells the service worker.
+	if (proxyAuthConfig()) res.headers.set(ACCOUNT_HEADER, event.locals.user?.id ?? 'none');
 	if (!res.headers.has('content-security-policy')) res.headers.set('content-security-policy', `frame-ancestors ${env('FRAME_ANCESTORS') ?? "'self'"}`);
 	return compress(event.request, res);
 };

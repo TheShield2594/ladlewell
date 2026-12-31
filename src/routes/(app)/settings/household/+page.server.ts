@@ -16,7 +16,7 @@ import { findMember, memberList, moveMember, openInvites, removeMember, revokeIn
 import { RECIPE_SWITCHES } from '$lib/types';
 import { purgeRecipe, recipeIdsOf } from '$lib/server/recipes';
 import { disableTwoFactor } from '$lib/server/two-factor';
-import { canEditPermissions, createInvite, createReset, createUser, grantable, PERMISSIONS, setPermissions, unlockUser, usernameProblem, type Permissions } from '$lib/server/auth';
+import { canEditPermissions, createInvite, createReset, createUser, grantable, PERMISSIONS, setPermissions, unlockNames, unlockUser, usernameProblem, type Permissions } from '$lib/server/auth';
 
 /** Emailed invites: enough for a big family, not for a mailing list. */
 const inviteMails = limiter(20, 60);
@@ -99,6 +99,7 @@ export const actions = {
 		if (!target) return fail(404);
 		if (!canEditPermissions(locals.user!, target)) return refuse(locals);
 		unlockUser(id);
+		unlockNames(id);
 		return { unlocked: id };
 	},
 	// For someone who lost both their phone and their recovery codes. Admins only: it leaves just the password.

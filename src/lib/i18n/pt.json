@@ -1244,6 +1244,7 @@
 	"That PDF is a picture of a page, with no text in it. Take a screenshot and use “From a photo” instead.": "Esse PDF é a imagem de uma página, sem texto. Faça uma captura de tela e use “De uma foto”.",
 	"That PDF is too long to be one recipe.": "Esse PDF é longo demais para ser uma só receita.",
 	"That’s too long to be one recipe.": "Isso é longo demais para ser uma só receita.",
+	"Only an admin can connect a Mealie on your home network. You can also import a file exported from it, below.": "Só um administrador pode ligar um Mealie da tua rede doméstica. Também podes importar abaixo um ficheiro exportado dele.",
 	"That isn’t the setup code. The newest one is in the server’s log.": "Esse não é o código de configuração. O mais recente está no registo do servidor.",
 	"In the server’s log, to show the server is yours. With Docker:": "Está no registo do servidor e mostra que o servidor é teu. Com Docker:",
 	"Setup code": "Código de configuração",

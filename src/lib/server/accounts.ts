@@ -1,7 +1,8 @@
 import type { Cookies } from '@sveltejs/kit';
 import { endChallengesOf, twoFactorEnabled } from './two-factor';
 import { all, get, run, tx } from './db';
-import { createUser, hashPassword, startSession, unlockUser, verifyPassword } from './auth';
+import { createUser, hashPassword, startSession, unlockNames, unlockUser, verifyPassword } from './auth';
+import { ldapConfig } from './sso';
 import { mayHavePassword } from './sign-in-ways';
 import { isLocale } from '$lib/i18n/core';
 
@@ -123,7 +124,11 @@ export function completeReset(token: string, password: string, now = Date.now())
 		const r = openReset(token, now);
 		if (!r) return null;
 		run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(password), r.user_id);
-		if (!twoFactorEnabled(r.user_id)) unlockUser(r.user_id);
+		if (!twoFactorEnabled(r.user_id)) {
+			unlockUser(r.user_id);
+			// With a directory a name may be someone else's there: its count stays.
+			if (!ldapConfig()) unlockNames(r.user_id);
+		}
 		endOtherAccess(r.user_id);
 		return r.user_id;
 	});

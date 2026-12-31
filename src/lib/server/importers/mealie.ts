@@ -243,14 +243,16 @@ export interface MealieApiOptions {
 	token: string;
 	/** Let it be on this very machine */
 	loopback?: boolean;
+	/** Never on a home network, whatever the server's setting */
+	publicOnly?: boolean;
 	/** For tests; otherwise requests go through the outbound guard. */
 	fetchImpl?: Get;
 }
 type Get = (url: string, init: { headers: Record<string, string> }) => Promise<Response>;
 
-/** fetch() through the outbound guard. Mealie often runs on the same machine, so localhost is allowed for admins. */
-const guarded = (loopback: boolean): Get => async (url, { headers }) => {
-	const { status, body } = await download(url, { headers, timeoutMs: 60_000, maxBytes: 100 * 1024 * 1024, loopback });
+/** fetch() through the outbound guard. Mealie often runs on the same machine, so localhost is allowed for admins; others reach only public addresses. */
+const guarded = (loopback: boolean, publicOnly: boolean): Get => async (url, { headers }) => {
+	const { status, body } = await download(url, { headers, timeoutMs: 60_000, maxBytes: 100 * 1024 * 1024, loopback, publicOnly });
 	return new Response([204, 205, 304].includes(status) ? null : new Uint8Array(body), { status });
 };
 
@@ -260,7 +262,7 @@ export async function mealieApi(opts: MealieApiOptions): Promise<ImportBundle> {
 	if (typed.length > 2000 || !/^https?:\/\//i.test(base)) throw new Error('Mealie URL must start with http:// or https://');
 	// Either would turn the paths below into part of itself, and the request into one for any page there.
 	if (/[?#]/.test(base)) throw new Error('Mealie URL must be the address of its front page');
-	const f = opts.fetchImpl ?? guarded(!!opts.loopback);
+	const f = opts.fetchImpl ?? guarded(!!opts.loopback, !!opts.publicOnly);
 	const headers = { Authorization: `Bearer ${opts.token.trim()}`, Accept: 'application/json' };
 	const warnings: string[] = [];
 
