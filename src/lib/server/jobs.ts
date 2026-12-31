@@ -2,7 +2,7 @@ import { run } from './db';
 import { getSetting, setSetting } from './settings';
 
 /** What the server does by itself. How each went last is kept with the settings when it failed. */
-export const JOBS = ['backup', 'restore', 'webhooks', 'sessions', 'trash', 'history'] as const;
+export const JOBS = ['backup', 'restore', 'webhooks', 'sessions', 'trash', 'history', 'ldap'] as const;
 export type Job = (typeof JOBS)[number];
 export interface JobFailure {
 	at: string;

@@ -1,3 +1,4 @@
+import { mayEditRecords, reachOf } from '$lib/server/households';
 import { error, fail } from '@sveltejs/kit';
 import { labelOrder, listChanged, listItems, listRecipeRefs, listVersion, ownList, removeRecipeFromList, renameList, setLabelOrder, uncheckAll } from '$lib/server/shopping';
 import { putAway } from '$lib/server/pantry';
@@ -18,12 +19,12 @@ export const load = ({ params, locals }) => ({
 	list: guard(params.id, locals),
 	version: listVersion(params.id),
 	items: listItems(params.id),
-	aisles: [...new Set([...builtinAisles(), ...aisleNames()])],
+	aisles: [...new Set([...builtinAisles(), ...aisleNames(reachOf(locals.user!))])],
 	recipes: listRecipeRefs(params.id),
 	order: labelOrder(params.id),
 	colors: labelColors(),
 	/** A food's aisle is the same for everyone, so remembering one is part of managing foods. */
-	mayRemember: locals.user!.can.manage
+	mayRemember: mayEditRecords(locals.user!)
 });
 
 export const actions = {

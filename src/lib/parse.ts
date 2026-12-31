@@ -1,5 +1,8 @@
 import type { Ingredient } from './types';
 
+/** What's read as an ingredient, a time or an instruction. Anything longer is kept, but not taken apart. */
+const LONGEST = { line: 1000, duration: 200, instruction: 20_000 };
+
 const UNICODE_FRACTIONS: Record<string, number> = {
 	'½': 0.5, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 0.25, '¾': 0.75, '⅕': 0.2, '⅖': 0.4, '⅗': 0.6,
 	'⅘': 0.8, '⅙': 1 / 6, '⅚': 5 / 6, '⅛': 0.125, '⅜': 0.375, '⅝': 0.625, '⅞': 0.875
@@ -13,7 +16,7 @@ const UNICODE_FRACTIONS: Record<string, number> = {
 export function parseDuration(input: unknown): number | null {
 	if (input == null || input === '') return null;
 	if (typeof input === 'number') return Number.isFinite(input) && input > 0 ? Math.round(input) : null;
-	let s = String(input).trim().toLowerCase();
+	let s = String(input).trim().slice(0, LONGEST.duration).toLowerCase();
 	if (!s) return null;
 
 	const iso = s.match(/^p(?:(\d+(?:\.\d+)?)d)?(?:t(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m)?(?:(\d+(?:\.\d+)?)s)?)?$/);
@@ -123,10 +126,11 @@ const SIZE = new RegExp(String.raw`^[x×]\s*(${NUMBER}\s*(\p{L}+)\b\.?)\s+`, 'iu
 /** Where a food's name ends and a remark begins: the first comma that isn't inside brackets. */
 function commaOutside(s: string): number {
 	let depth = 0;
+	const lastClose = s.lastIndexOf(')');
 	for (let i = 0; i < s.length; i++) {
 		if (s[i] === '(') depth++;
 		else if (s[i] === ')') depth = Math.max(0, depth - 1);
-		else if (s[i] === ',' && !(depth && s.includes(')', i))) return i;
+		else if (s[i] === ',' && !(depth && lastClose > i)) return i;
 	}
 	return -1;
 }
@@ -139,6 +143,7 @@ export function parseIngredient(line: string): Ingredient {
 	const original = line.trim().replace(/\s+/g, ' ');
 	if (!original) return { note: '' };
 	const text = original.replace(/^[-•*▢□☐]\s*/, '');
+	if (text.length > LONGEST.line) return { food: null, note: text, originalText: original };
 	const num = readNumber(plainFractions(text));
 	if (!num) return { food: null, note: text, originalText: original };
 	let rest = num.rest.trim();
@@ -220,8 +225,8 @@ function plainTimes(text: string): string {
 
 /** Pull the first timer out of an instruction, e.g. "simmer for 20 minutes" → 1200, "bake 1 1/2 hours" → 5400. */
 export function findTimer(instruction: string): number | null {
-	const text = plainTimes(instruction);
-	const unit = String.raw`(\d+(?:[.,]\d+)?)(?:\s*[-‐‑]?\s*(?:-|–|to|bis|a|à|tot|do|til|till|és|до|～|~)\s*(\d+(?:[.,]\d+)?))?\s*[-‐‑]?\s*((?:${HOUR}|h|${MIN}|${SEC})(?![\p{L}])|${CJK})`;
+	const text = plainTimes(instruction.slice(0, LONGEST.instruction).replace(/\s+/g, ' '));
+	const unit = String.raw`(\d{1,6}(?:[.,]\d{1,20})?)(?:\s*[-‐‑]?\s*(?:-|–|to|bis|a|à|tot|do|til|till|és|до|～|~)\s*(\d{1,6}(?:[.,]\d{1,20})?))?\s*[-‐‑]?\s*((?:${HOUR}|h|${MIN}|${SEC})(?![\p{L}])|${CJK})`;
 	const time = `${unit}(?:\\s*(?:and|und|y|et|e|en|i|a|og|och|és|і|и|,)?\\s*${unit})*`;
 	const m = text.match(new RegExp(time, 'iu'));
 	if (!m) return null;
@@ -240,8 +245,8 @@ export function cleanText(s: unknown): string {
 	if (s == null) return '';
 	return String(s)
 		.replace(/<br\s*\/?>/gi, '\n')
-		.replace(/<\/p>\s*<p[^>]*>/gi, '\n\n')
-		.replace(/<[^>]+>/g, '')
+		.replace(/<\/p>\s*<p[^<>]*>/gi, '\n\n')
+		.replace(/<[^<>]+>/g, '')
 		.replace(/&nbsp;/g, ' ')
 		.replace(/&amp;/g, '&')
 		.replace(/&quot;/g, '"')

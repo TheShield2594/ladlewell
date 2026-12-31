@@ -73,7 +73,7 @@ const WORD = /[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu;
 /** A name's folded text with misleading phrases turned into what they are. */
 function plainly(name: string): string {
 	// French "pâtes" are pasta; without its accent that would read as pâté.
-	let n = fold(name.normalize('NFC').replace(/pâtes?(?!\p{L})/giu, 'nudeln')
+	let n = fold(name.slice(0, 500).normalize('NFC').replace(/pâtes?(?!\p{L})/giu, 'nudeln')
 		// Written small, "öl" may be Swedish beer or German oil: a word we don't know, then.
 		.replace(/(?<!\p{L})öl(?!\p{L})/gu, 'oilorbeer'));
 	for (const [re, to] of PHRASES) n = n.replace(re, to);

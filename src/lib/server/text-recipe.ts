@@ -15,7 +15,7 @@ const INGREDIENTS_LINE = new RegExp(`^(?:${INGREDIENTS})(?:(?:\\s*[(（]\\s*(?:(
 const STEPS_LINE = new RegExp(`^(?:${STEPS})$`, 'u');
 const NOTES_LINE = new RegExp(`^(?:${NOTES})$`, 'u');
 const SERVINGS_LINE = new RegExp(`^(?:(?:${FOR})\\s+)?(\\d+)\\s*(?:${PEOPLE})$`, 'u');
-const META_LINE = /^(serves|servings?|yields?|makes|portionen|portions|porciones|porzioni|porções|porties|portioner|prep(?: time)?|cook(?:ing)?(?: time)?|total(?: time)?)(\s*[:：]\s*|\s+)(.+)$/i;
+const META_LINE = /^(serves|servings?|yields?|makes|portionen|portions|porciones|porzioni|porções|porties|portioner|prep(?: time)?|cook(?:ing)?(?: time)?|total(?: time)?)(\s*[:：]\s*|\s+)(\S[\s\S]*)$/i;
 
 const headingText = (l: string) => l.normalize('NFC').toLowerCase().replace(/[:：#*_]/g, '').trim();
 export const isIngredientsHeading = (l: string) => INGREDIENTS_LINE.test(headingText(l));

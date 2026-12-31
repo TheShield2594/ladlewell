@@ -1,5 +1,6 @@
 import { all, get, run, tx } from './db';
 import { foodRecord, foodsChanged, foodsRefreshed, foodsVersion, key } from './foods';
+import { libraryVisible } from './households';
 import { nutrientsPerServing } from '$lib/costing';
 import { recipeEstimate } from './costing';
 import { combineProfiles, guessFood, isAllergen, isDiet, recognised, type DietProfile } from '$lib/diet';
@@ -69,10 +70,12 @@ export const profileOf = (lines: Line[], subRecipe: (id: string) => DietProfile 
 
 const linesOf = (recipeId: string) => all<Line>('SELECT food, original_text, ref_recipe_id FROM recipe_ingredients WHERE recipe_id = ?', recipeId);
 
+const ownerOf = (recipeId: string) => get<{ h: string | null }>('SELECT household_id AS h FROM recipes WHERE id = ?', recipeId)?.h ?? null;
+
 type Computed = DietProfile & { unknown: UnknownFoods | null };
 
-/** Work out a recipe's profile, sub-recipes included: each once (`done`), and not again inside itself (`open`), so a loop of links ends. */
-function compute(recipeId: string, done = new Map<string, Computed>(), open = new Set<string>()): Computed {
+/** Work out a recipe's profile, sub-recipes included: each once (`done`), and not again inside itself (`open`), so a loop of links ends. `viewer` is the household of the recipe it's for. */
+function compute(recipeId: string, viewer: string | null, done = new Map<string, Computed>(), open = new Set<string>()): Computed {
 	open.add(recipeId);
 	const lines = linesOf(recipeId);
 	const unknown = { allergens: new Set<string>(), diet: new Set<string>() };
@@ -84,7 +87,9 @@ function compute(recipeId: string, done = new Map<string, Computed>(), open = ne
 	};
 	const profile = profileOf(lines, (id) => {
 		if (open.has(id)) return null;
-		const sub = done.get(id) ?? compute(id, done, open);
+		// Another household's recipe that this one's may no longer see says nothing about what's in it.
+		if (!libraryVisible(ownerOf(id), viewer)) return void empty.add(id), null;
+		const sub = done.get(id) ?? compute(id, viewer, done, open);
 		// A sub-recipe with nothing to judge leaves its line unknown, however familiar its name sounds.
 		if (!sub.unknown) return void empty.add(id), null;
 		read++;
@@ -112,7 +117,7 @@ function nutrients(recipeId: string) {
 }
 
 function store(recipeId: string) {
-	const p = compute(recipeId);
+	const p = compute(recipeId, ownerOf(recipeId));
 	const n = nutrients(recipeId);
 	run('UPDATE recipes SET allergens = ?, diet = ?, unknown_foods = ?, nutrients = ? WHERE id = ?', JSON.stringify(p.allergens), p.diet, p.unknown && JSON.stringify(p.unknown), n && JSON.stringify(n), recipeId);
 }

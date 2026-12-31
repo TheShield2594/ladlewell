@@ -1,6 +1,7 @@
 import { scryptSync, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import type { Cookies } from '@sveltejs/kit';
 import { get, run, uid, usernameBase, USERNAME_RE } from './db';
+import { tokensAllowed } from './sign-in-ways';
 import { translate } from '$lib/i18n/core';
 
 const SESSION_DAYS = 60;
@@ -63,8 +64,11 @@ export function createUser(email: string, name: string, password: string | null,
 export function findLogin(login: string) {
 	const l = login.trim();
 	if (!l) return undefined;
-	return get<{ id: string; password_hash: string; auth_provider: string | null }>(
-		'SELECT id, password_hash, auth_provider FROM users WHERE lower(email) = lower(?) OR username = ? ORDER BY lower(email) = lower(?) DESC LIMIT 1', l, l, l
+	// Anyone may pick a user name, so an account's name in the directory (LDAP) goes before it.
+	return get<{ id: string; password_hash: string; auth_provider: string | null; is_admin: number }>(
+		`SELECT id, password_hash, auth_provider, is_admin FROM users
+		 WHERE lower(email) = lower(?1) OR username = ?1 OR (auth_provider = 'ldap' AND lower(auth_subject) = lower(?1))
+		 ORDER BY lower(email) = lower(?1) DESC, (auth_provider IS 'ldap' AND lower(auth_subject) = lower(?1)) DESC LIMIT 1`, l
 	);
 }
 
@@ -115,11 +119,11 @@ export function mayOpenSettings(user: SignedInUser | null, path: string) {
 }
 const USER_COLS = 'u.id, u.name, u.email, u.username, u.is_admin, u.household_id, u.locale, u.avatar, u.can_invite, u.can_manage, u.can_organize, u.can_manage_household';
 
-export function startSession(userId: string, cookies: Cookies, secure: boolean) {
+export function startSession(userId: string, cookies: Cookies, secure: boolean, days = SESSION_DAYS) {
 	const id = randomBytes(32).toString('base64url');
-	const expires = Date.now() + SESSION_DAYS * 86400_000;
+	const expires = Date.now() + days * 86400_000;
 	run('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)', id, userId, expires);
-	cookies.set(SESSION_COOKIE, id, { path: '/', httpOnly: true, sameSite: 'lax', secure, maxAge: SESSION_DAYS * 86400 });
+	cookies.set(SESSION_COOKIE, id, { path: '/', httpOnly: true, sameSite: 'lax', secure, maxAge: days * 86400 });
 	return id;
 }
 
@@ -129,11 +133,14 @@ export function endSession(cookies: Cookies) {
 	cookies.delete(SESSION_COOKIE, { path: '/' });
 }
 
-/** Sign out every other session but this browser's: one person's (a password change), or everyone's. */
+/** Sign out every other session but this browser's: one person's (a new second step), or everyone's, with all API tokens. */
 export function endOtherSessions(cookies: Cookies, userId?: string) {
 	const keep = cookies.get(SESSION_COOKIE) ?? '';
 	if (userId) run('DELETE FROM sessions WHERE user_id = ? AND id != ?', userId, keep);
-	else run('DELETE FROM sessions WHERE id != ?', keep);
+	else {
+		run('DELETE FROM sessions WHERE id != ?', keep);
+		run('DELETE FROM api_tokens');
+	}
 }
 
 export function userFromSession(id: string | undefined) {
@@ -161,14 +168,21 @@ export function createApiToken(userId: string, name: string): string {
 
 export function userFromToken(token: string | undefined) {
 	if (!token?.startsWith('lw_')) return null;
-	const row = get<UserRow & { tid: string }>(
-		`SELECT ${USER_COLS}, t.id AS tid FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?`,
+	const row = get<UserRow & { tid: string; auth_provider: string | null; provider_seen_at: number | null }>(
+		`SELECT ${USER_COLS}, u.auth_provider, u.provider_seen_at, t.id AS tid FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?`,
 		sha256(token)
 	);
-	if (!row) return null;
+	if (!row || !tokensAllowed(row)) return null;
 	run("UPDATE api_tokens SET last_used_at = datetime('now') WHERE id = ?", row.tid);
 	return toUser(row);
 }
+
+/** Who a request's credential belongs to now. A request can be held open while its body arrives, and rights change meanwhile. */
+export const currentUser = (request: Request, cookies: Cookies) => {
+	const token = bearerOf(request);
+	return token ? userFromToken(token) : userFromSession(cookies.get(SESSION_COOKIE));
+};
+export const bearerOf = (request: Request) => request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1];
 
 /** Sign-in lockout: after `attempts` wrong passwords in a row an account is locked for `minutes`. 0 attempts turns it off. */
 export interface LockoutSettings { attempts: number; minutes: number }
@@ -179,52 +193,63 @@ export function lockedUntil(userId: string, now = Date.now()): number | null {
 	return r?.locked_until && r.locked_until > now ? r.locked_until : null;
 }
 
-/** Count a wrong password. Returns when the account is now locked until, or null. */
-export function recordFailedSignIn(userId: string, policy: LockoutSettings, now = Date.now()): number | null {
+/** Count a wrong password for an account, or for one of its known devices. Returns when it's now locked until, or null. */
+export function recordFailedSignIn(id: string, policy: LockoutSettings, now = Date.now(), table: 'users' | 'known_devices' = 'users'): number | null {
 	if (policy.attempts <= 0) return null;
-	const r = get<{ login_attempts: number; locked_until: number | null }>('SELECT login_attempts, locked_until FROM users WHERE id = ?', userId);
+	const r = get<{ login_attempts: number; locked_until: number | null; failed_at: number | null }>(`SELECT login_attempts, locked_until, failed_at FROM ${table} WHERE id = ?`, id);
 	if (!r) return null;
 	// A lock still running stays as it is (two attempts can be checked before either finishes).
 	if (r.locked_until && r.locked_until > now) return r.locked_until;
-	// A lock that has run out starts the count again.
-	const attempts = (r.locked_until ? 0 : r.login_attempts) + 1;
+	// A lock that has run out starts the count again, and so does as long without a wrong one.
+	const old = r.failed_at !== null && now - r.failed_at >= Math.max(1, policy.minutes) * 60_000;
+	const attempts = (r.locked_until || old ? 0 : r.login_attempts) + 1;
 	if (attempts >= policy.attempts) {
 		const until = now + Math.max(1, policy.minutes) * 60_000;
-		run('UPDATE users SET login_attempts = 0, locked_until = ? WHERE id = ?', until, userId);
+		run(`UPDATE ${table} SET login_attempts = 0, locked_until = ?, failed_at = ? WHERE id = ?`, until, now, id);
 		return until;
 	}
-	run('UPDATE users SET login_attempts = ?, locked_until = NULL WHERE id = ?', attempts, userId);
+	run(`UPDATE ${table} SET login_attempts = ?, locked_until = NULL, failed_at = ? WHERE id = ?`, attempts, now, id);
 	return null;
 }
 
 /**
- * Names that match no account count and lock the same way, in memory, so the answer to a wrong password
- * never tells whether an account exists.
+ * Names typed at sign-in count and lock the same way, in memory, whether or not there's an account, and only this lock
+ * is told to strangers: so the answer never says whether an account exists, or which email and user name go together.
+ * A count nobody added to for as long as a lock lasts is forgotten.
  */
-const unknown = new Map<string, { attempts: number; until: number | null }>();
-const unknownKey = (login: string) => login.trim().toLowerCase();
+const names = new Map<string, { attempts: number; until: number | null; at: number }>();
+/** A name as a directory compares it: without regard to case, accents, width or extra spaces. Hashed, as it may be of any length. */
+const nameKey = (login: string) => sha256(login.normalize('NFKD').replace(/\p{M}/gu, '').trim().replace(/\s+/g, ' ').toLowerCase());
 
-export function unknownLockedUntil(login: string, now = Date.now()): number | null {
-	const u = unknown.get(unknownKey(login));
+export function nameLockedUntil(login: string, now = Date.now()): number | null {
+	const u = names.get(nameKey(login));
 	return u?.until && u.until > now ? u.until : null;
 }
 
-export function recordUnknownFailure(login: string, policy: LockoutSettings, now = Date.now()): number | null {
+export function recordNameFailure(login: string, policy: LockoutSettings, now = Date.now()): number | null {
 	if (policy.attempts <= 0) return null;
-	const k = unknownKey(login);
-	const u = unknown.get(k);
+	const k = nameKey(login);
+	const u = names.get(k);
 	if (u?.until && u.until > now) return u.until;
-	const attempts = (u && !u.until ? u.attempts : 0) + 1;
-	if (unknown.size >= 10_000 && !u) {
+	const attempts = (u && !u.until && now - u.at < Math.max(1, policy.minutes) * 60_000 ? u.attempts : 0) + 1;
+	if (names.size >= 10_000 && !u) {
 		// Forget the oldest names rather than grow without bound.
-		for (const key of [...unknown.keys()].slice(0, 1000)) unknown.delete(key);
+		for (const key of [...names.keys()].slice(0, 1000)) names.delete(key);
 	}
 	const until = attempts >= policy.attempts ? now + Math.max(1, policy.minutes) * 60_000 : null;
-	unknown.set(k, { attempts: until ? 0 : attempts, until });
+	names.set(k, { attempts: until ? 0 : attempts, until, at: now });
 	return until;
 }
 
-/** A good sign-in, a password reset or an admin's unlock clears the count and any lock. */
+export const forgetNameFailures = (login: string) => void names.delete(nameKey(login));
+
+/** Forget the counts for an account's own names, when an admin unlocks it or its password was reset. */
+export function unlockNames(userId: string) {
+	const u = get<{ email: string; username: string | null; auth_provider: string | null; auth_subject: string | null }>('SELECT email, username, auth_provider, auth_subject FROM users WHERE id = ?', userId);
+	for (const name of [u?.email, u?.username, u?.auth_provider === 'ldap' ? u.auth_subject : null]) if (name) forgetNameFailures(name);
+}
+
+/** A good sign-in, an admin's unlock, or a password reset without two-step sign-in clears the count and any lock. */
 export function unlockUser(userId: string) {
 	run('UPDATE users SET login_attempts = 0, locked_until = NULL WHERE id = ?', userId);
 }
@@ -236,9 +261,10 @@ export function createInvite(createdBy: string, isAdmin: boolean, uses = 1, days
 	return token;
 }
 
-export function createReset(userId: string, hours = 48): string {
+/** A reset link, made by an admin (`by`) or asked for from the sign-in page. A new one replaces the last of its kind only. */
+export function createReset(userId: string, hours = 48, by: string | null = null): string {
 	const token = randomBytes(18).toString('base64url');
-	run('DELETE FROM password_resets WHERE user_id = ?', userId);
-	run('INSERT INTO password_resets (token, user_id, expires_at) VALUES (?,?,?)', token, userId, Date.now() + hours * 3600_000);
+	run('DELETE FROM password_resets WHERE user_id = ? AND (created_by IS NULL) = ?', userId, by === null);
+	run('INSERT INTO password_resets (token, user_id, expires_at, created_by) VALUES (?,?,?,?)', token, userId, Date.now() + hours * 3600_000, by);
 	return token;
 }

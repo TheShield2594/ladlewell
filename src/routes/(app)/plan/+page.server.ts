@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { ensureList, lists } from '$lib/server/shopping';
 import { isIsoDate, isoDate } from '$lib/format';
 import { findRecipeId, hasRecipes, listRecipeFoods, listTerms } from '$lib/server/recipes';
-import { allHouseholds, householdPreferences } from '$lib/server/households';
+import { allHouseholds, householdPreferences, libraryVisible } from '$lib/server/households';
 import { currency } from '$lib/server/costing';
 import { planFigures } from '$lib/server/week-figures';
 import { subRecipesOf } from '$lib/server/sub-recipes';
@@ -25,7 +25,7 @@ export const load = ({ url, locals }) => {
 		rules: mealRules(hid),
 		categories: listTerms('category', { visibleTo: hid }), tags: listTerms('tag', { visibleTo: hid }),
 		foods: listRecipeFoods(hid).map((f) => f.name),
-		households: allHouseholds()
+		households: allHouseholds().filter((h) => libraryVisible(h.id, hid))
 	};
 };
 
@@ -79,7 +79,7 @@ export const actions = {
 		const day = f.get('day') === '' || f.get('day') == null ? null : Number(f.get('day'));
 		const meal = String(f.get('meal') || '') || null;
 		const many = (k: string) => [...new Set(f.getAll(k).flatMap((v) => String(v).split(',')).map((v) => v.trim()).filter(Boolean))].slice(0, 50);
-		const known = new Set(allHouseholds().map((h) => h.id));
+		const known = new Set(allHouseholds().filter((h) => libraryVisible(h.id, locals.user!.householdId)).map((h) => h.id));
 		const foodNames = listRecipeFoods(locals.user!.householdId).map((x) => x.name);
 		const foods = (k: string) => splitFoods(f.getAll(k).map(String), foodNames);
 		const rule = { categories: many('categories'), tags: many('tags'), foods: foods('foods'), excludeFoods: foods('excludeFoods'), households: many('households').filter((h) => known.has(h)) };

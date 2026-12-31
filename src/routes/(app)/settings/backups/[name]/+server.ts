@@ -9,6 +9,6 @@ export const GET = ({ params, locals }) => {
 	const p = backupPath(params.name);
 	if (!p) throw error(404);
 	return new Response(Readable.toWeb(createReadStream(p)) as ReadableStream, {
-		headers: { 'content-type': 'application/zip', 'content-length': String(statSync(p).size), 'content-disposition': `attachment; filename="${params.name}"` }
+		headers: { 'content-type': 'application/zip', 'content-length': String(statSync(p).size), 'content-disposition': `attachment; filename="${params.name}"`, 'cache-control': 'private, no-store' }
 	});
 };

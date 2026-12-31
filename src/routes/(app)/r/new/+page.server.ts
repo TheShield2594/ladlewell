@@ -1,16 +1,16 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { extractFromHtml, parseJsonLd, recipesIn, normalizeSchemaRecipe } from '$lib/server/importers/schemaorg';
 import { importFromUrl } from '$lib/server/importers/video';
-import { aiEnabled, recipeFromImages, recipeFromPrompt, recipeFromText } from '$lib/server/ai';
+import { aiEnabled, forPerson, recipeFromImages, recipeFromPrompt, recipeFromText } from '$lib/server/ai';
 import { sniffImage, MIME } from '$lib/server/images';
 import { slugForSource } from '$lib/server/recipes';
 import { addRecipeFromLink } from '$lib/server/recipe-link';
 import { fetchImage } from '$lib/server/images';
 import { handleRecipeForm } from '$lib/server/recipe-form';
-import { startImport } from '$lib/server/importers';
+import { importsFull, startImport } from '$lib/server/importers';
 import { parseRecipeText } from '$lib/server/text-recipe';
 import { limitBody } from '$lib/server/body-limit';
-import { MAX_PDF_BYTES } from '$lib/limits';
+import { MAX_PASTE, MAX_PDF_BYTES } from '$lib/limits';
 import { PdfError, pdfToText, type PdfProblem } from '$lib/server/pdf-text';
 import { localT } from '$lib/i18n/core';
 import { form } from '$lib/server/form';
@@ -36,7 +36,8 @@ export const load = ({ url, request }) => {
 	const p = url.searchParams;
 	const ai = aiEnabled();
 	const site = request.headers.get('sec-fetch-site');
-	const ownNavigation = site === 'none' || site === 'same-origin';
+	// `wait`: another site sent them here before they signed in, see hooks.server.ts.
+	const ownNavigation = (site === 'none' || site === 'same-origin') && !p.has('wait');
 	// The Share menu leaves out fields it has nothing for, so a launch may carry only `url`.
 	if (p.has('title') || p.has('text') || p.get('go') === '1' || (p.has('url') && ownNavigation)) {
 		const shared = sharedImport({ url: p.get('url'), text: p.get('text'), title: p.get('title') });
@@ -45,6 +46,27 @@ export const load = ({ url, request }) => {
 	}
 	return { tab: p.get('tab') ?? 'link', url: p.get('url') ?? '', text: '', go: false, ai };
 };
+
+/** HTML without its scripts and styles. One that's never closed is left as it is. */
+function withoutCode(html: string) {
+	let out = '';
+	let from = 0;
+	const open = /<(script|style)/gi;
+	const unclosed = new Set<string>();
+	for (let m = open.exec(html); m; m = open.exec(html)) {
+		const tag = m[1].toLowerCase();
+		if (unclosed.has(tag)) continue;
+		const close = new RegExp(`</${tag}>`, 'gi');
+		close.lastIndex = m.index;
+		if (!close.exec(html)) {
+			unclosed.add(tag);
+			continue;
+		}
+		out += html.slice(from, m.index);
+		from = open.lastIndex = close.lastIndex;
+	}
+	return out + html.slice(from);
+}
 
 /** Pasted JSON-LD or a page's HTML source goes through the same reader as links; anything else is plain text. */
 function fromPaste(text: string) {
@@ -64,10 +86,13 @@ function fromPaste(text: string) {
 		} catch {
 			/* fall through to text */
 		}
-		return parseRecipeText(t.replace(/<(script|style)[\s\S]*?<\/\1>/gi, '').replace(/<(br|\/p|\/li|\/h\d|\/div)[^>]*>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&'));
+		return parseRecipeText(withoutCode(t).replace(/<(br|\/p|\/li|\/h\d|\/div)[^<>]*>/gi, '\n').replace(/<[^<>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&'));
 	}
 	return parseRecipeText(t);
 }
+
+/** Links one bulk import takes: each is a page to fetch. */
+const MAX_LINKS = 500;
 
 export const actions = {
 	url: async ({ request, locals }) => {
@@ -79,7 +104,7 @@ export const actions = {
 		if (dupe && f.text('force') !== '1') return fail(409, { tab: 'link', url, dupe, error: t('You already have this one.') });
 		let slug: string;
 		try {
-			({ slug } = await addRecipeFromLink(url, locals.user!.id));
+			({ slug } = await addRecipeFromLink(url, locals.user!.id, { locale: locals.locale }));
 		} catch (e) {
 			return fail(422, { tab: 'link', url, error: (e as Error).message });
 		}
@@ -90,13 +115,15 @@ export const actions = {
 		const t = localT(locals);
 		const urls = [...new Set(f.text('urls').split(/\s+/).map(validUrl).filter(Boolean) as string[])];
 		if (!urls.length) return fail(400, { tab: 'bulk', error: t('Paste at least one link.') });
+		if (urls.length > MAX_LINKS) return fail(400, { tab: 'bulk', error: t('That’s too many links at once. Import up to {n}.', { n: MAX_LINKS }) });
+		if (importsFull(locals.user!.id)) return fail(429, { tab: 'bulk', error: t('An import of yours is still running. Wait for it to finish.') });
 		const id = startImport(
 			() => ({
 				source: 'url',
 				recipes: (async function* () {
 					for (const url of urls) {
 						try {
-							const s = await importFromUrl(url);
+							const s = await importFromUrl(url, (text) => forPerson(locals.user!.id, locals.locale, () => recipeFromText(text)));
 							yield { externalId: url, draft: s.draft, image: s.imageUrl ? () => fetchImage(s.imageUrl!) : null };
 						} catch (e) {
 							yield { failed: `${url}: ${(e as Error).message}` };
@@ -115,9 +142,10 @@ export const actions = {
 		const t = localT(locals);
 		const text = f.text('text');
 		if (!text.trim()) return fail(400, { tab: 'text', error: t('Paste a recipe first.') });
+		if (text.length > MAX_PASTE) return fail(413, { tab: 'text', error: t('That’s too long to be one recipe.') });
 		if (f.text('ai') === '1') {
 			try {
-				return { tab: 'manual', draft: await recipeFromText(text) };
+				return { tab: 'manual', draft: await forPerson(locals.user!.id, locals.locale, () => recipeFromText(text)) };
 			} catch (e) {
 				return fail(400, { tab: 'text', error: (e as Error).message });
 			}
@@ -140,7 +168,7 @@ export const actions = {
 		};
 		try {
 			const text = await pdfToText(new Uint8Array(await file.arrayBuffer()));
-			return { tab: 'manual', draft: f.text('ai') === '1' ? await recipeFromText(text) : parseRecipeText(text) };
+			return { tab: 'manual', draft: f.text('ai') === '1' ? await forPerson(locals.user!.id, locals.locale, () => recipeFromText(text)) : parseRecipeText(text) };
 		} catch (e) {
 			return fail(400, { tab: 'text', error: e instanceof PdfError ? why[e.problem] : (e as Error).message });
 		}
@@ -156,7 +184,7 @@ export const actions = {
 		}
 		if (!images.length) return fail(400, { tab: 'photo', error: t('Add a photo (JPEG, PNG or WebP).') });
 		try {
-			return { tab: 'manual', draft: await recipeFromImages(images.slice(0, 6)) };
+			return { tab: 'manual', draft: await forPerson(locals.user!.id, locals.locale, () => recipeFromImages(images.slice(0, 6))) };
 		} catch (e) {
 			return fail(400, { tab: 'photo', error: (e as Error).message });
 		}
@@ -166,7 +194,7 @@ export const actions = {
 		const prompt = (await form(request)).trimmed('prompt');
 		if (!prompt) return fail(400, { tab: 'ask', error: t('Say what you’d like to cook.') });
 		try {
-			return { tab: 'manual', draft: { ...(await recipeFromPrompt(prompt)), tags: ['ai'] } };
+			return { tab: 'manual', draft: { ...(await forPerson(locals.user!.id, locals.locale, () => recipeFromPrompt(prompt))), tags: ['ai'] } };
 		} catch (e) {
 			return fail(400, { tab: 'ask', prompt, error: (e as Error).message });
 		}

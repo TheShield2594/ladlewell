@@ -6,6 +6,13 @@
  */
 export const ANONYMOUS_BODY_LIMIT = 1024 * 1024;
 
+/** For signed-in people: room for a recipe with many photos, or several attachments. */
+export const MEMBER_BODY_LIMIT = 250 * 1024 * 1024;
+/** For Import, which reads a library into memory. */
+export const IMPORT_LIMIT = 4 * 1024 ** 3;
+/** For backups, which go to disk as they arrive. Admins only. */
+export const UPLOAD_LIMIT = 20 * 1024 ** 3;
+
 import { error } from '@sveltejs/kit';
 
 /** SvelteKit's 413, so an action that reads too much answers "too large" rather than a server error. */

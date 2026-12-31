@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { cookbook, deleteCookbook } from '$lib/server/cookbooks';
+import { cookbook, deleteCookbook, mayChangeCookbook } from '$lib/server/cookbooks';
 import { saveCookbookBody } from '$lib/server/api-cookbook';
 import { readBody } from '$lib/server/api-body';
 
@@ -19,6 +19,8 @@ export const PUT = async ({ params, request, locals }) => {
 export const PATCH = PUT;
 
 export const DELETE = ({ params, locals }) => {
-	deleteCookbook(find(params.slug, locals).id);
+	const book = find(params.slug, locals);
+	if (!mayChangeCookbook(book.id, locals.user!)) throw error(403, 'This cookbook belongs to another household');
+	deleteCookbook(book.id);
 	return new Response(null, { status: 204 });
 };

@@ -4,7 +4,7 @@
 	let { data, form } = $props();
 	const r = $derived(data.report);
 	const mb = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.ceil(b / 1e3)} KB`);
-	const jobs = $derived<Record<string, string>>({ backup: t('Backups'), restore: t('Restore'), webhooks: t('Webhooks'), sessions: t('Signed-in sessions'), trash: t('Trash'), history: t('Edit history') });
+	const jobs = $derived<Record<string, string>>({ backup: t('Backups'), restore: t('Restore'), webhooks: t('Webhooks'), sessions: t('Signed-in sessions'), trash: t('Trash'), history: t('Edit history'), ldap: 'LDAP' });
 	const up = $derived(r.uptime > 86400 ? t('{n} days', { n: Math.floor(r.uptime / 86400) }) : r.uptime > 3600 ? t('{n} hours', { n: Math.floor(r.uptime / 3600) }) : t('{n} minutes', { n: Math.floor(r.uptime / 60) }));
 </script>
 
@@ -31,7 +31,7 @@
 		<li><span class="grow">{t('Attachments')}</span><span class="mono">{mb(r.assetSize)}</span></li>
 		<li><span class="grow">{t('Files nothing uses')}</span><span class="mono">{r.orphanImages + r.orphanAssets}</span><form method="POST" action="?/orphans" use:enhance><button class="btn sm ghost" disabled={!(r.orphanImages + r.orphanAssets)}>{t('Clean up')}</button></form></li>
 		<li><span class="grow">{t('Tags, categories and tools on no recipe')}</span><span class="mono">{r.unusedTerms}</span><form method="POST" action="?/terms" use:enhance><button class="btn sm ghost" disabled={!r.unusedTerms}>{t('Clean up')}</button></form></li>
-		<li><span class="grow">{t('Signed-in sessions')}</span><span class="mono">{r.sessions}</span><form method="POST" action="?/sessions" use:enhance={({ cancel }) => { if (!confirm(t('Sign out every other device and person?'))) cancel(); }}><button class="btn sm ghost">{t('Sign out others')}</button></form></li>
+		<li><span class="grow">{t('Signed-in sessions')}</span><span class="mono">{r.sessions}</span><form method="POST" action="?/sessions" use:enhance={({ cancel }) => { if (!confirm(t('Sign out every other device and person? All API tokens stop working too, yours included.'))) cancel(); }}><button class="btn sm ghost">{t('Sign out others')}</button></form></li>
 	</ul>
 </section>
 

@@ -40,7 +40,7 @@
 				{#if m.locked_until && m.editable}
 					<form method="POST" action="?/unlock" use:enhance><input type="hidden" name="id" value={m.id} /><button class="btn sm">{t('Unlock')}</button></form>
 				{/if}
-				{#if m.two_factor && m.editable && m.id !== data.user?.id}
+				{#if m.two_factor && data.admin && m.id !== data.user?.id}
 					<form method="POST" action="?/twoFactorOff" use:enhance={({ cancel }) => { if (!confirm(t('Turn off two-step sign-in for {name}? Do this only if they lost their phone and recovery codes.', { name: m.name }))) cancel(); }}>
 						<input type="hidden" name="id" value={m.id} /><button class="btn sm ghost">{t('Turn off 2-step')}</button>
 					</form>

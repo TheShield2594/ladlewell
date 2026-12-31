@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { IMAGE_DIR, get } from './db';
 import { download } from './outbound';
 import { removeSizes } from './photo-sizes';
+import { withoutMetadata } from './photo-metadata';
 
 const TYPES: [string, (b: Uint8Array) => boolean][] = [
 	['jpg', (b) => b[0] === 0xff && b[1] === 0xd8],
@@ -24,11 +25,12 @@ export function sniffImage(bytes: Uint8Array): string | null {
 
 const MAX_IMAGE = 15 * 1024 * 1024;
 
-/** Store image bytes, return the file name to keep on the recipe. Returns null if it isn't an image. */
-export function storeImage(recipeId: string, bytes: Uint8Array): string | null {
-	if (bytes.length > MAX_IMAGE) return null;
-	const ext = sniffImage(bytes);
+/** Store image bytes, without the place and time a camera adds, and return the file name to keep on the recipe. Returns null if it isn't an image. */
+export function storeImage(recipeId: string, original: Uint8Array): string | null {
+	if (original.length > MAX_IMAGE) return null;
+	const ext = sniffImage(original);
 	if (!ext) return null;
+	const bytes = withoutMetadata(original);
 	const hash = createHash('sha1').update(bytes).digest('hex').slice(0, 10);
 	const name = `${recipeId}-${hash}.${ext}`;
 	writeFileSync(join(IMAGE_DIR, name), bytes);

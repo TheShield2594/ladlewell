@@ -1,5 +1,8 @@
-import { getDocumentProxy } from 'unpdf';
-import { MAX_PDF_BYTES } from '$lib/limits';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { Worker } from 'node:worker_threads';
+import { MAX_PASTE, MAX_PDF_BYTES } from '$lib/limits';
+import { oneAtATime } from './limiter';
 
 /** A recipe is a page or two; a whole cookbook would only make a muddle of one recipe. */
 export const MAX_PDF_PAGES = 12;
@@ -38,29 +41,64 @@ export function linesOf(pieces: Piece[]): string[] {
 	return lines;
 }
 
+/** How long a file may take, and how much text it may hold. Real recipes take a moment. */
+const MAX_MS = 20_000;
+const MAX_PIECES = 200_000;
+
+/**
+ * Reads the file on a thread of its own: a small one can unpack to a great deal of work, which would hold up everyone
+ * here, and there it can be stopped. As text, since a build has no file for it.
+ */
+const READER = `
+const { parentPort, workerData } = require('node:worker_threads');
+(async () => {
+	const { getDocumentProxy } = await import(workerData.unpdf);
+	let doc;
+	try {
+		doc = await getDocumentProxy(workerData.bytes, { isEvalSupported: false, verbosity: 0 });
+	} catch (e) {
+		return { problem: e.name === 'PasswordException' ? 'locked' : 'unreadable' };
+	}
+	if (doc.numPages > workerData.maxPages) return { problem: 'long' };
+	const pages = [];
+	let left = workerData.maxPieces;
+	for (let n = 1; n <= doc.numPages; n++) {
+		const { items } = await (await doc.getPage(n)).getTextContent();
+		if ((left -= items.length) < 0) return { problem: 'long' };
+		pages.push(items.filter((i) => 'str' in i).map(({ str, transform, width, height }) => ({ str, transform, width, height })));
+	}
+	return { pages };
+})().then((a) => parentPort.postMessage(a), () => parentPort.postMessage({ problem: 'unreadable' }));
+`;
+
+function readPages(bytes: Uint8Array, ms: number): Promise<{ pages?: Piece[][]; problem?: PdfProblem }> {
+	return new Promise((done) => {
+		const worker = new Worker(READER, {
+			eval: true,
+			env: {},
+			workerData: { bytes, unpdf: pathToFileURL(createRequire(import.meta.url).resolve('unpdf')).href, maxPages: MAX_PDF_PAGES, maxPieces: MAX_PIECES },
+			resourceLimits: { maxOldGenerationSizeMb: 512 }
+		});
+		const end = (answer: { pages?: Piece[][]; problem?: PdfProblem }) => {
+			clearTimeout(timer);
+			done(answer);
+			void worker.terminate();
+		};
+		const timer = setTimeout(() => end({ problem: 'long' }), ms);
+		worker.once('message', end);
+		// Out of memory, or it couldn't start.
+		worker.once('error', () => end({ problem: 'unreadable' }));
+		worker.once('exit', () => end({ problem: 'unreadable' }));
+	});
+}
+
 /** The text of a PDF, line by line, for the recipe reader. */
-export async function pdfToText(bytes: Uint8Array): Promise<string> {
+export async function pdfToText(bytes: Uint8Array, ms = MAX_MS): Promise<string> {
 	if (!isPdf(bytes) || bytes.length > MAX_PDF_BYTES) throw new PdfError(isPdf(bytes) ? 'long' : 'unreadable');
-	let doc: Awaited<ReturnType<typeof getDocumentProxy>>;
-	try {
-		// A copy: the reader takes the bytes it's given with it.
-		doc = await getDocumentProxy(bytes.slice(), { isEvalSupported: false, verbosity: 0 } as Parameters<typeof getDocumentProxy>[1]);
-	} catch (e) {
-		throw new PdfError((e as Error).name === 'PasswordException' ? 'locked' : 'unreadable');
-	}
-	try {
-		if (doc.numPages > MAX_PDF_PAGES) throw new PdfError('long');
-		const pages: string[] = [];
-		for (let n = 1; n <= doc.numPages; n++) {
-			const { items } = await (await doc.getPage(n)).getTextContent();
-			pages.push(...linesOf(items.filter((i): i is typeof i & Piece => 'str' in i)).filter((l) => !/^(page\s+)?\d+(\s*(of|\/)\s*\d+)?$/i.test(l)));
-		}
-		const text = pages.join('\n').replace(/\n{3,}/g, '\n\n').trim();
-		if (text.replace(/\s/g, '').length < 20) throw new PdfError('scan');
-		return text;
-	} catch (e) {
-		throw e instanceof PdfError ? e : new PdfError('unreadable');
-	} finally {
-		await doc.loadingTask.destroy().catch(() => {});
-	}
+	const { pages, problem } = await oneAtATime('pdf', () => readPages(bytes, ms));
+	if (!pages) throw new PdfError(problem ?? 'unreadable');
+	const text = pages.flatMap((p) => linesOf(p).filter((l) => !/^(page\s+)?\d+(\s*(of|\/)\s*\d+)?$/i.test(l))).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+	if (text.length > MAX_PASTE) throw new PdfError('long');
+	if (text.replace(/\s/g, '').length < 20) throw new PdfError('scan');
+	return text;
 }

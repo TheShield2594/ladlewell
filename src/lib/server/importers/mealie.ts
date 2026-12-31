@@ -17,6 +17,7 @@ import { download } from '../outbound';
 import type {
 	ImportBundle, ImportItem, ImportedMealPlanEntry, ImportedPantryItem, ImportedRecipe, ImportedShoppingList
 } from './types';
+import { groupRows } from './shared';
 import { json, type Files } from './zip';
 
 type O = Record<string, any>;
@@ -50,12 +51,16 @@ function foodName(f: O | null | undefined, qty: number | null): string | null {
 	return pick(f, 'name') ?? null;
 }
 
+/** As many substitutes as a food or a line keeps. */
+const MAX_SUBSTITUTES = 20;
+
 /** Mealie substitutions ({ substituteFood: { name }, note }) as text: "Greek yogurt (thinned)". */
 export function substitutionsOf(list: unknown): string[] {
 	if (!Array.isArray(list)) return [];
 	return (list as O[])
 		.slice()
 		.sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+		.slice(0, MAX_SUBSTITUTES)
 		.map((x) => {
 			const food = nameOf(pick(x, 'substituteFood', 'substitute_food'));
 			const note = pick(x, 'note') ? String(pick(x, 'note')).trim() : '';
@@ -236,32 +241,46 @@ function journalFromTimeline(e: O) {
 export interface MealieApiOptions {
 	baseUrl: string;
 	token: string;
+	/** Let it be on this very machine */
+	loopback?: boolean;
+	/** Never on a home network, whatever the server's setting */
+	publicOnly?: boolean;
 	/** For tests; otherwise requests go through the outbound guard. */
 	fetchImpl?: Get;
 }
 type Get = (url: string, init: { headers: Record<string, string> }) => Promise<Response>;
 
-/** fetch() through the outbound guard. Mealie often runs on the same machine, so localhost is allowed. */
-const guarded: Get = async (url, { headers }) => {
-	const { status, body } = await download(url, { headers, timeoutMs: 60_000, maxBytes: 100 * 1024 * 1024, loopback: true });
+/** fetch() through the outbound guard. Mealie often runs on the same machine, so localhost is allowed for admins; others reach only public addresses. */
+const guarded = (loopback: boolean, publicOnly: boolean): Get => async (url, { headers }) => {
+	const { status, body } = await download(url, { headers, timeoutMs: 60_000, maxBytes: 100 * 1024 * 1024, loopback, publicOnly });
 	return new Response([204, 205, 304].includes(status) ? null : new Uint8Array(body), { status });
 };
 
 export async function mealieApi(opts: MealieApiOptions): Promise<ImportBundle> {
-	const base = opts.baseUrl.trim().replace(/\/+$/, '').replace(/\/api$/, '');
-	if (!/^https?:\/\//i.test(base)) throw new Error('Mealie URL must start with http:// or https://');
-	const f = opts.fetchImpl ?? guarded;
+	const typed = opts.baseUrl.trim();
+	const base = typed.slice(0, 2000).replace(/\/+$/, '').replace(/\/api$/, '');
+	if (typed.length > 2000 || !/^https?:\/\//i.test(base)) throw new Error('Mealie URL must start with http:// or https://');
+	// Either would turn the paths below into part of itself, and the request into one for any page there.
+	if (/[?#]/.test(base)) throw new Error('Mealie URL must be the address of its front page');
+	const f = opts.fetchImpl ?? guarded(!!opts.loopback, !!opts.publicOnly);
 	const headers = { Authorization: `Bearer ${opts.token.trim()}`, Accept: 'application/json' };
 	const warnings: string[] = [];
 
-	async function getJson(path: string): Promise<any> {
+	/** All the lists are held at once: far more than any library, but not without end. */
+	const room = { bytes: 500 * 1024 * 1024, items: 500_000 };
+
+	async function getJson(path: string, held = false): Promise<any> {
 		const res = await f(`${base}/api${path}`, { headers });
 		if (res.status === 401 || res.status === 403) throw new Error('Mealie rejected the API token (401/403). Create one under Profile → API Tokens.');
 		if (!res.ok) throw new Error(`Mealie ${path} answered ${res.status}`);
 		// An address the server doesn't know gets Mealie's own web page, with a 200.
-		return res.json().catch(() => {
+		const text = await res.text();
+		if (held && (room.bytes -= text.length) < 0) throw new Error('That Mealie sends more than Ladlewell can take in');
+		try {
+			return JSON.parse(text);
+		} catch {
 			throw new Error(`Mealie ${path} didn’t answer with data`);
-		});
+		}
 	}
 
 	/** Plans and lists belong to households since Mealie 2; before that, to groups. */
@@ -279,9 +298,10 @@ export async function mealieApi(opts: MealieApiOptions): Promise<ImportBundle> {
 		const out: O[] = [];
 		const sep = path.includes('?') ? '&' : '?';
 		for (let page = 1; page < 10000; page++) {
-			const data = await getJson(`${path}${sep}page=${page}&perPage=200`);
+			const data = await getJson(`${path}${sep}page=${page}&perPage=200`, true);
 			const items = Array.isArray(data) ? data : (data.items ?? []);
-			out.push(...items);
+			if ((room.items -= items.length) < 0) throw new Error('That Mealie sends more than Ladlewell can take in');
+			for (const i of items) out.push(i);
 			const totalPages = data.total_pages ?? data.totalPages ?? 1;
 			if (Array.isArray(data) || page >= totalPages || items.length === 0) break;
 		}
@@ -314,7 +334,9 @@ export async function mealieApi(opts: MealieApiOptions): Promise<ImportBundle> {
 	const pushJ = (rid: string, j: NonNullable<ImportedRecipe['journal']>[number] | null) => {
 		if (!j) return;
 		const k = normId(rid);
-		journalBy.set(k, [...(journalBy.get(k) ?? []), j]);
+		const entries = journalBy.get(k);
+		if (entries) entries.push(j);
+		else journalBy.set(k, [j]);
 	};
 	for (const e of timeline) pushJ(e.recipeId ?? e.recipe_id, journalFromTimeline(e));
 	for (const c of comments)
@@ -430,14 +452,7 @@ export function mealieBackup(files: Files, opts: { preferUserEmail?: string | nu
 	if (ver) warnings.push(`Mealie backup schema ${ver}`);
 
 	const byId = (rows: O[]) => new Map(rows.map((r) => [normId(r.id), r]));
-	const groupBy = (rows: O[], key: string) => {
-		const m = new Map<string, O[]>();
-		for (const r of rows) {
-			const k = normId(r[key]);
-			m.set(k, [...(m.get(k) ?? []), r]);
-		}
-		return m;
-	};
+	const groupBy = (rows: O[], key: string) => groupRows(rows, (r) => normId(r[key]));
 	const units = byId(T('ingredient_units'));
 	const foods = byId(T('ingredient_foods'));
 	const labels = byId(T('multi_purpose_labels'));
@@ -458,7 +473,9 @@ export function mealieBackup(files: Files, opts: { preferUserEmail?: string | nu
 			const name = t.get(normId(j[col]))?.name;
 			if (!name) continue;
 			const k = normId(j.recipe_id);
-			m.set(k, [...(m.get(k) ?? []), name]);
+			const names = m.get(k);
+			if (names) names.push(name);
+			else m.set(k, [name]);
 		}
 		return m;
 	};
@@ -489,11 +506,14 @@ export function mealieBackup(files: Files, opts: { preferUserEmail?: string | nu
 	const addJ = (rid: unknown, j: ReturnType<typeof journalFromTimeline>) => {
 		if (!j) return;
 		const k = normId(rid);
-		journal.set(k, [...(journal.get(k) ?? []), j]);
+		const entries = journal.get(k);
+		if (entries) entries.push(j);
+		else journal.set(k, [j]);
 	};
 	for (const e of T('recipe_timeline_events')) addJ(e.recipe_id, journalFromTimeline(e));
+	const usersById = byId(users);
 	const userName = (id: unknown) => {
-		const u = users.find((u) => normId(u.id) === normId(id));
+		const u = usersById.get(normId(id));
 		return u?.full_name ?? u?.username ?? '';
 	};
 	for (const c of T('recipe_comments')) addJ(c.recipe_id, { kind: 'comment', subject: userName(c.user_id), body: String(c.text ?? ''), at: c.created_at ?? null });
@@ -510,12 +530,23 @@ export function mealieBackup(files: Files, opts: { preferUserEmail?: string | nu
 	const withSubFood = (x: O) => ({ ...x, substitute_food: x.substitute_food_id ? foods.get(normId(x.substitute_food_id)) : null });
 	const lineSubs = groupBy(T('recipes_ingredients_substitutions'), 'ingredient_id');
 	const foodSubs = groupBy(T('ingredient_foods_substitutions'), 'food_id');
+	/** A food with what can stand in for it, made once: any number of ingredient lines name the same food. */
+	const withSubs = new Map<string, O>();
+	function foodOf(id: string): O | null {
+		const food = foods.get(id);
+		if (!food) return null;
+		let made = withSubs.get(id);
+		if (!made) {
+			const subs = (foodSubs.get(id) ?? []).slice().sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).slice(0, MAX_SUBSTITUTES);
+			withSubs.set(id, (made = { ...food, substitutions: subs.map(withSubFood) }));
+		}
+		return made;
+	}
 	function hydrate(ing: O): O {
-		const food = ing.food_id ? foods.get(normId(ing.food_id)) : null;
 		return {
 			...ing,
 			unit: ing.unit_id ? units.get(normId(ing.unit_id)) : null,
-			food: food ? { ...food, substitutions: (foodSubs.get(normId(food.id)) ?? []).map(withSubFood) } : null,
+			food: ing.food_id ? foodOf(normId(ing.food_id)) : null,
 			substitutions: (lineSubs.get(normId(ing.id)) ?? []).map(withSubFood)
 		};
 	}

@@ -25,7 +25,7 @@ export const POST = async ({ request, locals }) => {
 	const body = await request.json().catch(() => null);
 	if (!body || typeof body !== 'object') throw error(400, 'Send JSON');
 	if (typeof body.url === 'string') {
-		const { id } = await addRecipeFromLink(body.url, locals.user!.id, { imageUrl: body.imageUrl }).catch((e) => { throw error(422, (e as Error).message); });
+		const { id } = await addRecipeFromLink(body.url, locals.user!.id, { imageUrl: body.imageUrl, locale: locals.locale }).catch((e) => { throw error(422, (e as Error).message); });
 		return json(getRecipe(id, locals.user!.id), { status: 201 });
 	}
 	if (!body.name) throw error(400, 'A recipe needs a name');

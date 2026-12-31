@@ -4,6 +4,7 @@ import { parse as parseHtml } from 'node-html-parser';
 import { cleanText, findTimer, parseDuration, parseIngredient, parseServings } from '$lib/parse';
 import type { Nutrition, RecipeDraft, Step } from '$lib/types';
 import type { ImportBundle, ImportItem } from './types';
+import { outermost } from './shared';
 import { json, type Files } from './zip';
 import { download } from '../outbound';
 
@@ -22,14 +23,30 @@ export function parseJsonLd(raw: string): unknown {
 	try {
 		return JSON.parse(src);
 	} catch (e) {
-		const escaped = (c: string) => JSON.stringify(c).slice(1, -1);
-		const fixed = src.replace(/"[^"\\]*(?:\\[\s\S][^"\\]*)*"/g, (s) =>
-			// eslint-disable-next-line no-control-regex
-			s.replace(/\\([\s\S])|[\u0000-\u001f]/g, (m, next?: string) => (next === undefined ? escaped(m) : next < ' ' ? escaped(next) : m))
-		);
+		const fixed = escapeControls(src);
 		if (fixed === src) throw e;
 		return JSON.parse(fixed);
 	}
+}
+
+/** JSON with the control characters inside its strings escaped. */
+function escapeControls(src: string): string {
+	let out = '';
+	let from = 0;
+	let inString = false;
+	for (let i = 0; i < src.length; i++) {
+		const c = src[i];
+		if (c === '"') inString = !inString;
+		else if (!inString) continue;
+		else if (c < ' ' || (c === '\\' && src[i + 1] < ' ')) {
+			// A backslash before a real line break goes with it.
+			out += src.slice(from, i);
+			if (c === '\\') i++;
+			out += JSON.stringify(src[i]).slice(1, -1);
+			from = i + 1;
+		} else if (c === '\\') i++;
+	}
+	return out + src.slice(from);
 }
 
 /** Find every Recipe node inside arbitrarily nested JSON-LD (@graph, arrays, mainEntity…). */
@@ -58,14 +75,19 @@ function nodesById(data: unknown, out = new Map<string, O>(), depth = 0) {
 	return out;
 }
 
-/** Put the nodes in place of the references to them, through the lists that steps are kept in. */
-function resolved(v: unknown, nodes: Map<string, O>, depth = 0): unknown {
+/**
+ * Put the nodes in place of the references to them, through the lists that steps are kept in. Each node is put in
+ * once (`used`): nodes that name each other several times over would otherwise multiply without end.
+ */
+function resolved(v: unknown, nodes: Map<string, O>, used: Set<O>, depth = 0): unknown {
 	if (!v || typeof v !== 'object' || depth > 8) return v;
-	if (Array.isArray(v)) return v.map((x) => resolved(x, nodes, depth + 1));
+	if (Array.isArray(v)) return v.map((x) => resolved(x, nodes, used, depth + 1));
 	const o = v as O;
 	const known = typeof o['@id'] === 'string' && !Object.keys(o).some((k) => k !== '@id' && k !== '@type') ? nodes.get(o['@id']) : undefined;
+	if (known && used.has(known)) return o;
+	if (known) used.add(known);
 	const out = { ...(known ?? o) };
-	for (const k of ['itemListElement', 'steps', 'item']) if (out[k]) out[k] = resolved(out[k], nodes, depth + 1);
+	for (const k of ['itemListElement', 'steps', 'item']) if (out[k]) out[k] = resolved(out[k], nodes, used, depth + 1);
 	return out;
 }
 
@@ -76,7 +98,7 @@ export function recipesIn(data: unknown): O[] {
 	const nodes = nodesById(data);
 	return found.map((r) => {
 		const out = { ...r };
-		for (const k of ['image', 'recipeInstructions', 'instructions', 'nutrition']) if (out[k]) out[k] = resolved(out[k], nodes);
+		for (const k of ['image', 'recipeInstructions', 'instructions', 'nutrition']) if (out[k]) out[k] = resolved(out[k], nodes, new Set());
 		return out;
 	});
 }
@@ -92,7 +114,7 @@ const textOf = (v: unknown): string => {
 const list = (v: unknown): string[] => {
 	if (v == null) return [];
 	if (Array.isArray(v)) return v.flatMap(list);
-	if (typeof v === 'string') return v.split(/\s*,\s*/).map((s) => cleanText(s)).filter(Boolean);
+	if (typeof v === 'string') return v.split(',').map((s) => cleanText(s)).filter(Boolean);
 	const t = textOf(v);
 	return t ? [t] : [];
 };
@@ -141,7 +163,14 @@ function nutrition(n: O | undefined): Nutrition | null {
 export function imageUrlOf(v: unknown): string | null {
 	if (!v) return null;
 	if (typeof v === 'string') return v;
-	if (Array.isArray(v)) return v.length ? (imageUrlOf(v[v.length - 1]) ?? v.map(imageUrlOf).find(Boolean) ?? null) : null;
+	if (Array.isArray(v)) {
+		// The last is usually the largest; the others in order after it.
+		for (const x of [v.at(-1), ...v.slice(0, -1)]) {
+			const url = imageUrlOf(x);
+			if (url) return url;
+		}
+		return null;
+	}
 	if (typeof v !== 'object') return null;
 	const o = v as O;
 	const id = o['@id'];
@@ -189,19 +218,20 @@ function extrasOf(v: unknown): { extras?: Record<string, string> } {
 	return Object.keys(extras).length ? { extras } : {};
 }
 
-/** Fetch a recipe page through the outbound guard. */
-export const fetchPage = (url: string) =>
+/** Fetch a recipe page through the outbound guard; with `publicOnly`, none on a home network. */
+export const fetchPage = (url: string, opts: { publicOnly?: boolean } = {}) =>
 	download(url, {
 		headers: {
 			'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36',
 			accept: 'text/html,application/xhtml+xml'
 		},
-		maxBytes: 5 * 1024 * 1024
+		maxBytes: 5 * 1024 * 1024,
+		publicOnly: opts.publicOnly
 	});
 
 /** Fetch a recipe page and read the recipe from it. */
-export async function scrapeUrl(url: string): Promise<{ draft: RecipeDraft; imageUrl: string | null }> {
-	const res = await fetchPage(url);
+export async function scrapeUrl(url: string, opts: { publicOnly?: boolean } = {}): Promise<{ draft: RecipeDraft; imageUrl: string | null }> {
+	const res = await fetchPage(url, opts);
 	if (!res.ok) throw new Error(`The site answered ${res.status}`);
 	return extractFromHtml(res.body.toString('utf8'), res.url);
 }
@@ -224,9 +254,9 @@ export function extractFromHtml(html: string, url: string): { draft: RecipeDraft
 		return { draft, imageUrl: fullUrl(imageUrlOf(best.image), url) ?? fullUrl(og('og:image'), url) };
 	}
 	// Microdata fallback (itemprop=recipeIngredient etc.)
-	const ingredients = root.querySelectorAll('[itemprop="recipeIngredient"], [itemprop="ingredients"]').map((n) => n.text.trim());
+	const ingredients = outermost(root.querySelectorAll('[itemprop="recipeIngredient"], [itemprop="ingredients"]')).map((n) => n.text.trim());
 	if (ingredients.length) {
-		const stepsText = root.querySelectorAll('[itemprop="recipeInstructions"]').map((n) => n.text.trim());
+		const stepsText = outermost(root.querySelectorAll('[itemprop="recipeInstructions"]')).map((n) => n.text.trim());
 		const draft = normalizeSchemaRecipe(
 			{
 				name: root.querySelector('[itemprop="name"]')?.text ?? og('og:title') ?? root.querySelector('title')?.text,

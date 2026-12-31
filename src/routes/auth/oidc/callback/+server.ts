@@ -1,12 +1,16 @@
+import { setSignInError } from '$lib/server/sign-in-error';
 import { error, redirect } from '@sveltejs/kit';
-import { accountFor, finishOidc, oidcConfig, SignInRefused } from '$lib/server/sso';
+import { accountFor, finishOidc, oidcConfig, SignInRefused, ssoSessionDays } from '$lib/server/sso';
 import { startSession } from '$lib/server/auth';
 import { translate } from '$lib/i18n/core';
 
 export const GET = async ({ url, cookies, locals }) => {
 	const c = oidcConfig();
 	if (!c) throw error(404, translate(locals.locale, 'Single sign-on isn’t set up on this server.'));
-	const back = (msg: string) => redirect(303, `/login?direct=1&error=${encodeURIComponent(msg)}`);
+	const back = (msg: string) => {
+		setSignInError(cookies, msg, url.protocol === 'https:');
+		return redirect(303, '/login?direct=1');
+	};
 	let saved: { state: string; nonce: string; verifier: string; next: string };
 	try {
 		saved = JSON.parse(cookies.get('lw_oidc') ?? '');
@@ -25,6 +29,6 @@ export const GET = async ({ url, cookies, locals }) => {
 		if (!(e instanceof SignInRefused)) console.error('oidc:', (e as Error).message);
 		throw back(e instanceof SignInRefused ? e.message : translate(locals.locale, 'Signing in with {provider} failed: {message}', { provider: c.providerName, message: (e as Error).message }));
 	}
-	startSession(userId, cookies, url.protocol === 'https:');
+	startSession(userId, cookies, url.protocol === 'https:', ssoSessionDays());
 	throw redirect(303, saved.next || '/');
 };

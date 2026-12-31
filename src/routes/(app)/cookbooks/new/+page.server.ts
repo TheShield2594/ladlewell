@@ -18,7 +18,7 @@ export const actions = {
 		const slug = saveCookbook({
 			name: String(f.get('name') ?? ''), description: String(f.get('description') ?? '').trim(), filter: readFilter(f),
 			householdId, public: f.get('public') === 'on'
-		});
+		}, locals.user!.householdId);
 		throw redirect(303, `/cookbooks/${slug}`);
 	}
 };

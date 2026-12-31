@@ -34,7 +34,7 @@ const stem = (s: string) => s.trim().toLowerCase().replace(/(?:es|s)$/, '');
 
 /** Every amount a yield mentions: "Makes 2 cups (480 ml)" → 2 cups and 480 ml. */
 function yieldAmounts(text: string): { quantity: number; unit: string | null; food: string | null }[] {
-	const plain = text.replace(/[()[\]]/g, ' | ');
+	const plain = text.slice(0, 500).replace(/[()[\]]/g, ' | ');
 	return [...plain.matchAll(/(?<![\d.,/⁄½⅓⅔¼¾⅛])(?:\d|[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])[\d\s.,/⁄½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]*/g)].flatMap((m) => {
 		// The parser reads a unit only when something follows it.
 		const p = normalizeIngredient(parseIngredient(`${plain.slice(m.index).split('|')[0]} .`));

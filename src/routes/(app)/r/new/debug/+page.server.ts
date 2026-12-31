@@ -3,13 +3,15 @@ import { extractFromHtml, fetchPage, findRecipeNodes, parseJsonLd } from '$lib/s
 import { translate } from '$lib/i18n/core';
 
 /** Scraper debug: show what a page offers (JSON-LD blocks, recipe nodes, microdata) and what Ladlewell makes of it. */
-export const load = async ({ url, locals }) => {
+export const load = async ({ url, locals, request }) => {
 	const target = url.searchParams.get('url')?.trim() ?? '';
-	if (!target) return { target, result: null };
+	const from = request.headers.get('sec-fetch-site');
+	// Only asked for from here: a link elsewhere puts the address in the box, and Check fetches it.
+	if (!target || from === 'cross-site' || from === 'same-site') return { target, result: null };
 	try {
 		const u = new URL(target);
 		if (!/^https?:$/.test(u.protocol)) throw new Error(translate(locals.locale, 'Only http and https links.'));
-		const res = await fetchPage(u.href);
+		const res = await fetchPage(u.href, { publicOnly: !locals.user?.isAdmin }); // it shows what's there, which is for admins to see of the server's own network
 		const html = res.body.toString('utf8');
 		const root = parseHtml(html, { blockTextElements: { script: true, style: false } });
 		const blocks = root.querySelectorAll('script[type="application/ld+json"]').map((s) => {

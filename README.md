@@ -58,7 +58,7 @@ docker run -d --name ladlewell --restart unless-stopped -p 3000:3000 \
   ghcr.io/theshield2594/ladlewell:latest
 ```
 
-Open http://localhost:3000 and create the first account. If you serve it from a different address, set `ORIGIN` in `docker-compose.yml` to that address. Set `TZ` to your own time zone, or "today" on the plan and the hour daily webhooks go out follow UTC. Data (a SQLite database and photos) lives in the `/data` volume. Photos are kept as you uploaded them; pages and PDFs use smaller versions, made the first time they're needed and kept in `/data/image-sizes`.
+Open http://localhost:3000 and create the first account. It asks for a setup code, so that nobody else can claim the server first: Ladlewell writes it to its log when it starts without accounts (`docker logs ladlewell`), and each start makes a new one. If you serve it from a different address, set `ORIGIN` in `docker-compose.yml` to that address. Set `TZ` to your own time zone, or "today" on the plan and the hour daily webhooks go out follow UTC. Data (a SQLite database and photos) lives in the `/data` volume. Photos are kept as you uploaded them; pages and PDFs use smaller versions, made the first time they're needed and kept in `/data/image-sizes`.
 
 The image has no npm, yarn or corepack in it, only Node and the app.
 
@@ -76,14 +76,15 @@ npm run check      # type-check
 | Env var | Default | |
 | --- | --- | --- |
 | `LADLEWELL_DATA` | `./data` | Where the database, photos and their smaller versions live |
-| `ORIGIN` | | Public URL, needed behind a proxy or on another host/port |
+| `ORIGIN` | | Public URL, needed behind a proxy or on another host/port, and for “Forgot password?” emails: without it none are sent, as the link’s address would be the visitor’s word |
 | `PORT` | `3000` | |
 | `TZ` | `UTC` in Docker | Your time zone, e.g. `America/New_York`: when "today" starts on the home page and the plan, and what time daily webhooks go out |
-| `BODY_SIZE_LIMIT` | `Infinity` in Docker | Max upload size for signed-in people, which large Mealie backups need. Requests from anyone not signed in are always capped at 1 MB |
+| `BODY_SIZE_LIMIT` | `Infinity` in Docker | Max upload size for signed-in people, which large Mealie backups need. Import takes up to 4 GB; other requests are capped at 250 MB, and at 1 MB for anyone not signed in |
+| `FRAME_ANCESTORS` | `'self'` | Other sites that may show Ladlewell in a frame, such as a dashboard: `'self' https://home.example.com` |
 | `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_VISION_MODEL` | | Optional AI provider, listed first in Settings → AI (more can be added there, each with its own headers, parameters and timeout) |
 | `YOUTUBE_API_KEY` | | Optional YouTube Data API key, for video imports when YouTube won't show its pages to your server |
 | `USDA_API_KEY` | `DEMO_KEY` | Key for **Look up nutrition** in Organize → Foods (free from api.data.gov; the demo key allows only a few lookups an hour) |
-| `LADLEWELL_BLOCK_PRIVATE_NETWORKS` | | Set to `true` to stop webhooks, recipe actions and downloads (web recipes, photos, the Mealie import) reaching home-network addresses (10.x, 192.168.x…). Localhost and loopback, link-local and cloud-metadata addresses are always refused (the server's own LAN address is a home-network address), except that the Mealie import may use localhost while this is off |
+| `LADLEWELL_BLOCK_PRIVATE_NETWORKS` | | Set to `true` to stop webhooks, recipe actions and downloads (web recipes, photos, the Mealie import) reaching home-network addresses (10.x, 192.168.x…). Localhost and loopback, link-local and cloud-metadata addresses are always refused (the server's own LAN address is a home-network address), except that an admin's Mealie import may use localhost while this is off. The Mealie import and the scraper debug page (both for members only) and links in video descriptions never reach home-network addresses |
 | `LADLEWELL_NO_SCHEDULER` | | Set to turn off scheduled backups, daily webhooks and the clearing of old trash, sign-ins and recipe versions (e.g. on a second instance) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY` (`starttls`, `tls` or `none`), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | | Outgoing email; overrides Settings → Site → Email |
 
@@ -101,15 +102,18 @@ These use the same names as Mealie's, so an existing Mealie setup can be copied 
 | `OIDC_USER_GROUP`, `OIDC_ADMIN_GROUP` | | Only let a group in / make a group admins |
 | `OIDC_GROUPS_CLAIM`, `OIDC_USER_CLAIM`, `OIDC_NAME_CLAIM` | `groups`, `email`, `name` | |
 | `OIDC_AUTO_REDIRECT` | `false` | Skip the sign-in page (add `?direct=1` to reach it) |
-| `OIDC_REQUIRES_EMAIL_VERIFICATION` | `true` | |
+| `OIDC_REQUIRES_EMAIL_VERIFICATION` | `true` | Match an existing account by email only when the provider says it checked the address (`email_verified`). Turn it off for a provider that leaves this out and doesn't let people choose their own address |
 | `OIDC_SCOPES_OVERRIDE` | `openid profile email` (+`groups`) | |
+| `SSO_SESSION_DAYS` | `14` | Days until someone who signed in with OIDC is sent to the provider again, which is when leaving a group there takes effect here. Their API tokens pause after as long, until they sign in there again |
 | `LDAP_AUTH_ENABLED`, `LDAP_SERVER_URL`, `LDAP_BASE_DN` | | e.g. `ldaps://ldap.example.com`, `ou=people,dc=example,dc=com` |
 | `LDAP_QUERY_BIND`, `LDAP_QUERY_PASSWORD` | | Account used to look people up |
 | `LDAP_USER_FILTER`, `LDAP_ADMIN_FILTER` | | e.g. `(memberOf=cn=ladlewell,ou=groups,dc=example,dc=com)` |
 | `LDAP_ID_ATTRIBUTE`, `LDAP_MAIL_ATTRIBUTE`, `LDAP_NAME_ATTRIBUTE` | `uid`, `mail`, `name` | |
 | `LDAP_ENABLE_STARTTLS`, `LDAP_TLS_INSECURE`, `LDAP_TLS_CACERTFILE` | | |
 
-Existing accounts are matched by email, so people keep their ratings and favorites when you switch them to single sign-on.
+People the directory no longer lets in are signed out within the hour. While a provider is set up, accounts linked to it sign in there and not with a password here (admins may do both). An LDAP or proxy account isn’t matched to an admin’s account by its email unless the provider says it’s an admin.
+
+Existing accounts are matched by email, so people keep their ratings and favorites when you switch them to single sign-on. From then on the account opens only that way: its password, API tokens and other sessions end, because nobody checked who first made it with that address. Admins keep their password, for when the provider is down.
 
 #### Reverse proxy sign-in
 
@@ -131,7 +135,7 @@ To upgrade, `docker compose pull && docker compose up -d`; the database is migra
 
 `/healthz` answers `ok` while the server and its database are up; the Docker image's health check uses it.
 
-Backups go to `/data/backups`. They hold the original photos, not the smaller versions, which are made again when needed. **Restore** in Settings → Backups is applied when Ladlewell next starts; with Docker's `restart: unless-stopped` the **Restart now** button does that for you. The backup is checked when you upload it and unpacked beside your data before anything is replaced, so there has to be room for both. One that can't be applied changes nothing: it's set aside as `/data/restore-failed.zip`, and Settings → Backups says why.
+Backups go to `/data/backups`. They hold the original photos, not the smaller versions, which are made again when needed. **Restore** in Settings → Backups is applied when Ladlewell next starts; with Docker's `restart: unless-stopped` the **Restart now** button does that for you. The backup is checked when you upload it and unpacked beside your data before anything is replaced, so there has to be room for both. After a restore everyone signs in again, and API tokens and invite links have to be made again. One that can't be applied changes nothing: it's set aside as `/data/restore-failed.zip`, and Settings → Backups says why.
 
 When a scheduled backup or another background job fails, the others still run, and Settings → Maintenance shows what went wrong until it works again.
 

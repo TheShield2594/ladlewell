@@ -36,10 +36,12 @@
 		</div>
 		<div class="row">
 			{#if data.results.total}<a class="btn sm" href="/cookbooks/{b.slug}/pdf" download data-sveltekit-reload><Icon name="download" size={16} /> {t('PDF')}</a>{/if}
-			<a class="btn sm" href="?edit"><Icon name="edit" size={16} /> {t('Edit')}</a>
-			<form method="POST" action="?/delete" use:enhance={({ cancel }) => { if (!confirm(t('Delete the “{name}” cookbook? The recipes stay.', { name: b.name }))) return cancel(); return async ({ result, update }) => (result.type === 'redirect' ? goto(result.location, { replaceState: true, invalidateAll: true }) : update()); }}>
-				<button class="btn sm ghost danger" aria-label={t('Delete cookbook')}><Icon name="trash" size={16} /></button>
-			</form>
+			{#if data.canChange}
+				<a class="btn sm" href="?edit"><Icon name="edit" size={16} /> {t('Edit')}</a>
+				<form method="POST" action="?/delete" use:enhance={({ cancel }) => { if (!confirm(t('Delete the “{name}” cookbook? The recipes stay.', { name: b.name }))) return cancel(); return async ({ result, update }) => (result.type === 'redirect' ? goto(result.location, { replaceState: true, invalidateAll: true }) : update()); }}>
+					<button class="btn sm ghost danger" aria-label={t('Delete cookbook')}><Icon name="trash" size={16} /></button>
+				</form>
+			{/if}
 		</div>
 	</div>
 
@@ -54,7 +56,7 @@
 		<h2 class="visually-hidden">{t('Recipes')}</h2>
 		<section class="grid">{#each data.results.items as r (r.id)}<RecipeCard {r} />{/each}</section>
 	{:else}
-		<p class="muted">{t('No recipes match yet.')} <a href="?edit">{t('Change what goes in')}</a>.</p>
+		<p class="muted">{t('No recipes match yet.')}{#if data.canChange} <a href="?edit">{t('Change what goes in')}</a>.{/if}</p>
 	{/if}
 </div>
 

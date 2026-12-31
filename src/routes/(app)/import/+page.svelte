@@ -66,6 +66,7 @@
 				<label class="field"><span>{t('Mealie address')}</span><input class="input" name="url" type="url" placeholder="https://mealie.home.lan" value={form?.url ?? ''} required /></label>
 				<label class="field"><span>{t('API token')}</span><input class="input" name="token" type="password" autocomplete="off" placeholder="eyJhbGciOi…" required /></label>
 			</div>
+			{#if !data.user?.isAdmin}<p class="small muted">{t('Only an admin can connect a Mealie on your home network. You can also import a file exported from it, below.')}</p>{/if}
 			{@render opts('api', true)}
 			{#if form?.mealieError}<p class="err" role="alert">{form.mealieError}</p>{/if}
 			<button class="btn solid" style="justify-self:start" disabled={busy === 'mealie'}>{busy === 'mealie' ? t('Connecting…') : t('Connect & import')}</button>

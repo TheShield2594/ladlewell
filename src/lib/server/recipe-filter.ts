@@ -19,6 +19,9 @@ export const NOT_TRASHED = 'r.deleted_at IS NULL';
 /** Whether household `col` keeps a separate library (see libraryVisible in households.ts). */
 export const SEPARATE_LIBRARY = (col: string) => `coalesce((SELECT json_extract(h.preferences, '$.separateLibrary') FROM households h WHERE h.id = ${col}), 0)`;
 
+/** Recipe `r` may be seen by the household in column `col`, for joins from what belongs to one (its plan, its lists). */
+export const VISIBLE_TO = (col: string) => `(r.household_id IS ${col} OR (NOT ${SEPARATE_LIBRARY(col)} AND NOT ${SEPARATE_LIBRARY('r.household_id')}))`;
+
 /** Recipes `r` that people in household `?` (given twice) may see: their own, and others' unless either side keeps a separate library. */
 const VISIBLE_RECIPE = `(r.household_id IS ? OR (NOT ${SEPARATE_LIBRARY('?')} AND NOT ${SEPARATE_LIBRARY('r.household_id')}))`;
 

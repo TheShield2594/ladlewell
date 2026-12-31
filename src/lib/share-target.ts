@@ -29,17 +29,20 @@ function firstWebAddress(s: string | null | undefined): string | null {
 }
 
 const PAIRS: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
+const OPENS: Record<string, true> = { '(': true, '[': true, '{': true };
 
 /**
  * A link found in prose without the sentence's closing punctuation. A closing bracket stays when the link
  * opened it ("…/recipe_(vegan)"), and goes when the sentence did ("(see https://…/recipe)").
  */
 export function trimLink(raw: string): string {
-	let s = raw;
-	for (;;) {
-		const last = s.at(-1) ?? '';
-		if (/[.,;:!?'’”"]/.test(last)) s = s.slice(0, -1);
-		else if (PAIRS[last] && s.split(PAIRS[last]).length <= s.split(last).length - 1) s = s.slice(0, -1);
-		else return s;
+	const count: Record<string, number> = {};
+	for (const c of raw) if (c in OPENS || c in PAIRS) count[c] = (count[c] ?? 0) + 1;
+	let end = raw.length;
+	for (; end; end--) {
+		const last = raw[end - 1];
+		if (last in PAIRS && (count[PAIRS[last]] ?? 0) < count[last]) count[last]--;
+		else if (!/[.,;:!?'’”"]/.test(last)) break;
 	}
+	return raw.slice(0, end);
 }

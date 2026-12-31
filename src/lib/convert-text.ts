@@ -88,7 +88,7 @@ export function convertText(text: string, to: UnitSystem): string {
 		if (besides(sized, at, whole.length, other)) return whole;
 		const unit = unitName(raw);
 		// The last side of a size left as written above.
-		if ((unit === 'in' || unit === 'cm') && /[\d½⅓⅔¼¾⅛⅜⅝⅞](?:\s*[x×]\s*|\s+by\s+|-by-)$/i.test(sized.slice(0, at))) return whole;
+		if ((unit === 'in' || unit === 'cm') && /[\d½⅓⅔¼¾⅛⅜⅝⅞](?:\s*[x×]\s*|\s+by\s+|-by-)$/i.test(sized.slice(Math.max(0, at - 24), at))) return whole;
 		const x = convertOne(read(a), unit, to);
 		if (!x) return whole;
 		const y = b ? convertOne(read(b), unit, to) : null;

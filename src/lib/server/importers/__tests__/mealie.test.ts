@@ -170,6 +170,20 @@ describe('Mealie live API', () => {
 		await expect(mealieApi({ baseUrl: 'http://169.254.169.254', token: 'tok' })).rejects.toThrow(/won’t send requests/);
 	});
 
+	it('takes only a front page for an address, and this machine only when allowed', async () => {
+		for (const baseUrl of ['http://m.test/x?y=', 'http://m.test/x#']) await expect(mealieApi({ baseUrl, token: 'tok' })).rejects.toThrow('front page');
+		await expect(mealieApi({ baseUrl: 'http://127.0.0.1:9', token: 'tok' })).rejects.toThrow(/won’t send requests/);
+		await expect(mealieApi({ baseUrl: 'http://127.0.0.1:9', token: 'tok', loopback: true })).rejects.toThrow(/ECONNREFUSED/);
+	});
+
+	it('stops when there’s no end to it', async () => {
+		const page = JSON.stringify({ items: Array.from({ length: 100_000 }, () => 0), total_pages: 1e9 });
+		let asked = 0;
+		const fetchImpl = (async () => (asked++, new Response(page))) as unknown as typeof fetch;
+		await expect(mealieApi({ baseUrl: 'https://m.test', token: 'tok', fetchImpl })).rejects.toThrow('more than');
+		expect(asked).toBeLessThan(12);
+	});
+
 	it('gives a clear error for a bad token', async () => {
 		const fetchImpl = (async () => new Response('', { status: 401 })) as unknown as typeof fetch;
 		await expect(mealieApi({ baseUrl: 'https://m.test', token: 'tok', fetchImpl })).rejects.toThrow(/API token/);

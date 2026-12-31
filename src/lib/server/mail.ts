@@ -25,14 +25,20 @@ export function mailConfig(): MailConfig | null {
 		host,
 		port,
 		security: ['tls', 'starttls', 'none'].includes(security) ? security : 'starttls',
-		user: env.SMTP_USER ?? saved.user ?? '',
-		password: env.SMTP_PASSWORD ?? saved.password ?? '',
+		// A sign-in goes only to the host it was set with: the environment's to the environment's, a saved one to the saved.
+		user: env.SMTP_HOST ? (env.SMTP_USER ?? '') : (saved.user ?? ''),
+		password: env.SMTP_HOST ? (env.SMTP_PASSWORD ?? '') : (saved.password ?? ''),
 		from: env.SMTP_FROM || saved.from || `Ladlewell <ladlewell@${host}>`
 	};
 }
 
 export const mailFromEnv = () => !!process.env.SMTP_HOST;
 export const mailReady = () => mailConfig() !== null;
+/**
+ * Whether reset links can be mailed to people who aren't signed in. The link has to start with this server's address,
+ * and without ORIGIN that would be whatever address the request, which anyone can send, says.
+ */
+export const resetMailReady = () => mailReady() && (!!process.env.ORIGIN || process.env.NODE_ENV !== 'production');
 
 export interface Message {
 	to: string;
@@ -40,7 +46,14 @@ export interface Message {
 	text: string;
 }
 
-const address = (s: string) => /<([^>]+)>/.exec(s)?.[1] ?? s.trim();
+const address = (s: string) => /<([^<>]+)>/.exec(s)?.[1] ?? s.trim();
+/** The address for a mail command, which a line break or bracket inside it could turn into several commands. */
+function envelope(s: string): string {
+	const a = address(s);
+	// eslint-disable-next-line no-control-regex
+	if (!a || a.length > 320 || /[\s<>\u0000-\u001f\u007f]/.test(a)) throw new Error('That isn’t an email address.');
+	return a;
+}
 const clean = (s: string) => s.replace(/[\r\n]+/g, ' ');
 /** RFC 2047 encode a header value when it isn't plain ASCII. */
 const header = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? clean(s) : `=?UTF-8?B?${Buffer.from(clean(s)).toString('base64')}?=`);
@@ -67,6 +80,7 @@ export function buildMessage(cfg: MailConfig, m: Message) {
 /** A small SMTP conversation: EHLO, optional STARTTLS, AUTH PLAIN/LOGIN, one message. */
 export async function sendMail(m: Message, cfg = mailConfig()): Promise<void> {
 	if (!cfg) throw new Error('Email isn’t set up.');
+	const [from, to] = [envelope(cfg.from), envelope(m.to)];
 	let socket: net.Socket = cfg.security === 'tls' ? tls.connect({ host: cfg.host, port: cfg.port, servername: net.isIP(cfg.host) ? undefined : cfg.host }) : net.connect({ host: cfg.host, port: cfg.port });
 	socket.setTimeout(20_000);
 
@@ -134,6 +148,8 @@ export async function sendMail(m: Message, cfg = mailConfig()): Promise<void> {
 		if (cfg.security === 'starttls') {
 			if (!/^STARTTLS/im.test(ehlo.text)) throw new Error('The mail server doesn’t offer STARTTLS. Pick another security setting.');
 			await ask('STARTTLS', [220]);
+			// Anything already here came unencrypted, from who knows whom.
+			if (buffer || lines.length || replies.length) throw new Error('The mail server sent more than it should before encryption started.');
 			socket.removeAllListeners('data');
 			socket = await new Promise<tls.TLSSocket>((res, rej) => {
 				const t = tls.connect({ socket, servername: net.isIP(cfg.host) ? undefined : cfg.host }, () => res(t));
@@ -153,8 +169,8 @@ export async function sendMail(m: Message, cfg = mailConfig()): Promise<void> {
 				await ask(Buffer.from(cfg.password).toString('base64'), [235], 'the password');
 			}
 		}
-		await ask(`MAIL FROM:<${address(cfg.from)}>`, [250], 'the sender');
-		await ask(`RCPT TO:<${address(m.to)}>`, [250, 251], 'the recipient');
+		await ask(`MAIL FROM:<${from}>`, [250], 'the sender');
+		await ask(`RCPT TO:<${to}>`, [250, 251], 'the recipient');
 		await ask('DATA', [354]);
 		socket.write(buildMessage(cfg, m) + '.\r\n');
 		await expect([250], 'the message');

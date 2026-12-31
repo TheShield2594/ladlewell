@@ -252,7 +252,7 @@ export async function recipeFromVideo(url: string, info: VideoInfo, deps: VideoD
 	if (fromText) return done({ ...fromText, name: cleanTitle(info.title) });
 	for (const link of recipeLinks(info.description).slice(0, 3)) {
 		try {
-			const page = await deps.scrape(link);
+			const page = await deps.scrape(link, { publicOnly: true }); // whoever made the video wrote it, not the person importing
 			if (page.draft.ingredients.length) {
 				const extras = { ...(page.draft.extras ?? {}), 'Written recipe': link };
 				return done({ ...page.draft, extras }, info.thumbnail ?? page.imageUrl);
@@ -273,12 +273,12 @@ export async function recipeFromVideo(url: string, info: VideoInfo, deps: VideoD
 }
 
 /** Import a recipe from a video link. */
-export async function importVideo(url: string): Promise<{ draft: RecipeDraft; imageUrl: string | null }> {
+export async function importVideo(url: string, ai = recipeFromText): Promise<{ draft: RecipeDraft; imageUrl: string | null }> {
 	const src = videoSource(url);
 	if (!src) throw new Error('Not a video link');
 	const info = src.platform === 'youtube' ? await youtube(url, src.id) : src.platform === 'tiktok' ? await tiktok(url) : await instagram(url);
-	return recipeFromVideo(url, info, { scrape: scrapeUrl, ai: aiEnabled() ? recipeFromText : null });
+	return recipeFromVideo(url, info, { scrape: scrapeUrl, ai: aiEnabled() ? ai : null });
 }
 
-/** Import from any link: a video, or a recipe page. */
-export const importFromUrl = (url: string) => (videoSource(url) ? importVideo(url) : scrapeUrl(url));
+/** Import from any link: a video (read by `ai`, if it comes to that), or a recipe page. */
+export const importFromUrl = (url: string, ai?: (text: string) => Promise<RecipeDraft>) => (videoSource(url) ? importVideo(url, ai) : scrapeUrl(url));

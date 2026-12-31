@@ -98,7 +98,19 @@ describe('OIDC', () => {
 		const c = sso.oidcConfig()!;
 		nextClaims = claims('n1');
 		const who = await sso.finishOidc(c, 'good-code', 'http://app/cb', 'verifier', 'n1');
-		expect(who).toEqual({ provider: 'oidc', subject: 'user-1', email: 'sam@x.test', name: 'Sam', admin: true, username: null });
+		expect(who).toEqual({ provider: 'oidc', subject: 'user-1', issuer: base, email: 'sam@x.test', emailIs: 'unproven', name: 'Sam', admin: true, username: null });
+		// Whether the email is surely theirs: only when the provider says it checked it, or the server doesn't ask.
+		const emailIs = async (more: Record<string, unknown>, config = c) => {
+			nextClaims = claims('n1', more);
+			return (await sso.finishOidc(config, 'good-code', 'http://app/cb', 'verifier', 'n1')).emailIs;
+		};
+		expect(await emailIs({ email_verified: true })).toBe('proven');
+		expect(await emailIs({ email_verified: 'true' })).toBe('proven');
+		expect(await emailIs({ email: undefined, preferred_username: 'boss@x.test', email_verified: true })).toBe('unproven');
+		expect(await emailIs({}, { ...c, requireVerifiedEmail: false })).toBe('assumed');
+		await expect(emailIs({ email_verified: 'false' })).rejects.toThrow('Verify your email');
+		nextClaims = claims('n1');
+		await sso.finishOidc(c, 'good-code', 'http://app/cb', 'verifier', 'n1');
 		expect(lastTokenRequest!.body.get('code_verifier')).toBe('verifier');
 		expect(lastTokenRequest!.auth).toBe('Basic ' + Buffer.from('ladlewell:s3cret').toString('base64'));
 	});
@@ -152,7 +164,7 @@ describe('LDAP', () => {
 	it('binds as the person and checks the admin filter', async () => {
 		ldapLog.length = 0;
 		const who = await sso.ldapSignIn(cfg, 'sam', 'pw');
-		expect(who).toEqual({ provider: 'ldap', subject: 'sam', email: 'sam@x.test', name: 'Sam Ladle', admin: true, username: 'sam' });
+		expect(who).toEqual({ provider: 'ldap', subject: 'sam', email: 'sam@x.test', emailIs: 'assumed', name: 'Sam Ladle', admin: true, username: 'sam' });
 		expect(ldapLog).toContain('bind uid=sam,ou=people,dc=x');
 		expect(ldapLog.find((l) => l.startsWith('search dc=x'))).toBe('search dc=x (&(|(uid=sam)(mail=sam))(objectClass=person))');
 	});

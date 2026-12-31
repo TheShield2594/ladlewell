@@ -5,6 +5,7 @@ import { currency } from '$lib/server/costing';
 import { LookupError, lookupNutrition } from '$lib/server/nutrition-lookup';
 import { builtinAisles, deleteFoodRecord, foodRecord, deleteLabel, deleteUnitRecord, labels, renameLabel, saveFood, saveLabel, saveUnit } from '$lib/server/foods';
 import { SEED_LANGUAGES, seedDefaults } from '$lib/server/seed';
+import { mayEditRecords, reachOf } from '$lib/server/households';
 import { localT } from '$lib/i18n/core';
 import { form } from '$lib/server/form';
 
@@ -12,7 +13,7 @@ import type { Permission } from '$lib/server/auth';
 import { refused } from '$lib/server/guards';
 
 /** Categories, tags and tools need "organize"; foods, units and aisles need "manage" (data management). */
-const denied = (locals: App.Locals, need: Permission) => (locals.user!.can[need] ? null : refused(locals));
+const denied = (locals: App.Locals, need: Permission) => ((need === 'manage' ? mayEditRecords(locals.user!) : locals.user!.can[need]) ? null : refused(locals));
 
 const TABS = ['categories', 'tags', 'tools', 'foods', 'units', 'aisles'] as const;
 const KIND: Record<string, TermKind> = { categories: 'category', tags: 'tag', tools: 'tool' };
@@ -20,19 +21,20 @@ const KIND: Record<string, TermKind> = { categories: 'category', tags: 'tag', to
 export const load = ({ url, locals }) => {
 	const tab = (TABS as readonly string[]).includes(url.searchParams.get('tab') ?? '') ? url.searchParams.get('tab')! : 'categories';
 	const q = url.searchParams.get('q') ?? '';
-	const found = tab === 'foods' ? foods({ q, page: Number(url.searchParams.get('page')) }) : null;
+	const reach = reachOf(locals.user!);
+	const found = tab === 'foods' ? foods({ q, reach, page: Number(url.searchParams.get('page')) }) : null;
 	return {
 		tab,
 		q,
-		terms: KIND[tab] ? termsWithCounts(KIND[tab]) : [],
+		terms: KIND[tab] ? termsWithCounts(KIND[tab], reach) : [],
 		foods: found?.items ?? [],
 		page: found?.page ?? 1,
 		pages: found?.pages ?? 1,
-		units: tab === 'units' ? units() : [],
+		units: tab === 'units' ? units(reach) : [],
 		labels: labels(),
-		aisles: [...new Set([...builtinAisles(), ...aisleNames()])],
+		aisles: [...new Set([...builtinAisles(), ...aisleNames(reach)])],
 		seedLanguages: SEED_LANGUAGES,
-		allowed: KIND[tab] ? locals.user!.can.organize : locals.user!.can.manage,
+		allowed: KIND[tab] ? locals.user!.can.organize : mayEditRecords(locals.user!),
 		locale: locals.locale ?? 'en',
 		currency: currency()
 	};
@@ -43,7 +45,7 @@ export const actions = {
 		const no = denied(locals, 'organize');
 		if (no) return no;
 		const f = await form(request);
-		renameTerm(f.text('id'), f.text('name'));
+		renameTerm(f.text('id'), f.text('name'), reachOf(locals.user!));
 	},
 	mergeTerm: async ({ request, locals }) => {
 		const no = denied(locals, 'organize');
@@ -52,13 +54,13 @@ export const actions = {
 		const t = localT(locals);
 		const into = f.text('into');
 		if (!into) return fail(400, { error: t('Pick what to merge into.') });
-		mergeTerms(f.text('id'), into);
+		mergeTerms(f.text('id'), into, reachOf(locals.user!));
 		return { done: t('Merged.') };
 	},
 	deleteTerm: async ({ request, locals }) => {
 		const no = denied(locals, 'organize');
 		if (no) return no;
-		deleteTerm((await form(request)).text('id'));
+		deleteTerm((await form(request)).text('id'), reachOf(locals.user!));
 	},
 	renameText: async ({ request, locals }) => {
 		const no = denied(locals, 'manage');
@@ -69,14 +71,14 @@ export const actions = {
 		const from = f.text('from');
 		const to = f.text('to');
 		if (from === to) return;
-		const n = renameText(column, from, to);
+		const n = renameText(column, from, to, reachOf(locals.user!));
 		return { done: n === 1 ? t('Changed {n} place.', { n }) : t('Changed {n} places.', { n }) };
 	},
 	aisle: async ({ request, locals }) => {
 		const no = denied(locals, 'manage');
 		if (no) return no;
 		const f = await form(request);
-		setAisle(f.text('food'), f.text('aisle'));
+		setAisle(f.text('food'), f.text('aisle'), reachOf(locals.user!));
 	},
 	food: async ({ request, locals }) => {
 		const no = denied(locals, 'manage');
@@ -132,10 +134,10 @@ export const actions = {
 		const f = await form(request);
 		const from = f.text('from');
 		const name = f.trimmed('name');
-		if (from && name && from !== name) renameLabel(from, name);
+		if (from && name && from !== name) renameLabel(from, name, reachOf(locals.user!));
 		saveLabel(name || from, f.text('color') || null);
 	},
-	deleteLabel: async ({ request, locals }) => denied(locals, 'manage') ?? deleteLabel((await form(request)).text('name')),
+	deleteLabel: async ({ request, locals }) => denied(locals, 'manage') ?? deleteLabel((await form(request)).text('name'), reachOf(locals.user!)),
 	seed: async ({ request, locals }) => {
 		const no = denied(locals, 'manage');
 		if (no) return no;

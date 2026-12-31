@@ -8,6 +8,7 @@
  */
 import { all, get, run, tx } from './db';
 import { jsonList } from './json';
+import { within, type Reach } from './households';
 import type { Ingredient, IngredientMeta } from '$lib/types';
 import { convertTo, convertible, converterUnit, singularUnit } from '$lib/format';
 import { ALLERGENS, isAllergen, isDiet, type Allergen, type Diet } from '$lib/diet';
@@ -255,7 +256,13 @@ export const EMPTY_FOOD: Omit<FoodRecord, 'name'> = {
 const splitList = (v: unknown) =>
 	[...new Set(String(v ?? '').split(/[;\n]/).map(clean).filter(Boolean))].slice(0, 50);
 
-export function saveFood(name: string, patch: Partial<Omit<FoodRecord, 'name'>> | Record<string, unknown>) {
+/** Lists within reach (see households.ts), as SQL for shopping_items. */
+function itemsWithin(reach: Reach) {
+	const w = within(reach, 'household_id');
+	return reach ? { sql: `list_id IN (SELECT id FROM shopping_lists WHERE ${w.sql})`, params: w.params } : w;
+}
+
+export function saveFood(name: string, patch: Partial<Omit<FoodRecord, 'name'>> | Record<string, unknown>, reach: Reach = null) {
 	const n = clean(name);
 	if (!n) return;
 	const cur = get<FoodRow>('SELECT * FROM foods WHERE name = ?', n);
@@ -294,8 +301,9 @@ export function saveFood(name: string, patch: Partial<Omit<FoodRecord, 'name'>> 
 	// Open list items for this food, however they're spelled, move with it.
 	if ('label' in p) {
 		const k = foodKey(cur?.name ?? n);
+		const w = itemsWithin(reach);
 		tx(() => {
-			for (const it of all<{ id: string; food: string }>('SELECT id, food FROM shopping_items WHERE checked = 0 AND food IS NOT NULL'))
+			for (const it of all<{ id: string; food: string }>(`SELECT id, food FROM shopping_items WHERE checked = 0 AND food IS NOT NULL AND ${w.sql}`, ...w.params))
 				if (foodKey(it.food) === k) run('UPDATE shopping_items SET aisle = ? WHERE id = ?', next.label, it.id);
 		});
 	}
@@ -323,13 +331,13 @@ export function saveUnit(name: string, patch: Record<string, unknown>) {
 /** A row of foods or units, whichever table renameRecord copies: every column is text or an integer. */
 type RecordRow = Record<string, string | number | null>;
 
-/** Move a food or unit record along with a rename (merging into an existing record keeps that one). */
-export function renameRecord(table: 'foods' | 'units', from: string, to: string | null) {
+/** Move a food or unit record along with a rename (merging into an existing record keeps that one). With `stays` it's copied instead. */
+export function renameRecord(table: 'foods' | 'units', from: string, to: string | null, stays = false) {
 	const old = get<RecordRow>(`SELECT * FROM ${table} WHERE name = ?`, from);
 	// Without a record there's still a new name to read allergens from.
 	const names = table === 'foods' ? [from, to, ...(old ? namesOf(toFood(old as FoodRow)) : [])] : undefined;
 	if (!old) return invalidate(names);
-	run(`DELETE FROM ${table} WHERE name = ?`, from);
+	if (!stays) run(`DELETE FROM ${table} WHERE name = ?`, from);
 	if (to && !get(`SELECT 1 FROM ${table} WHERE name = ?`, to)) {
 		const cols = Object.keys(old);
 		run(`INSERT INTO ${table} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`, ...cols.map((c) => (c === 'name' ? to : old[c])));
@@ -358,7 +366,7 @@ export const builtinAisle = (name: string) => get<{ name: string }>('SELECT name
 export const builtinAisles = () => BUILTIN_AISLES.map(builtinAisle);
 
 /** Rename a label everywhere: foods, list items and each list's store order. Renaming onto another merges them. */
-export function renameLabel(from: string, to: string) {
+export function renameLabel(from: string, to: string, reach: Reach = null) {
 	const n = clean(to);
 	if (!n || n === from) return;
 	tx(() => {
@@ -366,8 +374,9 @@ export function renameLabel(from: string, to: string) {
 		run('DELETE FROM labels WHERE name = ?', from);
 		run('INSERT INTO labels (name, color) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET color = coalesce(labels.color, excluded.color)', n, old?.color ?? null);
 		run('UPDATE foods SET label = ? WHERE label = ? COLLATE NOCASE', n, from);
-		run('UPDATE shopping_items SET aisle = ? WHERE aisle = ? COLLATE NOCASE', n, from);
-		reorderLabels((o) => o.map((x) => (key(x) === key(from) ? n : x)));
+		const items = itemsWithin(reach);
+		run(`UPDATE shopping_items SET aisle = ? WHERE aisle = ? COLLATE NOCASE AND ${items.sql}`, n, from, ...items.params);
+		reorderLabels((o) => o.map((x) => (key(x) === key(from) ? n : x)), reach);
 		run('UPDATE builtin_aisles SET name = ? WHERE name = ? COLLATE NOCASE', n, from);
 		const builtin = BUILTIN_AISLES.find((b) => key(b) === key(from));
 		if (builtin) run('INSERT OR IGNORE INTO builtin_aisles (builtin, name) VALUES (?, ?)', builtin, n);
@@ -376,27 +385,33 @@ export function renameLabel(from: string, to: string) {
 	invalidate([]);
 }
 
-export function deleteLabel(name: string) {
+export function deleteLabel(name: string, reach: Reach = null) {
 	tx(() => {
 		run('DELETE FROM labels WHERE name = ?', name);
 		run('UPDATE foods SET label = NULL WHERE label = ? COLLATE NOCASE', name);
-		run('UPDATE shopping_items SET aisle = NULL WHERE aisle = ? COLLATE NOCASE', name);
-		reorderLabels((o) => o.filter((x) => key(x) !== key(name)));
+		const items = itemsWithin(reach);
+		run(`UPDATE shopping_items SET aisle = NULL WHERE aisle = ? COLLATE NOCASE AND ${items.sql}`, name, ...items.params);
+		reorderLabels((o) => o.filter((x) => key(x) !== key(name)), reach);
 		run('DELETE FROM builtin_aisles WHERE name = ? COLLATE NOCASE', name);
 	});
 	invalidate([]);
 }
 
-function reorderLabels(fn: (order: string[]) => string[]) {
-	for (const l of all<{ id: string; label_order: string }>("SELECT id, label_order FROM shopping_lists WHERE label_order != '[]'")) {
+function reorderLabels(fn: (order: string[]) => string[], reach: Reach) {
+	const w = within(reach, 'household_id');
+	for (const l of all<{ id: string; label_order: string }>(`SELECT id, label_order FROM shopping_lists WHERE label_order != '[]' AND ${w.sql}`, ...w.params)) {
 		const next = [...new Set(fn(jsonList(l.label_order, { trim: true })))];
 		run('UPDATE shopping_lists SET label_order = ? WHERE id = ?', JSON.stringify(next), l.id);
 	}
 }
 
-/** Keep a food's substitutes from an import when the food has none yet. */
-export function importFoodSubstitutes(food: string, subs: string[]) {
-	const f = foodRecord(food);
-	if (f?.substitutes.length || !subs.length) return;
-	saveFood(f?.name ?? food, { substitutes: subs });
+/** Keep foods' substitutes from an import, for the foods that have none yet. All are looked up before any is saved: each save has the lookup made anew. */
+export function importFoodSubstitutes(found: [food: string, substitutes: string[]][]) {
+	const wanted = new Map<string, { name: string; substitutes: string[] }>();
+	for (const [food, substitutes] of found) {
+		const f = foodRecord(food);
+		const name = f?.name ?? food;
+		if (!f?.substitutes.length && substitutes.length && !wanted.has(key(name))) wanted.set(key(name), { name, substitutes });
+	}
+	for (const { name, substitutes } of wanted.values()) saveFood(name, { substitutes });
 }

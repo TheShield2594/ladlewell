@@ -197,6 +197,9 @@ export function failInterruptedImports() {
 	}
 }
 
+/** Whether someone has as many imports running as they may; another waits until one is done. */
+export const importsFull = (userId: string) => (get<{ n: number }>("SELECT count(*) AS n FROM imports WHERE status = 'running' AND created_by = ?", userId)?.n ?? 0) >= 2;
+
 export function startImport(open: () => Promise<ImportBundle> | ImportBundle, sourceHint: string, userId: string, options: ImportOptions): string {
 	const id = uid();
 	run('INSERT INTO imports (id, source, created_by) VALUES (?, ?, ?)', id, sourceHint, userId);
@@ -207,7 +210,7 @@ export function startImport(open: () => Promise<ImportBundle> | ImportBundle, so
 			run('UPDATE imports SET source = ? WHERE id = ?', bundle.source, id);
 			await applyBundle(id, bundle, userId, options, p);
 			save(id, p, p.failed && !p.created && !p.updated ? 'failed' : 'done');
-			emit('import.finished', { source: bundle.source, ...p });
+			emit('import.finished', { source: bundle.source, ...p }, householdOf(userId) ?? undefined);
 		} catch (e) {
 			log(id, `✕ ${(e as Error).message}`);
 			save(id, p, 'failed');
@@ -226,6 +229,12 @@ async function resolveImage(img: ImportedRecipe['image']): Promise<Uint8Array | 
 function sqlTime(at: string | null): string | null {
 	const d = at ? new Date(at) : null;
 	return d && !isNaN(d.getTime()) ? d.toISOString().replace('T', ' ').slice(0, 19) : null;
+}
+
+/** A rating as people here give them: half stars from 0.5 to 5. */
+function starsOf(v: unknown): number | undefined {
+	const n = Number(v);
+	return n > 0 ? Math.min(5, Math.max(0.5, Math.round(n * 2) / 2)) : undefined;
 }
 
 export interface PersistContext {
@@ -311,7 +320,8 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 			const { id } = saveRecipe(draft, { id: updating ? existing.id : undefined, userId: ctx.userId, importSource: ctx.source, externalId: item.externalId, slug: item.slug });
 			// Its own export doesn't change which app a recipe came from, or its id there.
 			if (updating && !existing.own) run('UPDATE recipes SET external_id = ? WHERE id = ?', item.externalId, id);
-			if (item.rating || item.favorite) setUserRecipe(ctx.userId, id, { rating: item.rating || undefined, favorite: item.favorite || undefined });
+			const rating = starsOf(item.rating);
+			if (rating || item.favorite) setUserRecipe(ctx.userId, id, { rating, favorite: item.favorite || undefined });
 			if (item.journal?.length) {
 				// Only what this person's earlier import brought is replaced; what people wrote here stays.
 				// Ladlewell's own entries have ids to know them by, so none need replacing.
@@ -325,8 +335,8 @@ export async function persistImportedRecipe(item: ImportedRecipe, ctx: PersistCo
 					if (updating && get('SELECT 1 FROM journal WHERE recipe_id = ? AND user_id IS ? AND kind = ? AND subject = ? AND body = ? AND at = coalesce(?, at)', id, author, j.kind, j.subject, j.body, at)) continue;
 					const image = j.image ? storeImage(id, j.image) : null;
 					files.images.push(image);
-					run("INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, image, at, imported) VALUES (?,?,?,?,?,?,?, coalesce(?, datetime('now')), 1)",
-						j.id && !taken ? j.id : uid(), id, author, j.kind, j.subject, j.body, image, at);
+					run("INSERT INTO journal (id, recipe_id, user_id, kind, subject, body, image, at, imported, imported_by) VALUES (?,?,?,?,?,?,?, coalesce(?, datetime('now')), 1, ?)",
+						j.id && !taken ? j.id : uid(), id, author, j.kind, j.subject, j.body, image, at, ctx.userId);
 				}
 			}
 			const attached = all<{ name: string; size: number; file: string }>('SELECT name, size, file FROM recipe_assets WHERE recipe_id = ?', id);
@@ -531,11 +541,17 @@ function pair<K, H extends K, T extends K>(here: H[], items: T[], ...keys: ((x: 
 const pantryKey = (i: { food: string; unit: string | null }) => JSON.stringify([foodKey(i.food), unitKey(i.unit)]);
 const listKey = (i: { food: string | null; unit: string | null; note: string | null }) => JSON.stringify([i.food ? foodKey(i.food) : '', unitKey(i.unit), (i.note ?? '').trim().toLowerCase()]);
 
+/** As many lists or cookbooks as one import brings. */
+const MAX_BOOKS = 500;
+
 /**
  * Add lists to a household's. One of the same name gets the items it doesn't have, so an import can be run again.
  * Several of one name become one, or with `apart` go to as many here, in order. Returns how many items were added.
  */
-function importLists(householdId: string, lists: ImportedShoppingList[], apart: boolean): { added: number; skipped: number } {
+function importLists(householdId: string, found: ImportedShoppingList[], apart: boolean): { added: number; skipped: number } {
+	const lists = found.slice(0, MAX_BOOKS);
+	const kept = Map.groupBy(all<{ id: string; name: string }>('SELECT id, name FROM shopping_lists WHERE household_id = ? ORDER BY created_at, rowid', householdId), (l) => l.name);
+	const ids = (name: string) => (kept.get(name) ?? []).map((l) => l.id);
 	const named = Map.groupBy(lists, (l) => l.name);
 	const here = new Map<ImportedShoppingList, { id: string; has: (key: string) => boolean }>();
 	let [added, skipped] = [0, 0];
@@ -547,7 +563,7 @@ function importLists(householdId: string, lists: ImportedShoppingList[], apart: 
 			// Earlier versions put a second import in a list of its own, called "… (imported)". Lists kept apart go by their
 			// own name only, so they're found in the same order next time.
 			const several = apart && alike.length > 1;
-			const found = all<{ id: string }>('SELECT id FROM shopping_lists WHERE household_id = ? AND name IN (?, ?) ORDER BY name = ? DESC, created_at, rowid', householdId, l.name, several ? l.name : `${l.name} (imported)`, l.name).map((r) => r.id);
+			const found = [...ids(l.name), ...(several ? [] : ids(`${l.name} (imported)`))];
 			const n = alike.indexOf(as);
 			const same = several ? found.slice(n, n + 1) : found;
 			const items = same.flatMap((id) => all<{ food: string | null; unit: string | null; note: string | null }>('SELECT food, unit, note FROM shopping_items WHERE list_id = ?', id));
@@ -574,7 +590,8 @@ function importLists(householdId: string, lists: ImportedShoppingList[], apart: 
  * Add cookbooks the household doesn't have yet, going by name (and filter, where several share one); returns how many. A shared one is shared here too, unless
  * the household keeps its own library. None is put on the public pages: that's for someone here to decide.
  */
-function importCookbooks(householdId: string, books: ImportedCookbook[]): number {
+function importCookbooks(householdId: string, found: ImportedCookbook[]): number {
+	const books = found.slice(0, MAX_BOOKS);
 	type Named = { name: string; filter: CookbookFilter };
 	const name = (c: Named) => c.name.trim().toLowerCase();
 	const known = pair(cookbooks({ isAdmin: false, householdId }), books, (c: Named) => JSON.stringify([name(c), cleanFilter(c.filter)]), name);
@@ -582,7 +599,7 @@ function importCookbooks(householdId: string, books: ImportedCookbook[]): number
 	let n = 0;
 	for (const [i, c] of books.entries()) {
 		if (known[i]) continue;
-		saveCookbook({ name: c.name, description: c.description, filter: c.filter, householdId: c.shared && !own ? null : householdId });
+		saveCookbook({ name: c.name, description: c.description, filter: c.filter, householdId: c.shared && !own ? null : householdId }, householdId);
 		n++;
 	}
 	return n;

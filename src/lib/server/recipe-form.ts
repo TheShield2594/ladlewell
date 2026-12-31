@@ -5,6 +5,7 @@ import { get } from './db';
 import { fetchImage } from './images';
 import { emitRecipe, recipeOwner } from './webhooks';
 import { translate } from '$lib/i18n/core';
+import { recipeTooLong } from '$lib/limits';
 
 export async function handleRecipeForm(request: Request, opts: { id?: string; userId: string; locale?: string | null }) {
 	const f = await request.formData();
@@ -15,6 +16,7 @@ export async function handleRecipeForm(request: Request, opts: { id?: string; us
 		return fail(400, { error: translate(opts.locale, 'Something went wrong reading the form. Try again.') });
 	}
 	if (!draft.name?.trim()) return fail(400, { error: translate(opts.locale, 'Give the recipe a name.') });
+	if (recipeTooLong(draft)) return fail(413, { error: translate(opts.locale, 'That’s too long to be one recipe.') });
 	// The editor says which version it started from. If that isn't the latest, someone else (or another tab) saved in
 	// between: say so, with the version there is now, and a second save that names that one goes through.
 	const from = f.get('updatedAt');

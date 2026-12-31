@@ -13,7 +13,7 @@ export const POST = async ({ params, request, locals }) => {
 	if (!id) throw error(recipe ? 404 : 400, recipe ? 'Recipe not found' : 'recipe is required');
 	const scale = numberField(b, 'scale', (n) => n > 0, 'more than 0') ?? 1;
 	const made = b.readyMade ?? [];
-	if (!Array.isArray(made)) throw error(400, 'readyMade is a list of recipe slugs');
-	const readyMade = made.flatMap((s) => findRecipeId(String(s), hid) ?? []);
+	if (!Array.isArray(made) || made.length > 500) throw error(400, 'readyMade is a list of at most 500 recipe slugs');
+	const readyMade = [...new Set(made.map(String))].flatMap((s) => findRecipeId(s, hid) ?? []);
 	return json({ items: addRecipeToList(params.id, id, scale, { skipPantry: flagField(b, 'skipPantry'), readyMade }) });
 };

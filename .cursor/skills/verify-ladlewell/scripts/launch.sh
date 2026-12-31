@@ -53,11 +53,12 @@ while [ "$SECONDS" -lt "$deadline" ]; do
   sleep 0.5
 done
 [ "$ready" = 1 ] || { echo "not ready after 30s (port $PORT listener: $(listener_pid "$PORT"), ours: $PID)"; false; }
-if [ "${SEED:-1}" != 1 ]; then trap - ERR; echo "RUN_ID=$RUN_ID"; echo "URL=$URL  PID=$PID  (unseeded: open $URL/setup)"; exit 0; fi
-# Seed through the real first-run form (Origin header satisfies SvelteKit's CSRF check).
+if [ "${SEED:-1}" != 1 ]; then trap - ERR; echo "RUN_ID=$RUN_ID"; echo "URL=$URL  PID=$PID  (unseeded: open $URL/setup, code in $RUN_DIR/server.log)"; exit 0; fi
+# Seed through the real first-run form (Origin header satisfies SvelteKit's CSRF check), with the setup code from the log.
+SETUP_CODE=$(sed -n 's/.*Setup code for the first one: //p' "$RUN_DIR/server.log" | tail -1)
 C="$RUN_DIR/cookies.txt"
 code=$(curl -s --max-time 15 -o /dev/null -w '%{http_code} %{redirect_url}' -c "$C" -H "Origin: $URL" -H 'x-sveltekit-action: true' \
-  --data-urlencode 'name=Verify Cook' --data-urlencode 'email=cook@verify.test' --data-urlencode 'username=cook' --data-urlencode 'password=verify-pass-123' \
+  --data-urlencode "code=$SETUP_CODE" --data-urlencode 'name=Verify Cook' --data-urlencode 'email=cook@verify.test' --data-urlencode 'username=cook' --data-urlencode 'password=verify-pass-123' \
   "$URL/setup")
 grep -q ladlewell_session "$C" || { echo "setup failed: $code"; false; }
 # Seed recipe: ingredients that parse; steps 1-2 carry timers, step 3 has none.

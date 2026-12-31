@@ -35,7 +35,7 @@ type Handler = (e: never) => Response | Promise<Response>;
 async function call(h: Handler, params: object, user: object | null = boss, { query = '', body }: { query?: string; body?: Uint8Array } = {}): Promise<Response> {
 	try {
 		return await h({
-			params, url: new URL(`http://x.test/${query}`), locals: { user, locale: 'en' },
+			params, cookies: { get: () => user && auth.startSession((user as typeof boss).id, { set: () => {} } as never, false) }, url: new URL(`http://x.test/${query}`), locals: { user, locale: 'en' },
 			request: new Request('http://x.test/', { method: 'PUT', body: body as BodyInit | undefined })
 		} as never);
 	} catch (e) {

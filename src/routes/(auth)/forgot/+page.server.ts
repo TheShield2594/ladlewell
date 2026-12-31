@@ -1,37 +1,38 @@
+import { isEmail } from '$lib/email';
 import { fail, redirect } from '@sveltejs/kit';
 import { resettableAccount } from '$lib/server/accounts';
 import { createReset } from '$lib/server/auth';
-import { mailReady, trySend } from '$lib/server/mail';
+import { limiter } from '$lib/server/limiter';
+import { resetMailReady, trySend } from '$lib/server/mail';
 import { siteSettings } from '$lib/server/settings';
 import { translate } from '$lib/i18n/core';
 
-const recent = new Map<string, number>();
+/** One link per account every two minutes, and a few per address: behind a proxy, many people can share one. */
+const perEmail = limiter(1, 2);
+const perAddress = limiter(10, 2);
 
 export const load = ({ locals }) => {
 	if (locals.user) throw redirect(303, '/');
-	return { mail: mailReady() };
+	return { mail: resetMailReady() };
 };
 
 export const actions = {
 	default: async ({ request, url, getClientAddress, locals }) => {
 		const email = String((await request.formData()).get('email') ?? '').trim().toLowerCase();
-		if (!email.includes('@')) return fail(400, { email, error: translate(locals.locale, 'Enter the email you sign in with.') });
-		if (!mailReady()) return fail(400, { email, error: translate(locals.locale, 'Email isn’t set up on this server. Ask an admin for a reset link.') });
+		if (!isEmail(email)) return fail(400, { email, error: translate(locals.locale, 'Enter the email you sign in with.') });
+		if (!resetMailReady()) return fail(400, { email, error: translate(locals.locale, 'Email isn’t set up on this server. Ask an admin for a reset link.') });
 		// Same answer whether or not the account exists; throttle per address and per client.
-		const now = Date.now();
-		for (const [k, t] of recent) if (now - t > 120_000) recent.delete(k);
-		const keys = [`e:${email}`, `ip:${getClientAddress()}`];
-		if (keys.some((k) => recent.has(k))) return { sent: true };
-		keys.forEach((k) => recent.set(k, now));
+		if (!perAddress.take(getClientAddress()) || !perEmail.take(email)) return { sent: true };
 		const u = resettableAccount(email);
 		if (u) {
 			const link = `${url.origin}/reset/${createReset(u.id, 2)}`;
 			const site = siteSettings().name;
-			await trySend({
+			// Not waited for: how long the answer takes would tell whether the account exists.
+			void trySend({
 				to: email,
 				subject: translate(locals.locale, 'Reset your {site} password', { site }),
 				text: translate(locals.locale, 'Hi {name},\n\nSomeone asked to reset the password for your {site} account. If it was you, open this link within two hours:\n\n{link}\n\nIf it wasn\'t, you can ignore this email; your password stays the same.\n', { name: u.name, site, link })
-			});
+			}).then((problem) => problem && console.error('[mail] a reset link wasn’t sent:', problem));
 		}
 		return { sent: true };
 	}

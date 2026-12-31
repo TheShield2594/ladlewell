@@ -2,9 +2,9 @@
 import { cleanText, findTimer, parseDuration, parseIngredient, parseServings } from '$lib/parse';
 import type { RecipeDraft } from '$lib/types';
 import { contentId, identify } from './identity';
-import { lines } from './shared';
+import { firstBy, lines } from './shared';
 import type { ImportBundle, ImportItem } from './types';
-import { gunzip, isGzip, json, text, unzip, type Files } from './zip';
+import { allowance, gunzip, isGzip, json, text, unzip, type Files } from './zip';
 
 type O = Record<string, any>;
 
@@ -56,10 +56,11 @@ export function paprikaRecipe(r: O): RecipeDraft {
 
 export function paprika(files: Files): ImportBundle {
 	function* recipes(): Generator<ImportItem> {
+		const left = allowance(files);
 		for (const k of Object.keys(files).filter((k) => k.endsWith('.paprikarecipe'))) {
 			const item = readable(k, () => {
 				const raw = files[k];
-				const r: O = json(isGzip(raw) ? gunzip(raw) : raw);
+				const r: O = json(isGzip(raw) ? gunzip(raw, left) : raw);
 				if (!r.name) return null;
 				const draft = paprikaRecipe(r);
 				if (r.nutritional_info) draft.notes = [...(draft.notes ?? []), { title: 'Nutrition', text: String(r.nutritional_info) }];
@@ -122,9 +123,10 @@ export function tandoorRecipe(r: O): RecipeDraft {
 
 export function tandoor(files: Files): ImportBundle {
 	function* recipes(): Generator<ImportItem> {
+		const left = allowance(files);
 		for (const k of Object.keys(files)) {
 			const item = readable(k, () => {
-				const inner = unzip(files[k]);
+				const inner = unzip(files[k], left);
 				const jk = Object.keys(inner).find((x) => x.endsWith('.json'));
 				if (!jk) return null;
 				const r = json(inner[jk]);
@@ -166,10 +168,11 @@ export function parseCsv(src: string): string[][] {
 export function csv(src: string): ImportBundle {
 	const [header, ...rows] = parseCsv(src.replace(/^﻿/, ''));
 	const h = header.map((x) => x.trim().toLowerCase());
+	const at = firstBy(h.keys(), (i) => h[i]);
 	const col = (row: string[], ...names: string[]) => {
 		for (const n of names) {
-			const i = h.indexOf(n);
-			if (i >= 0 && row[i]?.trim()) return row[i].trim();
+			const cell = row[at.get(n) ?? -1]?.trim();
+			if (cell) return cell;
 		}
 		return '';
 	};

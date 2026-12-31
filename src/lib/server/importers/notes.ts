@@ -4,14 +4,14 @@ import { parse as parseHtml, type HTMLElement } from 'node-html-parser';
 import { cleanText, findTimer, parseDuration, parseIngredient, parseServings } from '$lib/parse';
 import type { Ingredient, Note, RecipeDraft, Step } from '$lib/types';
 import { parseFrontMatter } from './more';
-import { lines, toStep, uniq } from './shared';
+import { firstBy, lines, outermost, toStep, trimEndOf, uniq } from './shared';
 import type { ImportBundle, ImportedRecipe, ImportItem } from './types';
 import { basename, json, text, type Files } from './zip';
 
 type O = Record<string, any>;
 const isUrl = (s: unknown): s is string => typeof s === 'string' && /^https?:\/\//i.test(s.trim());
 const yieldOf = (v: unknown) => ({ servings: parseServings(v || null), yieldText: v && /\D/.test(String(v).trim()) ? String(v).trim() : null });
-const markdown = (s: string) => s.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/(\*\*|\*|__)(?=\S)(.+?)(?<=\S)\1/g, '$2').trim();
+const markdown = (s: string) => s.replace(/\[([^[\]]+)\]\([^[)\n]*\)/g, '$1').replace(/(\*\*|\*|__)(?=\S)(.{1,300}?)(?<=\S)\1/g, '$2').trim();
 const byExt = (files: Files, re: RegExp) => Object.keys(files).filter((k) => re.test(k));
 /** Two recipes in one file that would share an id: the later ones are numbered, so neither replaces the other. */
 function distinctly() {
@@ -51,7 +51,7 @@ function* each(names: string[], read: (name: string) => Iterable<ImportItem>): G
 function headed(src: unknown) {
 	let section: string | null = null;
 	return lines(src).flatMap((l) => {
-		const h = l.match(/^#+\s*(.+)$/);
+		const h = l.match(/^#+\s*(\S[\s\S]*)$/);
 		if (h) section = markdown(h[1]).replace(/:$/, '');
 		return h ? [] : [{ text: markdown(l), section }];
 	});
@@ -102,7 +102,7 @@ export function cookmateRecipe(el: HTMLElement): RecipeDraft {
 	/** A list is <li> children in newer exports, lines of text in older ones. */
 	const list = (tag: string) => {
 		const c = child(tag);
-		const li = c?.querySelectorAll('li') ?? [];
+		const li = outermost(c?.querySelectorAll('li') ?? []);
 		return li.length ? li.map((x) => cleanText(x.innerHTML)).filter(Boolean) : lines(cleanText(c?.innerHTML ?? ''));
 	};
 	let section: string | null = null;
@@ -121,15 +121,16 @@ export function cookmateRecipe(el: HTMLElement): RecipeDraft {
 		ingredients,
 		steps: list('recipetext').map((s) => toStep(s.replace(/^\d+[.)]\s+/, ''))),
 		notes: [...(comments ? [{ title: '', text: comments }] : []), ...(nutrition ? [{ title: 'Nutrition', text: nutrition }] : [])],
-		categories: uniq(el.querySelectorAll('category').map((c) => cleanText(c.innerHTML))),
-		tags: uniq(el.querySelectorAll('tag').map((c) => cleanText(c.innerHTML)))
+		categories: uniq(outermost(el.querySelectorAll('category')).map((c) => cleanText(c.innerHTML))),
+		tags: uniq(outermost(el.querySelectorAll('tag')).map((c) => cleanText(c.innerHTML)))
 	};
 }
 
 export function cookmate(files: Files): ImportBundle {
 	// The HTML reader takes any tag; self-closing ones have to be closed for it.
 	const src = between(text(files[cookmateXml(files)!]).replace(/<([a-z]+)\s*\/>/gi, '<$1></$1>'), '<![CDATA[', ']]>', (inner) => inner);
-	const found = parseHtml(src, { lowerCaseTagName: true }).querySelectorAll('recipe');
+	const found = outermost(parseHtml(src, { lowerCaseTagName: true }).querySelectorAll('recipe'));
+	const byName = firstBy(Object.keys(files), basename);
 	const id = distinctly();
 	return {
 		source: 'cookmate',
@@ -137,7 +138,7 @@ export function cookmate(files: Files): ImportBundle {
 			const draft = cookmateRecipe(el);
 			const path = cleanText(el.querySelector('imagepath')?.innerHTML ?? '');
 			const url = cleanText(el.querySelector('imageurl')?.innerHTML ?? '');
-			const file = path ? Object.keys(files).find((k) => basename(k) === basename(path)) : null;
+			const file = path ? byName.get(basename(path)) : null;
 			return { externalId: id(draft.sourceUrl || draft.name), draft, image: file ? files[file] : isUrl(url) ? async () => (await import('../images')).fetchImage(url) : null };
 		})
 	};
@@ -168,7 +169,7 @@ export function cooklangRecipe(src: string, filename: string): RecipeDraft {
 		meta = parseFrontMatter(front[1]);
 		body = body.slice(front[0].length);
 	}
-	body = between(body, '[-', '-]', () => '').replace(/^>>\s*([^:\n]+):\s*(.*)$/gm, (_, k, v) => { meta[k.trim()] = v.trim(); return ''; }).replace(/(^|[^-])--(?!-).*$/gm, '$1');
+	body = between(body, '[-', '-]', () => '').replace(/^>>([^:\n]+):(.*)$/gm, (_, k, v) => { meta[k.trim()] = v.trim(); return ''; }).replace(/(^|[^-])--(?!-).*$/gm, '$1');
 	const get = (...names: string[]) => {
 		const k = Object.keys(meta).find((x) => names.includes(x.toLowerCase()));
 		return k ? meta[k] : undefined;
@@ -176,6 +177,8 @@ export function cooklangRecipe(src: string, filename: string): RecipeDraft {
 	const many = (v: unknown) => uniq(Array.isArray(v) ? v.map(String) : String(v ?? '').split(','));
 
 	const ingredients: Ingredient[] = [];
+	/** Where a food was first named in its section, for the times it's named again without an amount. */
+	const named = new Map<string, number>();
 	const steps: Step[] = [];
 	const tools: string[] = [];
 	const notes: Note[] = [];
@@ -201,9 +204,11 @@ export function cooklangRecipe(src: string, filename: string): RecipeDraft {
 			const a = fixed == null ? amount(q) : { quantity: null, words: fixed };
 			const ref = /^\.{0,2}\//.test(name) ? basename(name) : null;
 			const food = ref ?? name;
-			const same = ingredients.findIndex((i) => i.food?.toLowerCase() === food.toLowerCase() && i.section === section && !q);
-			if (same >= 0) uses.push(same);
+			const place = JSON.stringify([section, food.toLowerCase()]);
+			const same = q ? undefined : named.get(place);
+			if (same !== undefined) uses.push(same);
 			else {
+				if (!named.has(place)) named.set(place, ingredients.length);
 				uses.push(ingredients.length);
 				ingredients.push({ section, quantity: a.quantity, unit: (fixed == null && unit) || null, food, note: [a.words, prep, mods.includes('?') && 'optional'].filter(Boolean).join(', ') || null, ...(ref ? { refName: ref } : {}) });
 			}
@@ -216,8 +221,7 @@ export function cooklangRecipe(src: string, filename: string): RecipeDraft {
 	for (const l of body.split('\n').map((x) => x.trim())) {
 		if (l.startsWith('>')) { flush(); note.push(l.replace(/^>\s*/, '')); continue; }
 		endNote();
-		const h = l.match(/^=+\s*(.*?)\s*=*$/);
-		if (h) { flush(); section = h[1] || null; }
+		if (l.startsWith('=')) { flush(); section = trimEndOf(l.replace(/^=+/, ''), '=').trim() || null; }
 		else if (!l) flush();
 		else block.push(l);
 	}
@@ -240,12 +244,24 @@ export function cooklangRecipe(src: string, filename: string): RecipeDraft {
 
 const COOK = /\.cook$/i;
 export const isCooklang = (files: Files) => byExt(files, COOK).length > 0;
+/** Photos by what comes before any of the dots in their name: "Soup.jpg", or "Soup.1.jpg" for its first step. */
+function photosByStem(files: Files) {
+	const m = new Map<string, string>();
+	for (const f of byExt(files, /\.(jpe?g|png|webp)$/i))
+		for (let dot = f.lastIndexOf('.'), n = 0; dot > 0 && n < 20; dot = f.lastIndexOf('.', dot - 1), n++) {
+			const stem = f.slice(0, dot);
+			if (!m.has(stem)) m.set(stem, f);
+		}
+	return m;
+}
+
 export function cooklang(files: Files): ImportBundle {
+	const photos = photosByStem(files);
 	return {
 		source: 'cooklang',
 		recipes: each(byExt(files, COOK), function* (k): Generator<ImportedRecipe> {
 			const stem = k.replace(COOK, '');
-			const photo = Object.keys(files).find((f) => f.startsWith(stem + '.') && /\.(jpe?g|png|webp)$/i.test(f));
+			const photo = photos.get(stem);
 			yield { externalId: stem, draft: cooklangRecipe(text(files[k]), k), image: photo ? files[photo] : null };
 		})
 	};
@@ -275,8 +291,11 @@ function mmIngredient(col: string, section: string | null): Ingredient | null {
 }
 
 export function mealMasterRecipe(src: string): RecipeDraft {
-	const rows = src.replace(/\t/g, '        ').split(/\r?\n/);
-	const head = (k: string) => rows.map((r) => r.match(new RegExp(`^\\s*${k}\\s*:\\s*(.*)$`, 'i'))?.[1].trim()).find((v) => v !== undefined) ?? '';
+	const rows = src.replace(/\t/g, '        ').split(/\r\n?|\n/);
+	const head = (k: string) => {
+		const re = new RegExp(`^\\s*${k}\\s*:`, 'i');
+		return rows.find((r) => re.test(r))?.replace(re, '').trim() ?? '';
+	};
 	const ingredients: Ingredient[] = [];
 	const right: Ingredient[] = [];
 	const steps: string[] = [];
@@ -286,10 +305,10 @@ export function mealMasterRecipe(src: string): RecipeDraft {
 	let para: string[] = [];
 	const flush = () => { if (para.length) { steps.push(para.join(' ')); stepSections.push(cooking ? section : null); } para = []; };
 	const add = (list: Ingredient[], col: string): boolean => {
-		const more = col.match(/^\s{8,}-+\s*(\S.*)$/);
+		const more = /^\s{8,}-/.test(col) ? col.trim().replace(/^-+/, '').trim() : '';
 		if (more && list.length) {
 			const i = list[list.length - 1];
-			if (i.note) i.note += ` ${more[1]}`; else i.food = `${i.food} ${more[1]}`;
+			if (i.note) i.note += ` ${more}`; else i.food = `${i.food} ${more}`;
 			return true;
 		}
 		const i = mmIngredient(col, section);
@@ -298,9 +317,12 @@ export function mealMasterRecipe(src: string): RecipeDraft {
 	};
 	for (const r of rows.slice(rows.findIndex((x) => /^\s*(yield|servings)\s*:/i.test(x)) + 1)) {
 		if (/^\s*(title|categories|yield|servings)\s*:/i.test(r)) continue;
-		const h = r.match(/^(?:MMMMM|-{5})-*\s*([^-].*?)\s*-*$/);
-		if (h) { flush(); ingredients.push(...right.splice(0)); section = h[1]; continue; }
-		if (/^(MMMMM|-{5,})\s*$/.test(r)) break;
+		const rule = r.match(/^(?:MMMMM|-{5})-*/);
+		if (rule) {
+			const heading = trimEndOf(r.slice(rule[0].length), '-').trim();
+			if (!heading) break;
+			flush(); ingredients.push(...right.splice(0)); section = heading; continue;
+		}
 		if (!r.trim()) { flush(); continue; }
 		if (!cooking) {
 			// Two columns: the second starts at 41. All of the first comes before it.

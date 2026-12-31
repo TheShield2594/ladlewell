@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { readShare, saveRecipe } from '$lib/server/recipes';
 import { recipeFor } from '$lib/server/recipe-access';
-import { aiEnabled, parseIngredientsAi } from '$lib/server/ai';
+import { aiEnabled, forPerson, parseIngredientsAi } from '$lib/server/ai';
 import { recipeLines } from '$lib/server/sub-recipes';
 import { emitRecipe } from '$lib/server/webhooks';
 import type { Ingredient } from '$lib/types';
@@ -50,7 +50,7 @@ export const actions = {
 		const lines = JSON.parse(String((await request.formData()).get('lines') ?? '[]')) as string[];
 		if (!Array.isArray(lines) || !lines.length) return fail(400, { error: translate(locals.locale, 'Nothing to parse.') });
 		try {
-			return { parsed: await parseIngredientsAi(lines.slice(0, 200).map(String)) };
+			return { parsed: await forPerson(locals.user!.id, locals.locale, () => parseIngredientsAi(lines.slice(0, 200).map(String))) };
 		} catch (e) {
 			return fail(400, { error: (e as Error).message });
 		}

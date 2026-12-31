@@ -37,6 +37,11 @@ describe('reading a PDF', () => {
 		const text = await pdfToText(await recipePdf(r, { site: 'Test' }));
 		for (const s of ['Dal', 'lentils', 'Simmer the lentils until soft.']) expect(text).toContain(s);
 	});
+	it('gives up on one that takes too long, and reads the next', async () => {
+		const pdf = await made((d) => d.text('A recipe for scones, with jam'));
+		expect(await pdfToText(pdf, 1).then(() => 'read', (e) => (e as PdfError).problem)).toBe('long');
+		expect(await pdfToText(pdf)).toContain('scones');
+	});
 	it('says what is wrong with one it can’t read', async () => {
 		expect(await problem(new TextEncoder().encode('hello'))).toBe('unreadable');
 		expect(await problem(new TextEncoder().encode('%PDF-1.4 and then nothing'))).toBe('unreadable');

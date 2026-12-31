@@ -41,6 +41,13 @@ export const load = ({ params, locals }) => {
 /** The browser's getTimezoneOffset, when the form sent a sensible one. */
 const offsetOf = (v: FormDataEntryValue | null) => (typeof v === 'string' && /^-?\d{1,3}$/.test(v) ? Number(v) : null);
 
+/** Why an action's request failed; the address it went to is for admins to know. */
+function whyNot(e: Error, locals: App.Locals): string {
+	if (locals.user!.isAdmin) return e.message;
+	console.warn(`Recipe action: ${e.message}`);
+	return translate(locals.locale, 'couldn’t reach the server');
+}
+
 export const actions = {
 	favorite: async ({ params, locals, request }) => {
 		const f = await request.formData();
@@ -126,7 +133,7 @@ export const actions = {
 			const res = await runPostAction(action, r, scale, url.origin);
 			if (!res.ok) return fail(502, { actionError: translate(locals.locale, '“{label}” failed: the server answered {status}.', { label: action.label, status: res.status }) });
 		} catch (e) {
-			return fail(502, { actionError: translate(locals.locale, '“{label}” failed: {reason}', { label: action.label, reason: (e as Error).message }) });
+			return fail(502, { actionError: translate(locals.locale, '“{label}” failed: {reason}', { label: action.label, reason: whyNot(e as Error, locals) }) });
 		}
 		return { actionDone: action.label };
 	},

@@ -1,5 +1,5 @@
 import { BlockList, isIP } from 'node:net';
-import { accountFor, SignInRefused, type ExternalIdentity } from './sso';
+import { accountFor, endProviderAccess, SignInRefused, type ExternalIdentity } from './sso';
 import { env, envFlag } from './json';
 
 /* Sign-in from a header set by a trusted reverse proxy (Authelia, Authentik's proxy outpost,
@@ -84,12 +84,16 @@ export function proxyIdentity(c: ProxyAuthConfig, peer: string | null | undefine
 	if (!user) return null;
 	const email = headers.get(c.emailHeader)?.trim() || (/^[^@\s]+@[^@\s]+$/.test(user) ? user : null);
 	const groups = (headers.get(c.groupsHeader) ?? '').split(/[,;|]/).map((g) => g.trim()).filter(Boolean);
-	if (c.userGroup && !groups.includes(c.userGroup) && !(c.adminGroup && groups.includes(c.adminGroup)))
+	if (c.userGroup && !groups.includes(c.userGroup) && !(c.adminGroup && groups.includes(c.adminGroup))) {
+		endProviderAccess('proxy', user);
 		throw new SignInRefused('You’re not in the group that may use Ladlewell.');
+	}
 	return {
 		provider: 'proxy',
 		subject: user,
 		email,
+		// A user name that looks like an email may only be a name.
+		emailIs: headers.get(c.emailHeader)?.trim() ? 'proven' : 'assumed',
 		name: headers.get(c.nameHeader)?.trim() || null,
 		admin: c.adminGroup ? groups.includes(c.adminGroup) : null,
 		username: email && user === email ? null : user

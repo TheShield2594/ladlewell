@@ -1,6 +1,6 @@
 import { all, get, run, tx, uid } from './db';
 import { jsonList } from './json';
-import { recipeWhere, type RecipeFilter } from './recipe-filter';
+import { recipeWhere, type RecipeFilter, VISIBLE_TO } from './recipe-filter';
 import { addRecipesToList, type ListOptions } from './shopping';
 import { keepRemoved, putBack } from './undo';
 import { emit } from './webhooks';
@@ -59,7 +59,7 @@ export interface PlannedMeal {
 const MEAL_ORDER = `CASE m.meal ${MEALS.map((m, i) => `WHEN '${m}' THEN ${i}`).join(' ')} ELSE ${MEALS.length} END`;
 
 const PLANNED = `SELECT m.id, m.date, m.meal, m.title, m.note, m.scale, m.series_id, r.id AS recipe_id, r.slug, r.name, r.image, r.servings, coalesce(r.total_minutes, r.prep_minutes + r.cook_minutes) AS minutes
-	FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.household_id = ?`;
+	FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id AND ${VISIBLE_TO('m.household_id')} WHERE m.household_id = ?`;
 
 /** One planned meal, or null when it isn't the household's. */
 export const plannedMeal = (householdId: string, id: string) => get<PlannedMeal>(`${PLANNED} AND m.id = ?`, householdId, id) ?? null;
@@ -70,7 +70,7 @@ export const mealJson = (m: PlannedMeal) => ({ id: m.id, date: m.date, meal: m.m
 /** The household's plan from `start` to `end` (both YYYY-MM-DD, inclusive), day by day in the order planned. */
 export const planEntries = (householdId: string, start: string, end: string) =>
 	all<PlannedMeal>(
-		`${PLANNED} AND m.date BETWEEN ? AND ? AND (m.recipe_id IS NULL OR r.deleted_at IS NULL) ORDER BY m.date, ${MEAL_ORDER}, m.rowid`,
+		`${PLANNED} AND m.date BETWEEN ? AND ? AND (m.recipe_id IS NULL OR (r.id IS NOT NULL AND r.deleted_at IS NULL)) ORDER BY m.date, ${MEAL_ORDER}, m.rowid`,
 		householdId, start, end
 	);
 
@@ -175,7 +175,7 @@ export function copyWeek(householdId: string, userId: string, from: string, to: 
 
 /** What the plan calls a meal: its recipe's name or its own title. */
 export const mealName = (householdId: string, id: string) =>
-	get<{ name: string }>('SELECT coalesce(r.name, m.title) AS name FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.id = ? AND m.household_id = ?', id, householdId)?.name ?? '';
+	get<{ name: string }>(`SELECT coalesce(r.name, m.title) AS name FROM meal_plan m LEFT JOIN recipes r ON r.id = m.recipe_id AND ${VISIBLE_TO('m.household_id')} WHERE m.id = ? AND m.household_id = ?`, id, householdId)?.name ?? '';
 
 /** Take a meal off the plan; it can be put back for a day. False when there was no such meal in the household's plan. */
 export function removeMeal(householdId: string, id: string): boolean {
@@ -296,11 +296,11 @@ export function pickRecipe(date: string, meal: string, hid: string): string | nu
 export function splitFoods(typed: string[], known: Iterable<string>): string[] {
 	const names = new Set([...known].map((k) => k.toLowerCase()));
 	const out: string[] = [];
-	for (const text of typed) {
-		const parts = text.split(',').map((x) => x.trim());
+	for (const text of typed.slice(0, 50)) {
+		const parts = text.slice(0, 5000).split(',', 200).map((x) => x.trim());
 		for (let i = 0; i < parts.length; i++) {
-			// The longest run of parts that makes up a known food wins.
-			let j = parts.length;
+			// The longest run of parts that makes up a known food wins. No food's name has more than a few commas.
+			let j = Math.min(parts.length, i + 6);
 			while (j > i + 1 && !names.has(parts.slice(i, j).join(', ').toLowerCase())) j--;
 			const name = parts.slice(i, j).join(', ');
 			if (name) out.push(name);

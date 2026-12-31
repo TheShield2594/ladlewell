@@ -4,7 +4,7 @@ import { ingredientText, singularUnit } from './format';
 import { findTimer, parseIngredient } from './parse';
 
 const header = (l: string) => {
-	const m = l.match(/^#{1,3}\s*(.+)$/) ?? l.match(/^([^\d].{0,48}):$/);
+	const m = l.match(/^#{1,3}\s*(\S[\s\S]*)$/) ?? l.match(/^([^\d].{0,48}):$/);
 	return m ? m[1].trim() : null;
 };
 
@@ -39,8 +39,8 @@ function shareAfter(was: Ingredient | undefined, now: Ingredient): Pick<Ingredie
 
 /** One ingredient line, with the recipe it links to, if any. */
 export function lineToIngredient(l: string): Ingredient {
-	const ref = l.match(/\[\[([^\]]+)\]\]/)?.[1]?.trim();
-	const parsed = parseIngredient(l.replace(/\[\[([^\]]+)\]\]/, '$1').replace(/\s+/g, ' ').trim());
+	const ref = l.match(/\[\[([^[\]]{1,500})\]\]/)?.[1]?.trim();
+	const parsed = parseIngredient(l.replace(/\[\[([^[\]]{1,500})\]\]/, '$1').replace(/\s+/g, ' ').trim());
 	return ref ? { ...parsed, refName: ref, refSlug: null } : parsed;
 }
 

@@ -10,6 +10,7 @@ process.env.LADLEWELL_DB = join(dir, 'test.db');
 const { get } = await import('./db');
 const auth = await import('./auth');
 const accounts = await import('./accounts');
+const members = await import('./members');
 const households = await import('./households');
 
 const cookies = (keep = '') => ({ get: () => keep, set: () => {}, delete: () => {} }) as never;
@@ -29,10 +30,13 @@ describe('accounts', () => {
 		const here = auth.startSession(owner, cookies(), false);
 		const there = auth.startSession(owner, cookies(), false);
 		expect(accounts.passwordMatches(owner, 'password123')).toBe(true);
-		accounts.changePassword(owner, 'newpassword', cookies(here));
+		let now = here;
+		accounts.changePassword(owner, 'newpassword', { get: () => now, set: (_: string, v: string) => (now = v), delete: () => {} } as never);
 		expect(accounts.passwordMatches(owner, 'password123')).toBe(false);
 		expect(accounts.passwordMatches(owner, 'newpassword')).toBe(true);
-		expect(auth.userFromSession(here)?.id).toBe(owner);
+		// This browser stays signed in, with a new session: a copy of the old cookie is no use.
+		expect(auth.userFromSession(now)?.id).toBe(owner);
+		expect(auth.userFromSession(here)).toBeNull();
 		expect(auth.userFromSession(there)).toBeNull();
 	});
 
@@ -66,5 +70,45 @@ describe('accounts', () => {
 		expect(accounts.passwordMatches(owner, 'resetpassword')).toBe(true);
 		expect(auth.userFromSession(session)).toBeNull();
 		expect(accounts.completeReset(token, 'again12345')).toBeNull();
+	});
+
+	it('leave no other way in after a new password', () => {
+		const old = auth.createReset(owner);
+		const apiToken = auth.createApiToken(owner, 'script');
+		expect(auth.userFromToken(apiToken)?.id).toBe(owner);
+		accounts.changePassword(owner, 'changedpassword', cookies());
+		expect(accounts.openReset(old)).toBeUndefined();
+		expect(auth.userFromToken(apiToken)).toBeNull();
+
+		const another = auth.createApiToken(owner, 'script');
+		accounts.completeReset(auth.createReset(owner), 'resetpassword');
+		expect(auth.userFromToken(another)).toBeNull();
+	});
+
+	it('end links with the rights of whoever made them', () => {
+		const boss = auth.createUser('boss@x.test', 'Boss', 'password1', true);
+		const [admin, plain, reset] = [auth.createInvite(boss, true), auth.createInvite(boss, false), auth.createReset(owner, 48, boss)];
+		// One asked for from the sign-in page doesn't replace an admin's, or the other way round.
+		const asked = auth.createReset(owner);
+		expect([accounts.openReset(reset), accounts.openReset(asked)]).not.toContain(undefined);
+		members.setAdmin(boss, false);
+		expect([admin, plain].map((t) => accounts.openInvite(t))).toEqual([null, null]);
+		expect(accounts.register({ email: 'n@x.test', name: 'N', password: 'password1', username: '' }, admin)).toBeNull();
+		expect(accounts.openReset(reset)).toBeUndefined();
+		expect(accounts.openReset(asked)).toBeDefined();
+		// With the right to invite, a plain invite to their own household works, and stops when they move.
+		auth.setPermissions(boss, { invite: true, manageHousehold: true });
+		expect([admin, plain].map((t) => !!accounts.openInvite(t))).toEqual([false, true]);
+		members.moveMember(boss, households.addHousehold('Elsewhere'));
+		expect(accounts.openInvite(plain)).toBeNull();
+		expect(auth.userFromSession(auth.startSession(boss, cookies(), false))?.can).toMatchObject({ invite: true, manageHousehold: false });
+	});
+
+	it('drop a reset link sent to an address that has since changed', () => {
+		const link = auth.createReset(owner);
+		accounts.updateProfile(owner, { name: 'Owner', email: 'Owner@x.test', username: 'owner' });
+		expect(accounts.openReset(link)).toBeDefined();
+		accounts.updateProfile(owner, { name: 'Owner', email: 'new@x.test', username: 'owner' });
+		expect(accounts.openReset(link)).toBeUndefined();
 	});
 });

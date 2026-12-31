@@ -4,8 +4,7 @@ import { recipeAssetFile } from '$lib/server/assets';
 import { recipeFor } from '$lib/server/recipe-access';
 
 export const GET = ({ params, url, locals }) => {
-	recipeFor(locals, params.slug);
-	const a = recipeAssetFile(params.slug, params.id);
+	const a = recipeAssetFile(recipeFor(locals, params.slug).id, params.id);
 	if (!a) throw error(404);
 	// Only images, PDFs, audio and video open inline; everything else downloads, so an uploaded page can't run in our origin.
 	const inline = url.searchParams.has('view') && /^(image\/(png|jpeg|webp|gif)|application\/pdf|video\/|audio\/)/.test(a.mime);

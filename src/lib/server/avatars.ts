@@ -2,6 +2,7 @@ import { existsSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { IMAGE_DIR, get, run } from './db';
+import { withoutMetadata } from './photo-metadata';
 import { sniffImage } from './images';
 import { removeSizes } from './photo-sizes';
 
@@ -21,10 +22,11 @@ function unlinkAvatar(name: string | null) {
 }
 
 /** Store a new picture for someone, replacing the old one. Null when it isn't a (small enough) image. */
-export function setAvatar(userId: string, bytes: Uint8Array): string | null {
-	if (!bytes.length || bytes.length > MAX_AVATAR) return null;
-	const ext = sniffImage(bytes);
+export function setAvatar(userId: string, original: Uint8Array): string | null {
+	if (!original.length || original.length > MAX_AVATAR) return null;
+	const ext = sniffImage(original);
 	if (!ext) return null;
+	const bytes = withoutMetadata(original);
 	const old = fileOf(userId);
 	const name = `avatar-${userId}-${createHash('sha1').update(bytes).digest('hex').slice(0, 10)}.${ext}`;
 	writeFileSync(join(IMAGE_DIR, name), bytes);

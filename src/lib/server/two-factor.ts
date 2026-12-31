@@ -45,12 +45,12 @@ function setupFor(secret: string, account: string, issuer: string) {
 	return { secret, url, qr: renderSVG(url, { border: 1 }) };
 }
 
-/** Finish setting it up with a code from the app. Returns the recovery codes (shown once), or null when the code is wrong. */
-export function confirmTwoFactor(userId: string, code: string, now = Date.now()): string[] | null {
+/** Finish setting it up with a code from the app. Returns the recovery codes (shown once), or null when the code is wrong. `secret` is the one the page showed: only who saw it sets it up. */
+export function confirmTwoFactor(userId: string, code: string, now = Date.now(), secret?: string): string[] | null {
 	// Replacing a factor that's on isn't setting one up: it has to be turned off first, which takes a code.
 	if (twoFactorEnabled(userId)) return null;
 	const pending = get<{ s: string | null }>('SELECT totp_pending AS s FROM users WHERE id = ?', userId)?.s;
-	if (!pending) return null;
+	if (!pending || (secret !== undefined && secret !== pending)) return null;
 	const step = verifyTotp(pending, code, { now });
 	if (step === null) return null;
 	const codes = newRecoveryCodes();

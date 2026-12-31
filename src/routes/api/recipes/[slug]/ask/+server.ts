@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { aiEnabled } from '$lib/server/ai';
+import { aiEnabled, AskedTooMuch, forPerson } from '$lib/server/ai';
 import { askAboutRecipe } from '$lib/server/recipe-assistant';
 import { recipeFor } from '$lib/server/recipe-access';
 import { cleanScale } from '$lib/scaling';
@@ -12,8 +12,8 @@ export const POST = async ({ params, locals, request }) => {
 	const question = typeof b?.question === 'string' ? b.question.trim() : '';
 	if (!question) throw error(400, 'Send a question');
 	try {
-		return json({ answer: await askAboutRecipe(recipe, question, { history: b.history, scale: cleanScale(b.scale), step: Number(b.step), locale: locals.locale }) });
+		return json({ answer: await forPerson(locals.user!.id, locals.locale, () => askAboutRecipe(recipe, question, { history: b.history, scale: cleanScale(b.scale), step: Number(b.step), locale: locals.locale })) });
 	} catch (e) {
-		throw error(502, (e as Error).message);
+		throw error(e instanceof AskedTooMuch ? 429 : 502, (e as Error).message);
 	}
 };

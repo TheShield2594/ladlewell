@@ -1,8 +1,9 @@
 import { constants, createHash, createPublicKey, randomBytes, verify as verifySig, type JsonWebKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { get, run } from './db';
+import { all, get, run } from './db';
 import { env, envFlag } from './json';
 import { createUser, userCount } from './auth';
+import { endLocalAccess } from './accounts';
 
 /* Sign-in with an identity provider (OIDC) or a directory (LDAP).
    Settings use the same environment variable names as Mealie, so an existing setup carries over. */
@@ -12,7 +13,14 @@ import { createUser, userCount } from './auth';
 export interface ExternalIdentity {
 	provider: 'oidc' | 'ldap' | 'proxy';
 	subject: string;
+	/** Which OpenID provider: another one may give the same subject to someone else */
+	issuer?: string;
 	email: string | null;
+	/**
+	 * How sure it is that the email is theirs: 'proven' by the provider (the default), 'assumed' because the server is
+	 * set not to ask for proof or people may be able to edit it (a directory), or 'unproven'.
+	 */
+	emailIs?: 'proven' | 'assumed' | 'unproven';
 	name: string | null;
 	admin: boolean | null; // null = the provider says nothing about admin rights
 	/** The provider's login name, used as the Ladlewell user name when it's free */
@@ -22,14 +30,35 @@ export interface ExternalIdentity {
 export class SignInRefused extends Error {}
 
 /**
- * Find the account for an outside identity: first by provider+subject, then by email (linking it),
- * otherwise create one when sign-up through the provider is allowed.
+ * Find the account for an outside identity: first by provider+subject, then by email (linking it, when the email is
+ * surely theirs), otherwise create one when sign-up through the provider is allowed.
  */
 export function accountFor(id: ExternalIdentity, allowSignup: boolean): string {
-	let user = get<{ id: string }>('SELECT id FROM users WHERE auth_provider = ? AND auth_subject = ?', id.provider, id.subject);
+	const userId = findOrMake(id, allowSignup);
+	if (id.provider === 'oidc') run('UPDATE users SET provider_seen_at = ? WHERE id = ?', Date.now(), userId);
+	return userId;
+}
+
+function findOrMake(id: ExternalIdentity, allowSignup: boolean): string {
+	const issuer = id.issuer ?? null;
+	let user = get<{ id: string }>('SELECT id FROM users WHERE auth_provider = ? AND auth_subject = ? AND (auth_issuer IS NULL OR auth_issuer IS ?)', id.provider, id.subject, issuer);
+	if (user && issuer) run('UPDATE users SET auth_issuer = ? WHERE id = ?', issuer, user.id);
 	if (!user && id.email) {
-		user = get<{ id: string }>('SELECT id FROM users WHERE lower(email) = lower(?)', id.email);
-		if (user) run('UPDATE users SET auth_provider = ?, auth_subject = ? WHERE id = ?', id.provider, id.subject, user.id);
+		const known = get<{ id: string; is_admin: number; auth_provider: string | null }>('SELECT id, is_admin, auth_provider FROM users WHERE lower(email) = lower(?)', id.email);
+		if (known) {
+			const how = id.emailIs ?? 'proven';
+			// Only a proven email moves an account from one person at a provider to another.
+			if (how === 'unproven' || (how === 'assumed' && known.auth_provider === id.provider))
+				throw new SignInRefused('Verify your email address with your sign-in provider first.');
+			if (how === 'assumed' && known.is_admin && !id.admin)
+				throw new SignInRefused('That email belongs to an admin’s account. Sign in to it with its password.');
+			// Nobody ever checked the email an account was made with here, so whoever made it may be someone else: from now
+			// on it opens only through the provider. An admin's account is trusted, and keeps its password for when the
+			// provider is down.
+			if (!known.is_admin) endLocalAccess(known.id);
+			run('UPDATE users SET auth_provider = ?, auth_subject = ?, auth_issuer = ? WHERE id = ?', id.provider, id.subject, issuer, known.id);
+		}
+		user = known;
 	}
 	if (!user) {
 		if (!allowSignup) throw new SignInRefused('There’s no Ladlewell account for you yet. Ask an admin to invite you.');
@@ -37,12 +66,27 @@ export function accountFor(id: ExternalIdentity, allowSignup: boolean): string {
 		// The very first account on a new server is always an admin.
 		const first = userCount() === 0;
 		const newId = createUser(id.email, id.name || id.email.split('@')[0], null, first || !!id.admin, 'home', { name: id.provider, subject: id.subject }, id.username);
+		if (issuer) run('UPDATE users SET auth_issuer = ? WHERE id = ?', issuer, newId);
 		return newId;
 	}
 	if (id.admin !== null) run('UPDATE users SET is_admin = ? WHERE id = ?', id.admin, user.id);
 	if (id.name) run("UPDATE users SET name = ? WHERE id = ? AND (name = '' OR name = email)", id.name, user.id);
 	return user.id;
 }
+
+/** The provider no longer lets someone in: end what still would, their sessions and API tokens. */
+export function endProviderAccess(provider: ExternalIdentity['provider'], subject: string) {
+	const u = get<{ id: string }>('SELECT id FROM users WHERE auth_provider = ? AND auth_subject = ?', provider, subject);
+	if (!u) return;
+	run('DELETE FROM sessions WHERE user_id = ?', u.id);
+	run('DELETE FROM api_tokens WHERE user_id = ?', u.id);
+}
+
+/**
+ * How long a sign-in through OpenID Connect lasts. Only signing in again asks the provider whether someone may still
+ * get in, so it's shorter than with a password. Their API tokens work for as long.
+ */
+export const ssoSessionDays = () => Math.min(365, Math.max(1, Number(env('SSO_SESSION_DAYS')) || 14));
 
 // ---------- OIDC ----------
 
@@ -194,15 +238,21 @@ export async function finishOidc(c: OidcConfig, code: string, redirectUri: strin
 		if ((info as Claims).sub === claims.sub) claims = { ...info, ...claims, ...Object.fromEntries(Object.entries(info).filter(([k]) => !(k in claims))) };
 	}
 	const groups = c.groupsClaim ? ([] as unknown[]).concat(claims[c.groupsClaim] ?? []).map(String) : [];
-	if (c.userGroup && !groups.includes(c.userGroup) && !(c.adminGroup && groups.includes(c.adminGroup)))
+	if (c.userGroup && !groups.includes(c.userGroup) && !(c.adminGroup && groups.includes(c.adminGroup))) {
+		endProviderAccess('oidc', String(claims.sub));
 		throw new SignInRefused('Your account isn’t in the group allowed to use Ladlewell.');
+	}
 	const email = typeof claims.email === 'string' ? claims.email : null;
-	if (email && c.requireVerifiedEmail && claims.email_verified === false) throw new SignInRefused('Verify your email address with your sign-in provider first.');
+	const verified = email ? String(claims.email_verified ?? '').toLowerCase() : '';
+	if (c.requireVerifiedEmail && verified === 'false') throw new SignInRefused('Verify your email address with your sign-in provider first.');
 	const login = String(claims[c.userClaim] ?? claims.preferred_username ?? '');
 	return {
 		provider: 'oidc',
 		subject: String(claims.sub),
+		issuer: d.issuer,
 		email: email ?? (login.includes('@') ? login : null),
+		// Some providers leave out whether they checked it, and a login name was never checked as an email.
+		emailIs: verified === 'true' ? 'proven' : c.requireVerifiedEmail ? 'unproven' : 'assumed',
 		name: (claims[c.nameClaim] as string) || (claims.preferred_username as string) || null,
 		admin: c.adminGroup ? groups.includes(c.adminGroup) : null,
 		username: login && !login.includes('@') ? login : null
@@ -256,18 +306,61 @@ const text = (v: unknown) => {
 	return x == null ? null : Buffer.isBuffer(x) ? x.toString('utf8') : String(x);
 };
 
+async function ldapClient(c: LdapConfig) {
+	const { Client } = await import('ldapts');
+	return new Client({ url: c.url, tlsOptions: tlsOptions(c), timeout: 10_000, connectTimeout: 10_000 });
+}
+const tlsOptions = (c: LdapConfig) =>
+	c.url.startsWith('ldaps:') || c.startTls ? { rejectUnauthorized: !c.insecure, ...(c.caFile ? { ca: [readFileSync(c.caFile)] } : {}) } : undefined;
+type LdapClient = Awaited<ReturnType<typeof ldapClient>>;
+async function ldapOpen(c: LdapConfig, client: LdapClient) {
+	if (c.startTls) await client.startTLS(tlsOptions(c) ?? {});
+	if (c.queryBind) await client.bind(c.queryBind, c.queryPassword ?? '');
+}
+const isLdapAdmin = async (c: LdapConfig, client: LdapClient, dn: string) =>
+	(await client.search(dn, { scope: 'base', filter: wrap(c.adminFilter!), attributes: ['dn'] })).searchEntries.length > 0;
+
+/**
+ * Ask the directory again about everyone who signs in with it: those it no longer lists (or no longer lets in) are
+ * signed out, and admin rights follow the admin filter. When it lists none of them, something else is likely wrong
+ * with it, and nothing changes. Returns who was signed out.
+ */
+export async function recheckLdap(c: LdapConfig): Promise<string[]> {
+	const people = all<{ id: string; subject: string; is_admin: number }>("SELECT id, auth_subject AS subject, is_admin FROM users WHERE auth_provider = 'ldap'");
+	if (!people.length) return [];
+	const client = await ldapClient(c);
+	const gone: typeof people = [];
+	const admins: [string, boolean][] = [];
+	let found = 0;
+	try {
+		await ldapOpen(c, client);
+		for (const p of people) {
+			const who = `(${c.idAttr}=${escapeFilter(p.subject)})`;
+			const { searchEntries } = await client.search(c.baseDn, { scope: 'sub', filter: c.userFilter ? `(&${who}${wrap(c.userFilter)})` : who, attributes: [c.idAttr], sizeLimit: 2 });
+			if (!searchEntries.length) gone.push(p);
+			else {
+				found++;
+				if (c.adminFilter) admins.push([p.id, await isLdapAdmin(c, client, searchEntries[0].dn)]);
+			}
+		}
+	} finally {
+		await client.unbind().catch(() => {});
+	}
+	if (!found) return [];
+	for (const [id, admin] of admins) run('UPDATE users SET is_admin = ? WHERE id = ?', admin, id);
+	for (const p of gone) endProviderAccess('ldap', p.subject);
+	return gone.map((p) => p.id);
+}
+
 /**
  * Bind with the query account, look the person up by id or email, bind as them with their password,
  * then check the admin filter. Returns null when the directory doesn't know them or the password is wrong.
  */
 export async function ldapSignIn(c: LdapConfig, login: string, password: string): Promise<ExternalIdentity | null> {
 	if (!login || !password) return null; // an empty password would be an anonymous bind
-	const { Client } = await import('ldapts');
-	const tlsOptions = c.url.startsWith('ldaps:') || c.startTls ? { rejectUnauthorized: !c.insecure, ...(c.caFile ? { ca: [readFileSync(c.caFile)] } : {}) } : undefined;
-	const client = new Client({ url: c.url, tlsOptions, timeout: 10_000, connectTimeout: 10_000 });
+	const client = await ldapClient(c);
 	try {
-		if (c.startTls) await client.startTLS(tlsOptions ?? {});
-		if (c.queryBind) await client.bind(c.queryBind, c.queryPassword ?? '');
+		await ldapOpen(c, client);
 		const who = `(|(${c.idAttr}=${escapeFilter(login)})(${c.mailAttr}=${escapeFilter(login)}))`;
 		const filter = c.userFilter ? `(&${who}${wrap(c.userFilter)})` : who;
 		const { searchEntries } = await client.search(c.baseDn, { scope: 'sub', filter, attributes: [c.idAttr, c.mailAttr, c.nameAttr, 'cn', 'displayName'], sizeLimit: 2 });
@@ -281,13 +374,13 @@ export async function ldapSignIn(c: LdapConfig, login: string, password: string)
 		let admin: boolean | null = null;
 		if (c.adminFilter) {
 			if (c.queryBind) await client.bind(c.queryBind, c.queryPassword ?? ''); // search as the query account again
-			const r = await client.search(entry.dn, { scope: 'base', filter: wrap(c.adminFilter), attributes: ['dn'] });
-			admin = r.searchEntries.length > 0;
+			admin = await isLdapAdmin(c, client, entry.dn);
 		}
 		return {
 			provider: 'ldap',
 			subject: text(entry[c.idAttr]) ?? entry.dn,
 			email: text(entry[c.mailAttr]),
+			emailIs: 'assumed',
 			name: text(entry[c.nameAttr]) ?? text(entry.displayName) ?? text(entry.cn),
 			admin,
 			username: text(entry[c.idAttr])

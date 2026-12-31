@@ -1,6 +1,7 @@
 import { get, run } from './db';
 import { backupRunning, createBackup, lastBackupAt } from './backups';
 import { noteFailure, runJob } from './jobs';
+import { ldapConfig, recheckLdap } from './sso';
 import { runDailyHooks } from './webhooks';
 import { siteSettings } from './settings';
 import { purgeExpiredTrash } from './recipes';
@@ -24,6 +25,14 @@ async function backUpWhenDue() {
 	}
 }
 
+let ldapCheckedAt = 0;
+async function recheckDirectory() {
+	const c = ldapConfig();
+	if (!c || Date.now() - ldapCheckedAt < 3600_000) return;
+	ldapCheckedAt = Date.now();
+	await recheckLdap(c);
+}
+
 /** Everything that may be due, each by itself so one that fails doesn't stop the rest. */
 export async function runDueJobs() {
 	await runJob('webhooks', () => runDailyHooks());
@@ -34,6 +43,7 @@ export async function runDueJobs() {
 	});
 	await runJob('trash', () => purgeExpiredTrash());
 	await runJob('history', () => pruneVersions());
+	await runJob('ldap', () => recheckDirectory());
 	await backUpWhenDue();
 }
 
